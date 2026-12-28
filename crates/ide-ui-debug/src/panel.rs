@@ -14,6 +14,7 @@ use objc2_app_kit::{
 };
 use objc2_foundation::NSObjectProtocol;
 
+use super::agents::Agents;
 use super::configurations::Configurations;
 use super::consoles::Consoles;
 use super::model::Model;
@@ -46,6 +47,7 @@ pub struct PanelIvars {
     pub(crate) consoles: Consoles,
     pub(crate) configurations: Configurations,
     pub(crate) picking: Picking<DebugPanel>,
+    pub(crate) agents: Agents<DebugPanel>,
 }
 
 define_class!(
@@ -201,6 +203,7 @@ impl DebugPanel {
             consoles: Consoles::default(),
             configurations: Configurations::default(),
             picking: Picking::default(),
+            agents: Agents::default(),
         };
         // SAFETY: NSObject's initializer, called once on the newly allocated object.
         let panel: Retained<DebugPanel> = unsafe { msg_send![super(DebugPanel::alloc(mtm).set_ivars(ivars)), init] };

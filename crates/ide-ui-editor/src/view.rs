@@ -18,8 +18,8 @@ use ivars::ViewIvars;
 pub(crate) use parts::{Extra, Follower, LineDots, Parts};
 #[cfg(test)]
 pub(crate) use state::EditorState;
-pub use state::{Kept, Neighbours, State, Then, editor_of_tab, find_editor};
-pub(crate) use state::{Way, editors_in};
+pub(crate) use state::Way;
+pub use state::{Kept, Neighbours, State, Then, editor_of_tab, editors_in, find_editor};
 
 define_class!(
     // SAFETY: NSTextView has no subclassing requirements and `EditorTextView` does not implement Drop.

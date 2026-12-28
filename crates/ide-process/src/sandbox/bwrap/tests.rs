@@ -255,16 +255,19 @@ fn bwrap_is_found_in_the_path_before_the_usual_place_and_only_when_it_runs() {
 #[test]
 fn the_own_agents_profile_covers_the_servers_folders() {
     let data = ide_core::testing::scratch("bwrap-server");
-    let (server, network) = (data.join("server"), data.join("server-network"));
+    let (server, tools, network) = (data.join("server"), data.join("mcp"), data.join("server-network"));
     std::fs::create_dir_all(&server).unwrap();
+    std::fs::create_dir_all(&tools).unwrap();
     std::fs::write(&network, "").unwrap();
     let mut profile = Profile::writes_only(&[PathBuf::from("/w")]);
     profile.server = Some(data.to_path_buf());
     let args = strings(&profile);
-    assert!(
-        at(&args, &["--tmpfs", text(&server), "--remount-ro", text(&server)]).is_some(),
-        "{args:?}"
-    );
+    for folder in [&server, &tools] {
+        assert!(
+            at(&args, &["--tmpfs", text(folder), "--remount-ro", text(folder)]).is_some(),
+            "{args:?}"
+        );
+    }
     assert!(
         at(&args, &["--ro-bind", "/dev/null", text(&network)]).is_some(),
         "{args:?}"

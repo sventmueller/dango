@@ -72,6 +72,11 @@ impl agents::Host for Hub {
         crate::tool_book::for_thread(self.tool_server(), self.tabs(), thread, folder)
     }
 
+    fn proof(&self, thread: &str) -> Option<(String, String)> {
+        let secret = self.tool_server().proofs.issue(thread)?;
+        Some((ide_mcp::PROOF_VAR.to_owned(), secret))
+    }
+
     fn account(&self, harness: Harness) -> Option<Chosen> {
         self.accounts().chosen(harness)
     }

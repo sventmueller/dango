@@ -11,7 +11,7 @@ use ide_mcp::policy::{self, Ask, Caller, Permit};
 use ide_server_cloud::{catalogue, snapshot};
 use serde_json::Value;
 
-use super::{allow, asking, effects, errand, permits, reading, taken_back, threads, words};
+use super::{allow, asking, effects, errand, permits, reading, taken_back, telling, threads, words};
 use crate::hub::Hub;
 use crate::sessions::{self, Agent};
 use crate::tabs::{Tab, Workspace};
@@ -98,16 +98,36 @@ fn tab_of(hub: &Hub, thread: &str, session: Option<u64>) -> Option<(Workspace, T
     })
 }
 
+fn session_of(thread: &str, agents: &[Agent]) -> Option<u64> {
+    (agents.iter())
+        .find(|agent| agent.thread.id().as_str() == thread)
+        .map(|agent| agent.id)
+}
+
+/// Whether a tab shows the thread `id`, which else may be an earlier one of a project.
+pub(super) fn is_open(hub: &Hub, id: &str, agents: &[Agent]) -> bool {
+    tab_of(hub, id, session_of(id, agents)).is_some()
+}
+
 /// The open thread `id`, in a project the user trusts.
 pub(super) fn thread(hub: &Hub, id: &str, agents: &[Agent]) -> Result<Found, Reason> {
-    let session = (agents.iter())
-        .find(|agent| agent.thread.id().as_str() == id)
-        .map(|agent| agent.id);
+    let session = session_of(id, agents);
     let (workspace, tab) = tab_of(hub, id, session).ok_or("There is no open thread with this id.")?;
     let project = Project::of(hub, &workspace).ok_or_else(gone)?;
     // The client that shows a session may name its thread by an id of its own.
     let session = session.or_else(|| tab.session.filter(|id| agents.iter().any(|agent| agent.id == *id)));
     Ok(Found { project, tab, session })
+}
+
+impl Found {
+    /// The id the server's own commands name the thread by; none for one nobody shows any more.
+    pub(super) fn named(&self, hub: &Hub) -> Option<String> {
+        let ids = hub.companion().identity().ids();
+        let shown = || self.tab.client.as_ref().map(|client| ids.client(&client.client));
+        (self.session.map(|session| ids.agent(session)))
+            .or_else(|| self.tab.kept().then(|| ids.tab(&self.tab.id)))
+            .or_else(shown)
+    }
 }
 
 fn gone() -> Reason {
@@ -198,6 +218,9 @@ fn outside(hub: &Hub, call: &Call) -> Result<Who, Reason> {
 /// The project a call is about: the one it names, that of the thread, terminal or order it names, else its own.
 fn about(hub: &Hub, call: &Call, who: &Who, agents: &[Agent]) -> Result<Project, Reason> {
     let named = call.text("thread");
+    if call.tool.name == "read_thread" && !is_open(hub, named, agents) {
+        return in_workspace(hub, call, who);
+    }
     if !named.is_empty() {
         return thread(hub, named, agents).map(|found| found.project);
     }
@@ -213,11 +236,21 @@ fn about(hub: &Hub, call: &Call, who: &Who, agents: &[Agent]) -> Result<Project,
                 .ok_or("There is nothing with this id; list the ids with `workspaces`.")?
                 .workspace
         }
-        None if call.text("workspace").is_empty() => return Ok(who.home.clone()),
-        None => call.text("workspace").to_owned(),
+        None => return in_workspace(hub, call, who),
     };
+    project(hub, &workspace)
+}
+
+fn in_workspace(hub: &Hub, call: &Call, who: &Who) -> Result<Project, Reason> {
+    match call.text("workspace") {
+        "" => Ok(who.home.clone()),
+        workspace => project(hub, workspace),
+    }
+}
+
+fn project(hub: &Hub, id: &str) -> Result<Project, Reason> {
     (projects(hub).into_iter())
-        .find(|project| project.id == workspace)
+        .find(|project| project.id == id)
         .ok_or_else(gone)
 }
 
@@ -235,12 +268,15 @@ fn decide(hub: &Arc<Hub>, call: &Call) -> Result<Outcome, Reason> {
         errand::app(hub, &project).ok_or_else(|| errand::missing(call.tool.group))?;
     }
     let own = who.home.id == project.id;
-    let mut call = Asked { call, git: None };
+    let mut call = Asked {
+        call,
+        seen: effects::Seen::Nothing,
+    };
     match policy::ask(call.call.tool.group, who.caller, own) {
         Ask::Never => {}
         Ask::Once(permit) if permits().allows(&project.folder, permit) => {}
         Ask::Once(permit) => allow_for_good(hub, call.call, (&who, &project), permit)?,
-        Ask::EveryTime => call.git = effects::agree(hub, call.call, &who, &project)?,
+        Ask::EveryTime => call.seen = effects::agree(hub, call.call, &who, &project)?,
     }
     run(hub, &call, &who, &project)
 }
@@ -248,8 +284,8 @@ fn decide(hub: &Arc<Hub>, call: &Call) -> Result<Outcome, Reason> {
 /// A call the user agreed to where that was needed.
 pub(super) struct Asked<'a> {
     pub(super) call: &'a Call,
-    /// The working copy the user agreed to commit or push.
-    pub(super) git: Option<effects::Shown>,
+    /// What the user agreed to as it was then.
+    pub(super) seen: effects::Seen,
 }
 
 fn allow_for_good(hub: &Hub, call: &Call, (who, project): (&Who, &Project), permit: Permit) -> Result<(), Reason> {
@@ -265,8 +301,11 @@ fn run(hub: &Arc<Hub>, asked: &Asked<'_>, who: &Who, project: &Project) -> Resul
     asked.call.go_on()?;
     match asked.call.tool.group {
         Group::Read => reading::run(hub, asked.call, who, project).map(Outcome::text),
+        Group::Notify => telling::run(hub, asked.call, who).map(Outcome::text),
         Group::Agents => threads::run(hub, asked.call, who, project).map(Outcome::text),
         Group::Effects => effects::run(hub, asked, who, project).map(Outcome::text),
-        Group::Show | Group::Code | Group::CodeChanges | Group::Browser => errand::carry(hub, asked.call, who, project),
+        Group::Show | Group::Code | Group::CodeChanges | Group::Browser | Group::Running => {
+            errand::carry(hub, asked.call, who, project)
+        }
     }
 }

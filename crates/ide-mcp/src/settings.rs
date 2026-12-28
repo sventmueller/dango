@@ -10,6 +10,7 @@ pub const SETTINGS: &[Declared] = &[
     TOOLS.declared(),
     BROWSER.declared(),
     CODE.declared(),
+    RUNNING.declared(),
     OUTSIDE.declared(),
 ];
 
@@ -21,6 +22,9 @@ pub const BROWSER: Key<bool> = Key::user("appToolsBrowser", Sharing::Shared, || 
 
 /// Whether the language servers are among the tools.
 pub const CODE: Key<bool> = Key::user("appToolsCode", Sharing::Shared, || true);
+
+/// Whether tests and the debugger are among the tools.
+pub const RUNNING: Key<bool> = Key::user("appToolsRunning", Sharing::Shared, || true);
 
 /// The agents outside the app that get the tools, by [`Harness::id`], installed or not.
 pub const OUTSIDE: Key<Vec<String>> = Key::user("appToolsOutside", Sharing::PerMac, Vec::new);

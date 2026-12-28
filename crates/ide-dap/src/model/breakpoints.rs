@@ -107,12 +107,38 @@ impl Breakpoints {
         true
     }
 
+    /// Sets a breakpoint of an agent at `line` of `path`, in place of one an agent set there; whether it did, as one of
+    /// the user stays as it is.
+    pub fn set_by_agent(&mut self, breakpoint: Breakpoint) -> bool {
+        let (path, line) = (breakpoint.path.clone(), breakpoint.line);
+        if !self.clear_by_agent(&path, line) && self.at(&path, line).is_some() {
+            return false;
+        }
+        self.list.push(Breakpoint {
+            by_agent: true,
+            ..breakpoint
+        });
+        self.tidy();
+        true
+    }
+
+    /// Clears the breakpoint at `line` of `path` if an agent set it; whether it did.
+    pub fn clear_by_agent(&mut self, path: &Path, line: usize) -> bool {
+        if !self.at(path, line).is_some_and(|breakpoint| breakpoint.by_agent) {
+            return false;
+        }
+        self.toggle(path, line);
+        true
+    }
+
     /// Changes the breakpoint at `line` of `path`; whether there was one.
     pub fn change(&mut self, path: &Path, line: usize, edit: Edit) -> bool {
         let Some(index) = self.index(path, line) else {
             return false;
         };
         let breakpoint = &mut self.list[index];
+        // What the user changed is theirs from then on.
+        breakpoint.by_agent = false;
         let words = |text: Option<String>| text.map(|t| t.trim().to_string()).filter(|t| !t.is_empty());
         match edit {
             Edit::Enable(on) => breakpoint.enabled = on,
@@ -344,6 +370,26 @@ mod tests {
         assert!(breakpoints.answered(&path(), &[5, 7], &answers));
         assert_eq!(lines(&breakpoints), [4, 8], "line 6 had one, so the first stays");
         assert!(breakpoints.check(&path(), 8).is_some_and(|c| c.verified));
+    }
+
+    #[test]
+    fn an_agent_changes_and_clears_only_what_agents_set() {
+        let mut breakpoints = Breakpoints::new(Vec::new(), true);
+        breakpoints.toggle(&path(), 3);
+        assert!(!breakpoints.set_by_agent(Breakpoint::new(path(), 3)));
+        assert!(!breakpoints.clear_by_agent(&path(), 3));
+        assert!(breakpoints.set_by_agent(Breakpoint::new(path(), 5)));
+        let condition = Some("n > 1".to_string());
+        assert!(breakpoints.set_by_agent(Breakpoint {
+            condition: condition.clone(),
+            ..Breakpoint::new(path(), 5)
+        }));
+        assert_eq!(breakpoints.at(&path(), 5).unwrap().condition, condition);
+        assert_eq!(lines(&breakpoints), [3, 5]);
+        assert!(breakpoints.clear_by_agent(&path(), 5));
+        assert!(breakpoints.set_by_agent(Breakpoint::new(path(), 5)));
+        breakpoints.change(&path(), 5, Edit::Enable(false));
+        assert!(!breakpoints.clear_by_agent(&path(), 5), "the user made it theirs");
     }
 
     #[test]

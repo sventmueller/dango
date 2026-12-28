@@ -11,7 +11,7 @@ use std::sync::mpsc::{Receiver, channel};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
-/// How long a run of `cargo test` may take, its build included.
+/// How long a run of `cargo test` may take; `test-affected` builds first, under a limit of its own.
 pub(crate) const LIMIT: Duration = Duration::from_secs(15 * 60);
 
 /// How long the output may still come after the run ended, from a program it started that holds the pipes open.

@@ -54,6 +54,11 @@ impl DebugPanel {
             return;
         };
         let language = language.unwrap_or_default();
+        self.debug_program(file, language);
+    }
+
+    /// Debugs the program of `file`, whose language is `language`.
+    pub(crate) fn debug_program(&self, file: std::path::PathBuf, language: String) {
         let name = file
             .file_name()
             .map_or_else(String::new, |n| n.to_string_lossy().into_owned());
@@ -130,7 +135,14 @@ impl DebugPanel {
                         && m.install == Some(ide_dap::Install::JsDebug)
                     {
                         let (panel, node) = (panel.clone(), m.needs == Some("node"));
-                        main_soon(move || panel.with(|p| js_debug::offer_js_debug(p, node)));
+                        main_soon(move || {
+                            panel.with(|p| {
+                                // An agent hears of it and tells the user instead.
+                                if p.ivars().agents.starter().is_none() {
+                                    js_debug::offer_js_debug(p, node);
+                                }
+                            });
+                        });
                     }
                     Explained::of(&e)
                 })?;
@@ -145,6 +157,7 @@ impl DebugPanel {
         let id = session.id().get();
         if parent.is_none() {
             self.model().renumber(PENDING, id);
+            self.ivars().agents.came(id);
         }
         if self.read().session(id).is_none() {
             self.model().started(Shown::new(id, name, origin));
@@ -164,6 +177,7 @@ impl DebugPanel {
         }
         if self.starts().is_under_way() && self.read().session(PENDING).is_some() {
             self.model().renumber(PENDING, id);
+            self.ivars().agents.came(id);
             if let Some(console) = self.ivars().consoles.waiting() {
                 console.session.set(Some(id));
             }
@@ -199,6 +213,7 @@ impl DebugPanel {
                     .map(|t| t.0)
                     .or_else(|| self.read().session(id).and_then(|s| s.threads.first().map(|t| t.id)));
                 let reason = stop_reason(&stop.reason);
+                self.ivars().agents.stopped(id);
                 self.model().stopped(id, thread.unwrap_or(1), reason)
             }
             Event::Continued { .. } => {

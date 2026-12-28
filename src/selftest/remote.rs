@@ -126,18 +126,18 @@ fn ask(root: std::path::PathBuf, values: Values) {
                 ok,
                 format!("{} {state:?}", values.host()),
             );
-            opened(&local);
+            opened();
         },
     );
 }
 
 /// What the remote workspace shows and refuses once it is connected, then the quit.
-fn opened(local: &WindowController) {
+fn opened() {
     let (Some(controller), Some(remote)) = (remote_window(), remote_window().and_then(|w| remote_of(&w))) else {
         return give_up(SCENARIO, "the remote workspace opens in the window");
     };
     let place = remote.place(None);
-    let rows = local
+    let rows = controller
         .workspace()
         .panel()
         .map(|panel| ide_ui_workspaces::probe::row_texts(&panel))

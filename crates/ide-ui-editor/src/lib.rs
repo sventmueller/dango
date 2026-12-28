@@ -160,5 +160,5 @@ pub use settings_change::{holds as holds_keyboard, zoom};
 pub use style::{code_font, palette_color};
 pub use unsaved::{Again, Answer};
 pub use util::display_name;
-pub use view::{EditorTextView, Kept, Neighbours, State, Then, editor_of_tab, find_editor};
+pub use view::{EditorTextView, Kept, Neighbours, State, Then, editor_of_tab, editors_in, find_editor};
 pub use whereabouts::{Whereabouts, return_to, whereabouts};

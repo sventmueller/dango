@@ -1,4 +1,8 @@
-- Agenti teď mohou používat samotné Dango: spouštějí další agenty, pracují s vlastním panelem prohlížeče a s jazykovými servery a čtou terminály a CI. Před vším, co má nějaký účinek, se vás Dango zeptá. V nastavení to lze vypnout.
-- „Předat agentovi“ předá vlákno i s konverzací jinému agentovi, například když některý dosáhl svého limitu.
-- Claude, Codex, OpenCode a Antigravity mohou tyto nástroje používat i z jiných terminálů. Než se u nich Dango zaregistruje, jednou se vás zeptá.
-- Dango už nerestartuje vlákno, dokud v něm na pozadí běží příkazy.
+- Agenti teď ze svého prohlížeče dostanou mnohem víc: vyplňují formuláře, přetahují, nahrávají a stahují soubory, odpovídají na dialogy, čtou síťové požadavky a prohlížejí si stránky v jiných velikostech. Ve vzdáleném pracovním prostoru otevírají `localhost` daného počítače.
+- Agenti spouštějí vaše testy a používají ladicí program v panelech, kde je můžete sledovat. Dango se vás zeptá jednou pro každý projekt.
+- Díky jazykovým serverům si agenti vyhledávají typy, implementace a dokumentaci, formátují soubory a přesouvají je i s jejich importy.
+- Agenti vám mohou poslat oznámení, psát do terminálů, řídit zakázky a nastavovat automatizace na serverech bez Macu.
+- Dango se zeptá znovu, pokud se soubor změní mezi vaším schválením a agentovým commitem, a ukáže, kam agentův push ve skutečnosti míří.
+- Agent na vytíženém Macu už neztrácí kontrolu nad agenty, které spustil.
+- Agentům zase funguje vyhledávání definic a použití i přejmenování symbolů; Dango jim dříve hlásilo, že žádný jazykový server není k dispozici.
+- Když přetáhnete panel, který byl na pozadí, přesune se s ním zase jeho vlastní obsah, a ne obsah sousedního panelu.

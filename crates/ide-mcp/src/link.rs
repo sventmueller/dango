@@ -22,6 +22,9 @@ pub struct Hello {
     pub client: Option<String>,
     /// The folder the agent works in.
     pub folder: PathBuf,
+    /// What the server gave the thread's program, by [`crate::PROOF_VAR`]; programs before 1.0.61 send none.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub proof: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

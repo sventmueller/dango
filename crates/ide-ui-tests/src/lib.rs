@@ -3,6 +3,8 @@
 //! the Debug menu's Tests section. The crate knows a window only as a workspace by its id and reaches the app through
 //! its `Host` (E99).
 
+pub mod agent_tools;
+mod agents;
 mod coverage;
 mod flow;
 mod gutter;

@@ -137,7 +137,8 @@ pub fn editor_of_tab(
         .find(|view| view.ivars().tab.get() == Some(tab))
 }
 
-pub(crate) fn editors_in(cx: &State, workspace: &(impl AsWorkspace + ?Sized)) -> Vec<Retained<EditorTextView>> {
+/// The live editors of `workspace`.
+pub fn editors_in(cx: &State, workspace: &(impl AsWorkspace + ?Sized)) -> Vec<Retained<EditorTextView>> {
     let workspace = workspace.as_workspace();
     cx.editors()
         .live()

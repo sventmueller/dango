@@ -62,6 +62,7 @@ mod tests {
         "appTools",
         "appToolsBrowser",
         "appToolsCode",
+        "appToolsRunning",
         "appearance",
         "autoSave",
         "blameAtLineEnd",

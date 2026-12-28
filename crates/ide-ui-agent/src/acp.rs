@@ -161,7 +161,12 @@ pub(crate) fn acp_apply_choice(tab: &AgentTab) {
     let Some((caps, open)) = tab.state.borrow().apply_picks() else {
         return;
     };
-    let (puts, hold) = puts(&caps, &super::choices::of(tab.identity.agent().id()), &open);
+    let mut choice = super::choices::of(tab.identity.agent().id());
+    if crate::host::host().is_led(tab.thread_id()) {
+        // The server started it no freer than the agent that leads it.
+        choice.mode = None;
+    }
+    let (puts, hold) = puts(&caps, &choice, &open);
     for setting in hold {
         tab.state.borrow_mut().pick_applied(setting, true);
     }

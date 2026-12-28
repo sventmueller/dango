@@ -33,6 +33,7 @@ mod serve;
 mod tab_calls;
 pub mod tabs;
 mod tool_book;
+mod tool_proofs;
 pub mod tools;
 mod work;
 mod workspaces;

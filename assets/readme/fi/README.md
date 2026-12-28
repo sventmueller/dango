@@ -143,13 +143,14 @@ Ennen jokaista kehotetta Dango tallentaa tarkistuspisteen commitina polkuun `ref
 
 Ketjujesi agentit saavat käynnistyessään Dangon omat työkalut paikallisen `dango`-nimisen MCP-palvelimen kautta; niiden määritystiedostot pysyvät ennallaan. Niiden avulla agentti
 
-- lukee muita ketjuja, päätteitä, CI-ajoja ja työtilauksia ja näyttää sinulle tiedoston tai diffin;
+- lukee muita ketjuja, myös aiempia ja sen, mitä ne muuttivat, päätteitä, CI-ajoja, työtilauksia ja sen, mitä tilauksistasi on jäljellä, näkee, mitä sinulla on auki ja valittuna, näyttää sinulle tiedoston tai diffin ja lähettää sinulle ilmoituksen;
 - käynnistää muita agentteja omiin välilehtiinsä, enintään kolme kerrallaan, seuraa niitä ja pysäyttää ne. Näin käynnistetty agentti toimii tilassa, joka on lähinnä käynnistäneen agentin tilaa, eikä se voi käynnistää muita. **Pysäytä kaikki** Agentit-paneelissa pysäyttää ne yhdessä;
-- etsii määrittelyt, käytöt, kutsujat, symbolit ja ongelmat ja nimeää uudelleen koko projektissa Dangon asentamilla kielipalvelimilla ja käynnistää sopivan, jos yksikään ei ole käynnissä;
-- avaa sivuja omaan selainvälilehteensä, lukee niitä, napsauttaa, kirjoittaa, ottaa kuvia ja lukee konsolia. Välilehdessä ei ole yhtään kirjautumistasi;
-- avaa päätteitä, tekee committeja ja pusheja ja ajaa CI-työt uudelleen.
+- etsii määrittelyt, käytöt, kutsujat, tyypit, toteutukset, dokumentaation ja ongelmat Dangon asentamilla kielipalvelimilla ja käynnistää sopivan, jos yksikään ei ole käynnissä, nimeää uudelleen koko projektissa, muotoilee ja siirtää tiedostoja tuonteineen;
+- ajaa testisi Testit-paneelissa ja käyttää virheenjäljitintä: keskeytyskohtia, askellusta, muuttujia ja lausekkeita, istunnossa, jota voit seurata;
+- käyttää omaa selainta, jossa on enintään kahdeksan välilehteä eikä yhtään kirjautumistasi: se lukee sivuja, napsauttaa, vetää, kirjoittaa, täyttää lomakkeita, vastaa valintaikkunoihin, lähettää ja lataa tiedostoja, ajaa JavaScriptiä, lukee konsolia ja verkkopyyntöjä, vastaa pyyntöihin palvelimen puolesta ja näyttää sivun toisessa koossa, tummana tai kuten iPhonen selain. Se ottaa kuvia sivusta, koko sivusta tai yhdestä elementistä, ja tallentaa PDF-tiedostoja. Etätyötilassa oleva agentti avaa siellä oman koneensa `localhost`-osoitteen;
+- avaa päätteitä, kirjoittaa niihin ja sulkee ne, tekee committeja ja pusheja, ajaa CI-työt uudelleen, ohjaa työtilauksia ja määrittää automaatioita palvelimilla, joilla ei ole Macia.
 
-Lukeminen agentin omassa projektissa ei kysy mitään. Agenttien käynnistäminen, toisen projektin lukeminen ja jokainen tämän Macin ulkopuolinen verkkosivusto kysyvät kerran projektia kohti, ja muilta sivustoilta upotetut sivut pysyvät tyhjinä, kunnes niiden sivusto on sallittu; päätteet, commitit, pushit ja CI kysyvät joka kerta. Mikään työkalu ei vastaa lupapyyntöihin, hyväksy työtilauksia, luota kansioon tai muuta turvallisuusasetuksia. Sallimasi voi perua kohdassa **Asetukset › Agentit**, jossa työkalut voi myös poistaa käytöstä, selaimen ja kielipalvelimet erikseen.
+Lukeminen agentin omassa projektissa ei kysy mitään. Agenttien käynnistäminen, testien ja ohjelmien ajaminen, toisen projektin lukeminen ja jokainen tämän Macin ulkopuolinen verkkosivusto kysyvät kerran projektia kohti, ja muilta sivustoilta upotetut sivut pysyvät tyhjinä, kunnes niiden sivusto on sallittu; päätteet, commitit, pushit, CI, työtilaukset, automaatiot ja jokainen tiedoston lähetys verkkosivustolle kysyvät joka kerta. Lähettää voi vain projektin tai selaimen oman kansion tiedostoja, eikä yhtäkään, joka näyttää avaimilta tai salasanoilta. Mikään työkalu ei vastaa lupapyyntöihin, hyväksy työtilauksia, luota kansioon tai muuta turvallisuusasetuksia. Sallimasi voi perua kohdassa **Asetukset › Agentit**, jossa työkalut voi myös poistaa käytöstä, selaimen, kielipalvelimet sekä testit ja virheenjäljittimen erikseen.
 
 Claude, Codex, OpenCode ja Antigravity voivat käyttää työkaluja myös mistä tahansa muusta päätteestä: Dango kysyy kerran, rekisteröityykö se niihin niiden oman `mcp add` -komennon kautta, ja jokaisella on oma kytkimensä samalla sivulla.
 
@@ -408,7 +409,7 @@ Claude säilyttää omat istuntonsa kansiossa `~/.claude/projects`; Dango lukee 
 - **Ei App Sandboxia** itse sovellukselle, koska päätteet, Git, kielipalvelimet ja agentit perisivät sen; kansioon on luotettava, ennen kuin mitään sen määrittämää ajetaan. Antigravityllä ja OpenCodella ei ole hiekkalaatikkoa, jonka Dango voisi kytkeä päälle.
 - **Etätyötiloissa** ei ole Software Factorya, omaa agenttia, worktreeitä ketjuille eikä staattisten sivujen live-esikatselua.
 - **Software Factory** toimii vain tässä Macissa, ja sen worktreet ovat sovelluksen datakansiossa.
-- **Agenttien työkalut** toimivat myös Dangon ollessa suljettuna ja etätyötiloissa; kysymys sinulle odottaa silloin ketjussa. Vain selain, tiedostojen näyttäminen ja kielipalvelimet tarvitsevat avoimen apin. Etätyötiloissa kielipalvelimet eivät muuta mitään, eivätkä työtilaukset saa työkaluja.
+- **Agenttien työkalut** toimivat myös Dangon ollessa suljettuna ja etätyötiloissa; kysymys sinulle odottaa silloin ketjussa. Vain selain, tiedostojen näyttäminen, kielipalvelimet, testit ja virheenjäljitin tarvitsevat avoimen apin. Työtilaukset eivät saa työkaluja.
 - **iPhone-appi** ei ole vielä App Storessa, tarvitsee hereillä olevan Macin, jossa Dango on käynnissä, eikä siinä ole widgetiä eikä näppäin kerrallaan kirjoittamista päätteeseen.
 - **Clauden käyttöluvut ja kontekstin erittely** perustuvat sen protokollan kokeellisiksi merkittyihin osiin, ja ne piilotetaan, kun niitä ei ole.
 - **Keskustelun kelaus taaksepäin** toimii Claudella, Codexilla ja OpenCodella; muilla agenteilla kelataan taaksepäin vain koodi.

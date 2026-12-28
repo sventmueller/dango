@@ -10,9 +10,10 @@
 //! kept in memory until the app quits. A login from macOS AutoFill goes only into the main frame of the host it was
 //! asked for (see `autofill`).
 //!
-//! A coding agent has a tab of its own (`agent`, E583), which shares nothing with the user's: its cookies and storage
-//! live in memory with it, no login, certificate of a client or download reaches it, and every site its page moves to
-//! is asked for through the app first. `agent` holds the calls, `agent::view` the tab with its delegates,
+//! A coding agent has tabs of its own (`agent`, E583), which share nothing with the user's: their cookies and storage
+//! live in memory with them, no login or certificate of a client reaches them, downloads end in a temporary folder of
+//! the agent's, and every site its pages move to is asked for through the app first. `agent::uses` holds what an agent
+//! can ask, `agent::calls` and `agent::doing` how it is done, `agent::view` the tab with its delegates,
 //! `agent::page` and the scripts beside it what runs in the page, and `site`, `wait`, `fault` what is decided without
 //! WebKit.
 //!

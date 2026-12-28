@@ -11,6 +11,8 @@ use crate::hub::Hub;
 
 const FOREIGN: &str = "This program does not run below the agent of the thread it names, so it cannot act for it. Only the agent the thread was started with can use these tools.";
 
+const UNPROVEN: &str = "This program was not started for the thread it names. If it was, ask the user to close the thread and open it again.";
+
 const OWN: &str = "This program runs below an agent that was started here, so it cannot act as one from outside. Only the tools that agent was given count.";
 
 /// How far up the processes above one are followed.
@@ -44,7 +46,12 @@ fn is_app(hub: &Hub, pid: u32) -> bool {
 pub(super) fn prove(hub: &Hub, hello: &Hello, stream: &UnixStream) -> Result<String, Reason> {
     let pid = ide_wire::peer_pid(stream).map_err(|error| format!("The server cannot tell who calls: {error}"))?;
     match &hello.thread {
-        Some(thread) if speaks_for(hub, thread, pid) => Ok(String::new()),
+        Some(thread) if speaks_for(hub, thread, pid) => {
+            // Below Codex's shared server the processes of its threads look the same.
+            let shares = !is_app(hub, pid) && shares_codex(thread);
+            let proven = !shares || hub.tool_server().proofs.holds(thread, hello.proof.as_deref());
+            (proven.then(String::new)).ok_or_else(|| UNPROVEN.into())
+        }
         Some(_) => Err(FOREIGN.into()),
         None if belongs_here(hub, pid) => Err(OWN.into()),
         None => Ok(starter(pid)),
@@ -75,6 +82,12 @@ fn speaks_for(hub: &Hub, thread: &str, pid: u32) -> bool {
         }
         None => above.iter().any(|pid| is_app(hub, *pid)),
     }
+}
+
+fn shares_codex(thread: &str) -> bool {
+    let agents = Supervisor::global().agents();
+    let own = agents.iter().find(|held| held.owner.as_deref() == Some(thread));
+    own.is_some_and(|held| joins_shared_codex(held.root))
 }
 
 /// Whether `pid` runs below an agent of the server or, as what the own agent starts, below an app.

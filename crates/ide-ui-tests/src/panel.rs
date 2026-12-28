@@ -27,6 +27,7 @@ use objc2_app_kit::{
 use objc2_foundation::{NSIndexSet, NSObjectProtocol, NSRange};
 use splat_i18n::{t, tf};
 
+use crate::agents::Agents;
 use crate::flow::{Event, Flow};
 use crate::model::{Marks, RowCommand, row_commands, scope_of};
 use crate::outline::{Change, Listing};
@@ -49,6 +50,7 @@ pub struct PanelIvars {
     /// The panel's window and folder; the tests of a remote workspace run on its server.
     pub(crate) folder: PanelFolder<Remote>,
     pub(crate) flow: RefCell<Flow>,
+    pub(crate) agents: Agents<TestsPanel>,
     listing: RefCell<Listing>,
     tree: KeyedTree<Node>,
     /// Whether the rows were last opened as the board wanted with only failed tests shown.
@@ -160,6 +162,7 @@ impl TestsPanel {
             debugger: Rc::downgrade(debugger),
             editor: editor.clone(),
             flow: RefCell::new(Flow::new(folder.root.clone())),
+            agents: Agents::default(),
             folder,
             listing: RefCell::new(Listing::default()),
             tree: KeyedTree::default(),
@@ -360,11 +363,24 @@ impl TestsPanel {
 
     /// Debugs the test `id` of `tool` in the panel's window, as the Debug panel does a program.
     pub(crate) fn debug(&self, tool: Tool, id: &TestId) {
-        let Some(target) = tool.debug(&self.flow().folder(tool), id) else {
+        let Some((name, program)) = self.program(tool, id) else {
             let text = tf("Tests von {} lassen sich nicht debuggen", &[tool.name()]);
             ide_ui_common::alert::warn(self.mtm(), &text, "");
             return;
         };
+        let workspace = Workspace::new(ide_ui_common::workbench::workspace_of(self.window()));
+        if let Some(debugger) = self.debugger() {
+            ide_ui_debug::debug_test(&debugger, workspace, name, program);
+        }
+    }
+
+    pub(crate) fn debugger(&self) -> Option<Rc<ide_ui_debug::State>> {
+        self.ivars().debugger.upgrade()
+    }
+
+    /// The name of the test `id` in the debugger and what runs it there; `None` where `tool` cannot be debugged.
+    pub(crate) fn program(&self, tool: Tool, id: &TestId) -> Option<(String, ide_dap::TestProgram)> {
+        let target = tool.debug(&self.flow().folder(tool), id)?;
         let program = match target {
             DebugTarget::Native { build, target, args } => ide_dap::TestProgram::Native {
                 build: build.args,
@@ -377,10 +393,7 @@ impl TestsPanel {
             DebugTarget::Node { program, args, cwd } => ide_dap::TestProgram::Node { program, args, cwd },
         };
         let name = id.name.rsplit("::").next().unwrap_or(&id.name).to_string();
-        let workspace = Workspace::new(ide_ui_common::workbench::workspace_of(self.window()));
-        if let Some(debugger) = self.ivars().debugger.upgrade() {
-            ide_ui_debug::debug_test(&debugger, workspace, name, program);
-        }
+        Some((name, program))
     }
 
     fn reveal_clicked(&self) {

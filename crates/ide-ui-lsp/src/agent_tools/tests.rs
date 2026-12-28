@@ -1,9 +1,13 @@
 use std::collections::HashMap;
 use std::rc::Rc;
 
-use ide_lsp::lsp_types::{CreateFile, OptionalVersionedTextDocumentIdentifier, RenameFile, TextDocumentEdit, TextEdit};
+use ide_lsp::lsp_types::{
+    CreateFile, DocumentChangeOperation, DocumentChanges, OptionalVersionedTextDocumentIdentifier, RenameFile,
+    ResourceOp, TextDocumentEdit, TextEdit,
+};
 use ide_ui_common::workspace_host::WorkspaceId;
 
+use super::change::{Held, touched};
 use super::*;
 
 fn uri_of(path: &str) -> Uri {
@@ -440,6 +444,16 @@ fn a_request_no_server_takes_answers_with_why() {
         heard.try_recv().is_err(),
         "an answer that came first goes to the main thread, not the refusal"
     );
+}
+
+#[test]
+fn a_request_that_started_keeps_its_reply_for_the_answer() {
+    let (reply, heard) = replies::<Vec<Location>>();
+    let pending = Mutex::new(Some((reply, ())));
+    answer_refusal(Ok(()), &pending);
+    let (reply, ()) = take(&pending).expect("the answer still comes");
+    reply(Ok(Vec::new()));
+    assert_eq!(heard.try_recv(), Ok(Ok(Vec::new())));
 }
 
 /// A workspace edit that changes `uri` once.

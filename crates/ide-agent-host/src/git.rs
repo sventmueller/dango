@@ -298,7 +298,7 @@ pub fn push(repo: &Repository, head: &str, here: Here) -> Result<(), Explained> 
         .map_err(|e| Explained::of(&e))
 }
 
-/// Where [`push`] sends the branch: its upstream, or the remote that becomes it, with the addresses.
+/// Where [`push`] sends the branch, with the addresses and the settings that have it send more than that.
 pub fn push_target(repo: &Repository) -> Result<String, Explained> {
     let status = repo
         .status(StatusOptions {
@@ -307,23 +307,37 @@ pub fn push_target(repo: &Repository) -> Result<String, Explained> {
         })
         .map_err(|e| Explained::of(&e))?;
     let remotes = repo.remotes().map_err(|e| Explained::of(&e))?;
-    let upstream = status.branch.upstream;
-    let holds = |remote: &&ide_git::Remote| {
-        let below = upstream
-            .as_ref()
-            .and_then(|upstream| upstream.strip_prefix(&remote.name));
-        below.is_some_and(|branch| branch.starts_with('/'))
+    let mut goes = ide_git::push_destination(repo).map_err(|e| Explained::of(&e))?;
+    if status.branch.upstream.is_none() {
+        goes = ide_git::PushDestination {
+            remote: new_upstream(&remotes).map(|remote| remote.name.clone()),
+            branch: status.branch.head,
+            settings: Vec::new(),
+        };
+    }
+    let Some(name) = goes.remote else {
+        return Err(Explained(t("Das Repository hat kein Remote.").to_owned()));
     };
-    let remote = match &upstream {
-        Some(_) => remotes.iter().filter(holds).max_by_key(|remote| remote.name.len()),
-        None => new_upstream(&remotes),
+    let remote = remotes.iter().find(|remote| remote.name == name);
+    let addresses = (remote.into_iter().flat_map(|remote| &remote.push_urls)).map(|url| without_login(url));
+    let target = match goes.branch {
+        Some(branch) => format!("{name}/{branch}"),
+        // A push remote may be an address instead of a name.
+        None => without_login(&name),
     };
-    let addresses: Vec<String> = (remote.into_iter().flat_map(|remote| &remote.push_urls))
-        .map(|url| without_login(url))
-        .collect();
-    let name = upstream.or_else(|| remote.map(|remote| remote.name.clone()));
-    let name = name.ok_or_else(|| Explained(t("Das Repository hat kein Remote.").to_owned()))?;
-    Ok(format!("{name} {}", addresses.join(" ")).trim_end().to_owned())
+    let words: Vec<String> = std::iter::once(target).chain(addresses).chain(goes.settings).collect();
+    Ok(words.join(" "))
+}
+
+/// A text that changes with what [`commit`] would take.
+pub fn contents_mark(repo: &Repository) -> Result<String, Explained> {
+    let status = repo
+        .status(StatusOptions {
+            untracked: Untracked::All,
+            ignored: false,
+        })
+        .map_err(|e| Explained::of(&e))?;
+    ide_git::contents_mark(repo, status.entries.iter().map(|entry| entry.path.as_path())).map_err(|e| Explained::of(&e))
 }
 
 /// The remote a branch without an upstream goes to.

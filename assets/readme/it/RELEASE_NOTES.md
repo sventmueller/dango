@@ -1,4 +1,8 @@
-- Ora gli agenti possono usare Dango stesso: avviano altri agenti, lavorano con una scheda del browser propria e con i server linguistici, e leggono terminali e CI. Dango ti chiede prima di ogni azione che abbia un effetto. Puoi disattivarlo nelle impostazioni.
-- «Passa a» consegna un thread con la sua conversazione a un altro agente, per esempio quando uno ha raggiunto il suo limite.
-- Claude, Codex, OpenCode e Antigravity possono usare questi strumenti anche da altri terminali. Dango te lo chiede una volta prima di registrarsi presso di loro.
-- Dango non riavvia più un thread mentre vi sono ancora comandi in esecuzione in background.
+- Gli agenti ottengono molto di più dal loro browser: compilano moduli, trascinano elementi, caricano e scaricano file, rispondono alle finestre di dialogo, leggono le richieste di rete e guardano le pagine in altre dimensioni. In uno spazio di lavoro remoto aprono il `localhost` di quella macchina.
+- Gli agenti eseguono i tuoi test e usano il debugger, in pannelli in cui puoi seguirli. Dango te lo chiede una volta per progetto.
+- Con i server linguistici, gli agenti cercano tipi, implementazioni e documentazione, formattano i file e li spostano insieme ai relativi import.
+- Gli agenti possono inviarti una notifica, scrivere nei terminali, guidare gli ordini di lavoro e configurare automazioni su server senza un Mac.
+- Dango chiede di nuovo se un file cambia tra la tua approvazione e il commit di un agente, e mostra dove va davvero il push di un agente.
+- Un agente su un Mac molto impegnato non perde più il controllo degli agenti che ha avviato.
+- Gli agenti possono di nuovo cercare definizioni e utilizzi e rinominare simboli; finora Dango segnalava loro che non c’era alcun server linguistico.
+- Quando trascini un pannello che era in secondo piano, lo segue di nuovo il suo contenuto e non quello del pannello accanto.

@@ -1,4 +1,8 @@
-- Agents kunnen nu Dango zelf gebruiken: ze starten andere agents, werken met een eigen browsertabblad en de taalservers, en lezen terminals en CI. Dango vraagt het je vóór alles wat effect heeft. Je kunt dit uitschakelen in de instellingen.
-- ‘Draag over aan’ geeft een thread met het gesprek door aan een andere agent, bijvoorbeeld als er een zijn limiet heeft bereikt.
-- Claude, Codex, OpenCode en Antigravity kunnen deze hulpmiddelen ook vanuit andere terminals gebruiken. Dango vraagt het je één keer voordat het zich bij hen aanmeldt.
-- Dango herstart een thread niet meer terwijl er op de achtergrond nog opdrachten lopen.
+- Agents halen veel meer uit hun browser: ze vullen formulieren in, slepen, uploaden en downloaden bestanden, beantwoorden dialoogvensters, lezen netwerkverzoeken en bekijken pagina’s in andere formaten. In een werkruimte op afstand openen ze de `localhost` van die machine.
+- Agents voeren je tests uit en gebruiken de debugger, in panelen waarin je kunt meekijken. Dango vraagt het je één keer per project.
+- Met de taalservers zoeken agents typen, implementaties en documentatie op, maken ze bestanden op en verplaatsen ze die samen met hun imports.
+- Agents kunnen je een melding sturen, in terminals typen, werkorders aansturen en automatiseringen instellen op servers zonder Mac.
+- Dango vraagt het opnieuw als een bestand verandert tussen je goedkeuring en de commit van een agent, en laat zien waar de push van een agent echt naartoe gaat.
+- Een agent op een drukke Mac verliest niet langer de controle over de agents die hij heeft gestart.
+- Agents kunnen weer definities en gebruik opzoeken en symbolen hernoemen; Dango meldde hun eerder dat er geen taalserver was.
+- Als je een tabblad versleept dat op de achtergrond stond, gaat weer de eigen inhoud mee en niet die van het tabblad ernaast.

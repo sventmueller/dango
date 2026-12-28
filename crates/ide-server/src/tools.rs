@@ -3,16 +3,21 @@
 //!
 //! 1. `listening` takes the connections, has `identity` prove whose they are and gives each call a thread of its own;
 //! 2. `calls` finds out who calls on what and has the user asked (`asking`) before the call runs;
-//! 3. `reading`, `threads` and `effects` carry out what the server can by itself;
+//! 3. `reading` with `past`, `threads`, `telling` and `effects` with `terminals` and `automations` carry out what the
+//!    server can by itself;
 //! 4. `errand` hands the rest to a client with windows, or tells the agent at once that none is there.
 
 mod asking;
+mod automations;
 mod calls;
 mod effects;
 mod errand;
 mod identity;
 mod listening;
+mod past;
 mod reading;
+mod telling;
+mod terminals;
 mod threads;
 mod words;
 
@@ -69,6 +74,12 @@ pub(crate) fn answer(hub: &Arc<Hub>, call: Call) -> Result<Content, Refusal> {
             let errand = asks.then_some(errand.as_str());
             errand::site(hub, &agent, &origin, errand).map_err(|why| Refusal::from(String::from(why)))?;
         }
+        Call::Upload {
+            agent,
+            origin,
+            files,
+            errand,
+        } => errand::upload(hub, &agent, &origin, &files, &errand).map_err(|why| Refusal::from(String::from(why)))?,
         Call::Forget {} => forget(hub).map_err(|error| Refusal::from(error.to_string()))?,
     }
     Content::of(&true).map_err(|error| Refusal::from(error.to_string()))

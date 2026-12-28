@@ -30,6 +30,7 @@ impl TestsPanel {
         for step in steps {
             self.carry_out(step);
         }
+        self.ivars().agents.waiting.look(self);
     }
 
     fn carry_out(&self, step: Step) {

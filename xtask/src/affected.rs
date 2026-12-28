@@ -1,6 +1,6 @@
 //! `cargo xtask test-affected`, the tests of `make check`: those of the workspace crates a change touches and of every
 //! crate that depends on them, with the change counted from the upstream branch, so commits not yet pushed count too.
-//! The run has the time limit of `crate::time_limit` (E353).
+//! The build and the run each have the time limit of `crate::time_limit` (E353).
 
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::path::{Path, PathBuf};
@@ -91,6 +91,9 @@ fn runs(plan: &Plan) -> Vec<Vec<&str>> {
 }
 
 fn run_tests(root: &Path, selection: &[&str]) -> Result<(), String> {
+    let mut build = Command::new("cargo");
+    build.args(["test", "--locked", "--no-run"]).args(selection);
+    time_limit::run(build.current_dir(root), time_limit::LIMIT).map_err(|stop| stop.to_string())?;
     let mut cargo = Command::new("cargo");
     cargo.args(["test", "--locked", "--no-fail-fast"]).args(selection);
     match time_limit::run_naming(cargo.current_dir(root), time_limit::LIMIT) {

@@ -129,6 +129,11 @@ pub(super) fn launch(
     });
     // The tools' program names the thread it speaks for last; the server believes it only below that thread's agent.
     let owner = (portable.tools.as_ref()).and_then(|tools| tools.args.last().cloned());
+    if matches!(portable.path, ide_session::PortablePath::Codex { shared: true, .. })
+        && let (Some(tools), Some(owner)) = (&mut portable.tools, &owner)
+    {
+        tools.proof = host.upgrade().and_then(|host| host.proof(owner));
+    }
     let mut launch = portable.into_launch_with(Supervisor::global(), diagnostics, buffers)?;
     if let Some(owner) = owner {
         launch.belong_to(owner);

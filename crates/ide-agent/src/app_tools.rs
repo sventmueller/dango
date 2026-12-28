@@ -82,7 +82,7 @@ impl Connected {
         let tool = self.listed().iter().find(|tool| tool.name == name)?;
         Some(if tool.group == Group::CodeChanges {
             Action::Write {
-                path: input["path"].as_str().unwrap_or(name).to_owned(),
+                path: changed_path(name, input),
                 inside: true,
             }
         } else {
@@ -101,5 +101,41 @@ impl Connected {
             }
         }
         (text.join("\n"), pictures, outcome.failed)
+    }
+}
+
+/// What a call of `name`, which changes files, changes, as the user reads it.
+fn changed_path(name: &str, input: &Value) -> String {
+    let path = input["path"].as_str().unwrap_or(name);
+    match input["to"].as_str() {
+        Some(to) => format!("{path} → {to}"),
+        None => path.to_owned(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use super::*;
+
+    #[test]
+    fn a_change_is_asked_for_with_the_paths_it_touches() {
+        assert_eq!(changed_path("format_file", &json!({"path": "a.rs"})), "a.rs");
+        assert_eq!(
+            changed_path("move_file", &json!({"path": "a.rs", "to": "src/a.rs"})),
+            "a.rs → src/a.rs"
+        );
+        assert_eq!(
+            changed_path("apply_code_action", &json!({"id": 3})),
+            "apply_code_action"
+        );
+    }
+
+    #[test]
+    fn what_the_agent_has_of_its_own_is_a_tool_of_the_app_too() {
+        for name in OWN {
+            assert!(ide_mcp::catalog::find(name).is_some(), "{name}");
+        }
     }
 }

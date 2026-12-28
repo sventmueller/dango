@@ -289,7 +289,7 @@ unsafe fn download_window(download: &WKDownload) -> Option<Retained<objc2_app_ki
 }
 
 /// Marks `file` as downloaded from the web, as browsers do: macOS then checks it before it first opens.
-fn mark_as_downloaded(download: &WKDownload, file: &NSURL) {
+pub(crate) fn mark_as_downloaded(download: &WKDownload, file: &NSURL) {
     // SAFETY: The download is valid during the delegate call that passed it.
     let source = unsafe { download.originalRequest() }.and_then(|request| request.URL());
     let mut keys: Vec<Retained<NSString>> = vec![ns("LSQuarantineAgentName"), ns("LSQuarantineType")];

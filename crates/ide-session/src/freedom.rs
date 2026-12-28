@@ -5,7 +5,8 @@ use serde::{Deserialize, Serialize};
 
 use crate::agents::{CLAUDE, CODEX_PRESET, OPENCODE_PRESET};
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+/// The more an agent does without asking, the greater.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Freedom {
     /// It plans and changes nothing.
@@ -100,7 +101,7 @@ impl Freedom {
             Plan => &[Plan, Ask, Edits, Auto, Full],
             Ask => &[Ask, Edits, Auto, Full],
             Edits => &[Edits, Ask, Auto, Full],
-            Auto => &[Auto, Edits, Full, Ask],
+            Auto => &[Auto, Edits, Ask, Full],
             Full => &[Full, Auto, Edits, Ask],
         };
         let known = known(agent);
@@ -108,6 +109,12 @@ impl Freedom {
             .flat_map(|wanted| known.iter().filter(move |(_, freedom)| freedom == wanted))
             .map(|(id, _)| *id)
             .collect()
+    }
+
+    /// Whether `agent` in its mode `mode` does no more unasked than this freedom allows, where asking before each change
+    /// is always careful enough; not for a mode nobody here knows.
+    pub fn covers(self, agent: &str, mode: &str) -> bool {
+        Freedom::of(agent, mode).is_some_and(|freedom| freedom <= self.max(Ask))
     }
 
     /// What an OpenCode session asks for beyond the rules of its agent.
@@ -146,6 +153,17 @@ mod tests {
             assert_eq!(closest(from, to), Some(mode), "{from:?} to {to}");
         }
         assert_eq!(closest(("some-acp", "future"), "claude"), None);
+    }
+
+    #[test]
+    fn a_mode_covers_only_what_is_no_freer_and_known() {
+        let acp = "some-acp";
+        assert!(Ask.covers(acp, "ask") && Ask.covers(acp, "plan") && Plan.covers(acp, "default"));
+        assert!(!Ask.covers(acp, "accept-edits") && !Edits.covers(acp, "code") && !Auto.covers(acp, "yolo"));
+        assert!(!Auto.covers(acp, "future"));
+        let modes = Auto.modes_of(acp);
+        let at = |mode: &str| modes.iter().position(|known| *known == mode);
+        assert!(at("ask") < at("yolo"), "a freer mode comes last: {modes:?}");
     }
 
     #[test]

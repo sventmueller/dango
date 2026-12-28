@@ -27,10 +27,8 @@ pub enum Fault {
     Site(String),
     /// The user did not say whether the site is allowed.
     Unanswered,
-    /// A page led to a download.
-    Download,
-    /// A page opened a window the tab cannot show in its place.
-    Window,
+    /// The agent has as many tabs as it may.
+    Tabs,
     /// The page did not load, for this reason.
     Load(String),
     /// Nothing of the page arrived in time.
@@ -43,6 +41,8 @@ pub enum Fault {
     Picture,
     /// Why the page's script did nothing, in this crate's words.
     Page(String),
+    /// A script of the agent is none.
+    Unparsed(String),
     /// The same with text of the page in it, such as the options of a list.
     Quoted(String),
 }
@@ -70,14 +70,13 @@ impl fmt::Display for Fault {
             }
             Fault::Site(origin) => return write!(f, "the user did not allow {origin}; the page stays as it was"),
             Fault::Unanswered => "the user did not answer whether the browser may use this site; ask them",
-            Fault::Download => "that is a download, which this browser does not do; the page stays as it was",
-            Fault::Window => "the page tried to open another window, which this browser does not do",
+            Fault::Tabs => "you have as many browser tabs as you may; close one first",
             Fault::Load(why) => return write!(f, "the page did not load: {why}"),
             Fault::Slow => "the page did not answer in time; check that its server runs, then open it again",
             Fault::Silent => "the page did not answer in time and may be busy; try again or open it again",
             Fault::Stale => "no current list of elements; read the page again",
             Fault::Picture => "no picture of the page could be taken; read the page instead",
-            Fault::Page(told) | Fault::Quoted(told) => told,
+            Fault::Page(told) | Fault::Unparsed(told) | Fault::Quoted(told) => told,
         };
         f.write_str(text)
     }

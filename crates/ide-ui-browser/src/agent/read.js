@@ -1,4 +1,4 @@
-const limit = Number(room);
+const limit = find ? 400000 : Number(room);
 const NAME_LIMIT = 200;
 const VALUE_LIMIT = 2000;
 const OPTION_LIMIT = 30;
@@ -12,6 +12,10 @@ const CONTROLS = 'a[href],button,input:not([type=hidden]),select,textarea,summar
 const BUTTONS = { submit: 'Submit', reset: 'Reset', button: '', image: 'Submit' };
 
 const secrets = (globalThis.agentSecrets ??= new WeakSet());
+const sought = start ? globalThis.agentElements?.get(start) : null;
+if (start && !sought?.isConnected) return `-no element ${start}; read the page again`;
+// A part read by itself keeps the ids of the whole.
+const known = new Map(start ? [...globalThis.agentElements].map(([id, node]) => [node, id]) : []);
 let elements, lines, current, size, full, fromView, skipped, controlsOnly;
 
 const squeeze = (text) => text.replace(/\s+/g, ' ').trim();
@@ -188,7 +192,7 @@ function control(node, role) {
     const isField = ['input', 'select', 'textarea'].includes(node.localName) || Boolean(node.isContentEditable);
     const name = nameOf(node, isField);
     if (!above(node)) {
-        const id = `e${elements.size + 1}`;
+        const id = known.get(node) ?? `e${elements.size + 1}`;
         flush();
         push(`[${id}] ${role} ${quoted(name)}${valueOf(node)}${statesOf(node)}${targetOf(node)}`);
         if (!full) elements.set(id, node);
@@ -305,24 +309,33 @@ function walk(node) {
     else if (style.display !== 'inline') add(' ');
 }
 
-function listing(start) {
-    elements = new Map();
+function listing(scrolled) {
+    elements = new Map(start ? globalThis.agentElements : []);
     lines = [];
     current = '';
     size = 0;
     full = false;
     skipped = false;
     controlsOnly = 0;
-    fromView = start;
-    walk(document.body);
+    fromView = scrolled;
+    walk(sought ?? document.body);
     flush();
     globalThis.agentElements = elements;
 }
 
 if (!document.body) return '-the page is empty; wait for it to load and read it again';
 listing(false);
-if (full) listing(true);
+if (full && !start) listing(true);
+if (find) {
+    const wanted = find.toLowerCase();
+    const hits = lines.flatMap((line, at) => (line.toLowerCase().includes(wanted) ? [at] : []));
+    if (!hits.length) return '+(nothing on the page holds this text)';
+    const shown = new Set(hits.slice(0, 100).flatMap((at) => [at - 1, at, at + 1]));
+    const found = [...shown].filter((at) => lines[at] !== undefined).sort((a, b) => a - b);
+    const text = found.map((at, n) => (n && found[n - 1] !== at - 1 ? `…\n${lines[at]}` : lines[at])).join('\n');
+    return `+(${hits.length} of ${lines.length} lines)\n${cut(text, Number(room))}`;
+}
 const notes = [];
 if (skipped) notes.push('(This starts where the page is scrolled to; scroll up to see what comes before.)');
-const tail = full ? ['(The page goes on; this was cut. Scroll down and read again to see more.)'] : [];
+const tail = full ? [`(The page goes on; this was cut. ${start ? 'Read an element inside it' : 'Scroll down and read again'} to see more.)`] : [];
 return `+${[...notes, ...lines, ...tail].join('\n')}`;

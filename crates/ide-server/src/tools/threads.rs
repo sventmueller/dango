@@ -5,6 +5,7 @@
 use std::sync::{Arc, Weak};
 use std::time::{Duration, Instant};
 
+use ide_agent_core::language::Cancellation;
 use ide_agent_host::notify::Notice;
 use ide_companion::{Action, Kind, Status};
 use ide_core::LockRepairing;
@@ -17,7 +18,7 @@ use ide_wire::{Content, Opening};
 use splat_i18n::{t, tf};
 
 use super::calls::{Call, Found, Project, Who, running, thread};
-use super::effects;
+use super::{asking, effects, words};
 use crate::hub::Hub;
 use crate::sessions::{self, Agent, Asked};
 use crate::tabs::place::Place;
@@ -31,6 +32,11 @@ const CHECK: Duration = Duration::from_millis(250);
 const CALM: u32 = 3;
 /// How long it has to rest until its session is ended.
 const GIVE_UP: Duration = Duration::from_secs(25);
+
+/// How long an agent may take to open its conversation, a little longer than its handshake and the opening may.
+const OPENS: Duration = Duration::from_secs(130);
+
+const NOT_LED: &str = "You can only lead threads you started yourself.";
 
 /// Where a thread stands.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -84,8 +90,10 @@ pub(super) fn state(hub: &Hub, found: &Found) -> State {
         .unwrap_or(State::Closed)
 }
 
+/// Whether `who` started the thread of `tab`; one that did so before its own tab was known here did it by its key.
 fn leads(who: &Who, tab: &Tab) -> bool {
-    (tab.opened_by.as_ref()).and_then(Actor::leader) == Some(who.leader.as_str())
+    let leader = (tab.opened_by.as_ref()).and_then(Actor::leader);
+    leader.is_some_and(|leader| leader == who.leader || leader == who.key)
 }
 
 pub(super) fn run(hub: &Arc<Hub>, call: &Call, who: &Who, project: &Project) -> Result<String, Reason> {
@@ -106,6 +114,10 @@ pub(super) fn run(hub: &Arc<Hub>, call: &Call, who: &Who, project: &Project) -> 
         "send_prompt" => {
             let session = led(hub, call, who)?;
             let _alone = alone(hub);
+            if (hub.tool_server().on_hold.lock_repairing(HOLDING, |_| {})).contains(&session) {
+                return Err("The user has to allow this thread to work first.".into());
+            }
+            may_begin(hub, session, who)?;
             // One that works already takes no further place.
             if !matches!(session_state(hub, session), Some(State::Running | State::Waits)) {
                 has_place(hub)?;
@@ -125,6 +137,16 @@ pub(super) fn run(hub: &Arc<Hub>, call: &Call, who: &Who, project: &Project) -> 
                 Asked::Unknown => Err("The server did not answer in time; look at the thread's state.".into()),
             }
         }
+        "close_thread" => {
+            let found = thread(hub, call.text("thread"), &running(hub)?)?;
+            if !leads(who, &found.tab) {
+                return Err(NOT_LED.into());
+            }
+            let session = found.named(hub).ok_or("The thread is closed already.")?;
+            call.go_on()?;
+            effects::act(hub, &Action::Close { session }, who)?;
+            Ok("Closed.".to_owned())
+        }
         _ => Err("The server does not know this tool.".into()),
     }
 }
@@ -133,9 +155,30 @@ pub(super) fn run(hub: &Arc<Hub>, call: &Call, who: &Who, project: &Project) -> 
 fn led(hub: &Hub, call: &Call, who: &Who) -> Result<u64, Reason> {
     let found = thread(hub, call.text("thread"), &running(hub)?)?;
     if !leads(who, &found.tab) {
-        return Err("You can only lead threads you started yourself.".into());
+        return Err(NOT_LED.into());
     }
     found.session.ok_or_else(|| "The thread has ended.".into())
+}
+
+/// Refuses the first task of a thread that works with more freedom than `who` may give it: what the user was asked about
+/// it is forgotten when the server restarts.
+fn may_begin(hub: &Hub, session: u64, who: &Who) -> Result<(), Reason> {
+    let agent = sessions::agent(hub.agents(), session).ok_or("The thread has ended.")?;
+    let over_acp = matches!(
+        catalogue::agent(agent.thread.agent()),
+        Some(ide_session::agents::Agent::Acp(_))
+    );
+    if !over_acp || !agent.thread.entries(&ide_thread::Lane::Main).is_empty() {
+        return Ok(());
+    }
+    let Some(most) = bounds(hub, who, &running(hub)?)?.most(false) else {
+        return Ok(());
+    };
+    let key = catalogue::key(agent.thread.agent());
+    if most == Freedom::Full || agent.thread.mode().is_some_and(|mode| most.covers(&key, mode)) {
+        return Ok(());
+    }
+    Err("This thread never got a task, and nothing says that it works as carefully as you. Close it and start a new one, so that the user is asked.".into())
 }
 
 fn send(hub: &Hub, session: u64, text: &str, who: &Who) -> Result<(), Reason> {
@@ -180,7 +223,8 @@ fn led_working(hub: &Hub) -> usize {
         .count()
 }
 
-/// How free the agent of `who` is in the mode it runs in now; unknown for one outside.
+/// How free the agent of `who` is in the mode it runs in now; unknown for one outside. A mode nobody here knows counts
+/// as one that asks.
 fn freedom(hub: &Hub, who: &Who, agents: &[Agent]) -> Result<Option<Freedom>, Reason> {
     if who.caller == Caller::Outside {
         return Ok(None);
@@ -190,23 +234,24 @@ fn freedom(hub: &Hub, who: &Who, agents: &[Agent]) -> Result<Option<Freedom>, Re
         None => {
             let tab = thread(hub, &who.key, agents)?.tab;
             let (Some(agent), Some(client)) = (tab.agent, tab.client) else {
-                return Ok(None);
+                return Ok(Some(Freedom::Ask));
             };
             let modes = client.modes.into_iter().filter(|mode| mode.checked);
             (agent, modes.map(|mode| mode.id).collect())
         }
     };
-    Ok(Freedom::of(&catalogue::key(&agent), &modes.join(" ")))
+    let known = Freedom::of(&catalogue::key(&agent), &modes.join(" "));
+    Ok(Some(known.unwrap_or(Freedom::Ask)))
 }
 
 /// What limits an agent as it starts another, which gets the same.
 #[derive(Debug, Clone, Copy)]
-struct Bounds {
-    freedom: Option<Freedom>,
-    sandboxed: bool,
+pub(super) struct Bounds {
+    pub(super) freedom: Option<Freedom>,
+    pub(super) sandboxed: bool,
 }
 
-fn bounds(hub: &Hub, who: &Who, agents: &[Agent]) -> Result<Bounds, Reason> {
+pub(super) fn bounds(hub: &Hub, who: &Who, agents: &[Agent]) -> Result<Bounds, Reason> {
     let sandboxed = match (who.caller, who.session) {
         (Caller::Outside, _) => false,
         (Caller::Thread, Some(session)) => {
@@ -224,17 +269,21 @@ fn bounds(hub: &Hub, who: &Who, agents: &[Agent]) -> Result<Bounds, Reason> {
 }
 
 impl Bounds {
-    /// Lays them on `launch` of `agent`. Only Claude can be started in the sandbox from here; another agent asks before
+    /// The most an agent may do unasked; only Claude can be started in the sandbox from here, another agent asks before
     /// what the sandbox would hold back.
-    fn lay_on(self, launch: &mut PortableLaunch, agent: &str) {
-        let claude = matches!(launch.path, PortablePath::Claude { .. });
-        launch.choices.sandbox = self.sandboxed && claude;
-        let freedom = if self.sandboxed && !claude {
+    fn most(self, claude: bool) -> Option<Freedom> {
+        if self.sandboxed && !claude {
             Some(self.freedom.map_or(Freedom::Edits, Freedom::without_sandbox))
         } else {
             self.freedom
-        };
-        let Some(freedom) = freedom else { return };
+        }
+    }
+
+    /// Lays them on `launch` of `agent`.
+    fn lay_on(self, launch: &mut PortableLaunch, agent: &str) {
+        let claude = matches!(launch.path, PortablePath::Claude { .. });
+        launch.choices.sandbox = self.sandboxed && claude;
+        let Some(freedom) = self.most(claude) else { return };
         let fixed = claude || matches!(launch.path, PortablePath::Codex { .. });
         let closest = freedom.modes_of(&catalogue::key(agent)).first().copied();
         launch.choices.mode = closest.filter(|_| fixed).map(str::to_owned);
@@ -253,8 +302,92 @@ struct New<'a> {
     by: Actor,
 }
 
-/// Opens a tab and starts its session within the bounds.
-fn open(hub: &Hub, new: New<'_>) -> Result<u64, Reason> {
+const HOLDING: &str = "the sessions on hold";
+
+/// A session that began in a tab of its own.
+struct Begun<'a> {
+    hub: &'a Hub,
+    session: u64,
+    tab: String,
+    /// The most its agent may do unasked, where only its open conversation tells whether it has such a mode. Until this
+    /// is dropped no agent gives it a prompt.
+    unsure: Option<Freedom>,
+}
+
+impl Drop for Begun<'_> {
+    fn drop(&mut self) {
+        if self.unsure.is_some() {
+            let mut on_hold = self.hub.tool_server().on_hold.lock_repairing(HOLDING, |_| {});
+            on_hold.retain(|session| *session != self.session);
+        }
+    }
+}
+
+/// Why an agent does not get its task.
+enum Unfit {
+    /// It opened no conversation.
+    Silent,
+    /// It works with more freedom than its starter, and the user did not agree.
+    Freer(Reason),
+}
+
+impl From<Unfit> for Reason {
+    fn from(why: Unfit) -> Reason {
+        match why {
+            Unfit::Silent => "The agent opened no conversation, so its mode is not known; the user may have to sign in to it first. Its tab was closed.".into(),
+            Unfit::Freer(why) => {
+                let why = String::from(why);
+                Reason::from(format!(
+                    "This agent has no mode as careful as yours, so the user has to allow it each time. Its tab was closed. {why}"
+                ))
+            }
+        }
+    }
+}
+
+impl Begun<'_> {
+    /// Has the user agree where the agent works with more freedom than it may; its tab closes if it stays without a task.
+    fn fits(&self, asks: (&Who, &Project), agent: &str, cancel: &Cancellation) -> Result<(), Unfit> {
+        let fits = self.agreed(asks, agent, cancel);
+        if fits.is_err() {
+            self.close(asks.0);
+        }
+        fits
+    }
+
+    fn agreed(&self, asks: (&Who, &Project), agent: &str, cancel: &Cancellation) -> Result<(), Unfit> {
+        let Some(most) = self.unsure else { return Ok(()) };
+        let mode = self.mode(cancel)?;
+        if mode.is_some_and(|mode| most.covers(&catalogue::key(agent), &mode)) {
+            return Ok(());
+        }
+        let words = words::freer(asks.0, &catalogue::name(agent));
+        (asking::ask(self.hub, asks, "start_thread", words, cancel).map(drop)).map_err(Unfit::Freer)
+    }
+
+    /// The mode the agent works in once it opened its conversation, where it tells one.
+    fn mode(&self, cancel: &Cancellation) -> Result<Option<String>, Unfit> {
+        let until = Instant::now() + OPENS;
+        while Instant::now() < until && !cancel.is_cancelled() {
+            let agent = sessions::agent(self.hub.agents(), self.session).ok_or(Unfit::Silent)?;
+            if agent.thread.session().is_some() {
+                return Ok(agent.thread.mode().map(str::to_owned));
+            }
+            std::thread::sleep(CHECK);
+        }
+        Err(Unfit::Silent)
+    }
+
+    fn close(&self, who: &Who) {
+        let by = Actor::agent(&who.name, None);
+        if let ide_wire::Reply::Refused(why) = tab_calls::close(self.hub.work(), &self.tab, &by) {
+            ide_core::diag::report("closing the tab of an agent that was not allowed", &why.reason);
+        }
+    }
+}
+
+/// Opens a tab and starts its session within the bounds, while the caller holds [`alone`].
+fn open<'a>(hub: &'a Hub, new: New<'_>) -> Result<Begun<'a>, Reason> {
     let place = Place::unlisted(new.workspace.to_path_buf(), true);
     let mut launch = launching::launch(hub.work(), new.agent, &place)
         .ok_or_else(|| format!("The agent `{}` is not installed here.", new.agent))?;
@@ -262,6 +395,8 @@ fn open(hub: &Hub, new: New<'_>) -> Result<u64, Reason> {
     launch.there = Some((new.cwd.to_path_buf(), new.cwd.to_path_buf()));
     new.bounds.lay_on(&mut launch, new.agent);
     let lists_settings = !matches!(launch.path, PortablePath::Claude { .. });
+    let over_acp = matches!(launch.path, PortablePath::Acp(_));
+    let unsure = (new.bounds.most(false)).filter(|most| over_acp && *most < Freedom::Full);
     let opening = Opening::Agent {
         agent: new.agent.to_owned(),
         launch: Some(Content::of(&launch).map_err(|error| error.to_string())?),
@@ -269,10 +404,19 @@ fn open(hub: &Hub, new: New<'_>) -> Result<u64, Reason> {
     let opened = tab_calls::open_in(hub.work(), &place, opening, (new.title, None), (None, &new.by))
         .map_err(|why| why.reason().to_owned())?;
     let session = opened.session.ok_or("The agent did not start.")?;
+    if unsure.is_some() {
+        (hub.tool_server().on_hold.lock_repairing(HOLDING, |_| {})).push(session);
+    }
+    let begun = Begun {
+        hub,
+        session,
+        tab: opened.entry.id,
+        unsure,
+    };
     if lists_settings {
         launching::choose_for(hub.work(), session, new.agent);
     }
-    Ok(session)
+    Ok(begun)
 }
 
 /// The agent `call` names, where it can run.
@@ -298,12 +442,12 @@ fn agent<'a>(hub: &Hub, call: &'a Call, project: &Project, agents: &[Agent]) -> 
 fn start(hub: &Hub, call: &Call, who: &Who, project: &Project) -> Result<String, Reason> {
     let agents = running(hub)?;
     let agent = agent(hub, call, project, &agents)?;
-    let _alone = alone(hub);
+    let mut place = alone(hub);
     has_place(hub)?;
     call.go_on()?;
     let own = project.id == who.home.id;
     let bounds = bounds(hub, who, &agents)?;
-    let session = open(
+    let begun = open(
         hub,
         New {
             agent,
@@ -314,11 +458,20 @@ fn start(hub: &Hub, call: &Call, who: &Who, project: &Project) -> Result<String,
             by: Actor::agent(&who.name, Some(&who.leader)),
         },
     )?;
+    let session = begun.session;
+    if begun.unsure.is_some() {
+        // The user may take long to answer, and others start agents meanwhile.
+        drop(place);
+        begun.fits((who, project), agent, &call.cancel)?;
+        place = alone(hub);
+        has_place(hub).inspect_err(|_| begun.close(who))?;
+    }
     let thread = sessions::agent(hub.agents(), session)
         .map(|agent| agent.thread.id().to_string())
         .ok_or("The agent did not start.")?;
     send(hub, session, call.text("prompt"), who)
         .map_err(|why| Reason::from(format!("Thread {thread} is open, but has no task yet. {why}")))?;
+    drop(place);
     let mode = match bounds.freedom {
         Some(_) => "in the mode closest to yours",
         None => "in the mode the user picked last, as yours is not known",
@@ -340,7 +493,7 @@ fn hand_over(hub: &Arc<Hub>, call: &Call, who: &Who) -> Result<String, Reason> {
         bounds: bounds(hub, who, &agents)?,
         who: who.clone(),
         tab: found.tab,
-        folder: found.project.folder,
+        project: found.project,
         session,
         to,
         reserved,
@@ -382,7 +535,7 @@ impl Drop for Reserved {
 struct Handing {
     who: Who,
     tab: Tab,
-    folder: std::path::PathBuf,
+    project: Project,
     session: u64,
     to: String,
     summary: String,
@@ -415,18 +568,29 @@ impl Handing {
         let from = catalogue::name(thread.agent());
         let prompt = handover::prompt(&thread, &from, Some(&self.summary));
         let leader = (self.tab.opened_by.as_ref()).and_then(Actor::leader);
-        let session = open(
+        let place = alone(hub);
+        let begun = open(
             hub,
             New {
                 agent: &self.to,
-                workspace: &self.folder,
+                workspace: &self.project.folder,
                 cwd: &self.who.cwd,
                 title: Some(self.tab.title.clone()).filter(|title| !title.is_empty() && *title != from),
                 bounds: self.bounds,
                 by: Actor::agent(&self.who.name, leader),
             },
         )?;
-        send(hub, session, &prompt, &self.who)
+        drop(place);
+        let fits = begun.fits((&self.who, &self.project), &self.to, &Cancellation::new());
+        fits.map_err(|why| match why {
+            Unfit::Silent => {
+                t("Der Agent hat keine Unterhaltung begonnen. Vielleicht musst du dich bei ihm erst anmelden.")
+            }
+            Unfit::Freer(_) => {
+                t("Dieser Agent hat keinen ebenso vorsichtigen Modus, und du hast ihn nicht zugelassen.")
+            }
+        })?;
+        send(hub, begun.session, &prompt, &self.who)
     }
 }
 

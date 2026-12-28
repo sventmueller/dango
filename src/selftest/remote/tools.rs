@@ -16,6 +16,7 @@ use std::time::{Duration, Instant};
 use ide_core::LockIgnoringPoison;
 use ide_core::settings::Settings;
 use ide_test::{Scope, State, Tool};
+use ide_ui_common::workspace_host::AsWorkspace;
 use ide_ui_lsp::keys;
 use ide_ui_remote::{Remote, Start};
 use ide_ui_tests::probe as tests;
@@ -95,6 +96,7 @@ cat > bin/docker <<'END'
 chmod +x web/node_modules/.bin/prettier bin/docker
 printf '%s\n' '{ps}' > bin/ps.jsonl
 printf 'tools-ok\n' > www/marker.txt
+printf '<!doctype html><title>Served there</title>' > www/page.html
 command -v python3 >/dev/null 2>&1 || echo no-python
 if ! python3 -c 'import pytest' 2>/dev/null; then
   if [ -n '{python}' ] && [ -x '{python}' ]; then
@@ -345,11 +347,27 @@ fn served(part: Part, opened: bool) {
                         outside != Some(true),
                         format!("{outside:?}"),
                     );
-                    stopped(part, Some(server));
+                    used_by_an_agent(part, server);
                 },
             );
         },
     );
+}
+
+/// An agent there opens `localhost` of its machine in its browser on this Mac.
+fn used_by_an_agent(part: Part, server: ide_ui_remote::Started) {
+    let url = format!("http://localhost:{}/page.html", part.names.port);
+    let controller = part.controller.clone();
+    let root = part.root.clone();
+    let place = (root.as_path(), controller.as_workspace().id());
+    crate::probe::agent_there_opens(controller.context(), place, &url, move |page| {
+        check(
+            "an agent on the server opens localhost of its machine in its browser",
+            page.as_ref().is_ok_and(|page| page.title == "Served there"),
+            format!("{page:?}"),
+        );
+        stopped(part, Some(server));
+    });
 }
 
 /// Python's own web server for the folder `www` there, on the server's loopback only.

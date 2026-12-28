@@ -143,13 +143,14 @@ Przed każdym promptem Dango zachowuje punkt kontrolny jako commit w `refs/ide-c
 
 Agenty Twoich wątków dostają przy starcie własne narzędzia Dango przez lokalny serwer MCP o nazwie `dango`; ich pliki konfiguracyjne pozostają bez zmian. Z nimi agent
 
-- czyta inne wątki, terminale, przebiegi CI i zlecenia oraz pokazuje Ci plik lub różnice;
+- czyta inne wątki, także wcześniejsze i to, co zmieniły, terminale, przebiegi CI, zlecenia i to, ile zostało z Twoich subskrypcji, widzi, co masz otwarte i zaznaczone, pokazuje Ci plik lub różnice i wysyła Ci powiadomienie;
 - uruchamia inne agenty we własnych kartach, najwyżej trzy naraz, śledzi je i zatrzymuje. Tak uruchomiony agent pracuje w trybie najbliższym trybowi agenta, który go uruchomił, i nie może uruchamiać kolejnych. **Zatrzymaj wszystkie** w panelu Agenty zatrzymuje je razem;
-- znajduje definicje, użycia, wywołujących, symbole i problemy oraz zmienia nazwy w całym projekcie za pomocą serwerów języka zainstalowanych przez Dango, uruchamiając właściwy, jeśli żaden nie działa;
-- otwiera strony we własnej karcie przeglądarki, czyta je, klika, pisze, robi zrzuty i czyta konsolę. Karta nie ma żadnego z Twoich logowań;
-- otwiera terminale, commituje, pushuje i ponownie uruchamia joby CI.
+- znajduje definicje, użycia, wywołujących, typy, implementacje, dokumentację i problemy za pomocą serwerów języka zainstalowanych przez Dango, uruchamiając właściwy, jeśli żaden nie działa, zmienia nazwy w całym projekcie, formatuje i przenosi pliki razem z ich importami;
+- uruchamia Twoje testy w panelu Testy i korzysta z debuggera: punkty przerwania, wykonywanie krok po kroku, zmienne i wyrażenia, w sesji, którą możesz obserwować;
+- korzysta z własnej przeglądarki z maksymalnie ośmioma kartami i bez żadnego z Twoich logowań: czyta strony, klika, przeciąga, pisze, wypełnia formularze, odpowiada na okna dialogowe, przesyła i pobiera pliki, uruchamia JavaScript, czyta konsolę i żądania sieciowe, odpowiada na żądania zamiast serwera oraz pokazuje stronę w innym rozmiarze, w trybie ciemnym lub jak przeglądarka iPhone’a. Robi zrzuty strony, całej albo jednego elementu, i zapisuje pliki PDF. Agent w zdalnym obszarze roboczym otwiera w niej `localhost` własnej maszyny;
+- otwiera terminale, pisze w nich i zamyka je, commituje, pushuje, ponownie uruchamia joby CI, kieruje zleceniami, a na serwerach bez Maca ustawia automatyzacje.
 
-Czytanie w projekcie samego agenta nie pyta o nic. Uruchamianie agentów, czytanie innego projektu i każda witryna poza tym Makiem pytają raz na projekt, a strony osadzone z innych witryn pozostają puste, dopóki ich witryna nie zostanie dozwolona; terminale, commity, pushe i CI pytają za każdym razem. Żadne narzędzie nie odpowiada na prośby o pozwolenie, nie przyjmuje zleceń, nie uznaje folderu za zaufany ani nie zmienia ustawień bezpieczeństwa. To, na co pozwoliłeś, można cofnąć w **Ustawienia › Agenty**, gdzie można też wyłączyć narzędzia, przeglądarkę i serwery języka osobno.
+Czytanie w projekcie samego agenta nie pyta o nic. Uruchamianie agentów, uruchamianie testów i programów, czytanie innego projektu i każda witryna poza tym Makiem pytają raz na projekt, a strony osadzone z innych witryn pozostają puste, dopóki ich witryna nie zostanie dozwolona; terminale, commity, pushe, CI, zlecenia, automatyzacje i każde przesłanie pliku na witrynę pytają za każdym razem. Przesyłać można tylko pliki projektu lub własnego folderu przeglądarki, i żadnych, które wyglądają na klucze lub hasła. Żadne narzędzie nie odpowiada na prośby o pozwolenie, nie przyjmuje zleceń, nie uznaje folderu za zaufany ani nie zmienia ustawień bezpieczeństwa. To, na co pozwoliłeś, można cofnąć w **Ustawienia › Agenty**, gdzie można też wyłączyć narzędzia, a osobno przeglądarkę, serwery języka oraz testy wraz z debuggerem.
 
 Claude, Codex, OpenCode i Antigravity mogą używać tych narzędzi także z każdego innego terminala: Dango raz pyta, czy ma się u nich zarejestrować ich własnym poleceniem `mcp add`, a każdy z nich ma na tej samej stronie swój przełącznik.
 
@@ -408,7 +409,7 @@ Claude przechowuje własne sesje w `~/.claude/projects`; Dango je odczytuje, aby
 - **Brak App Sandbox** dla samej aplikacji, bo odziedziczyłyby ją terminale, Git, serwery języka i agenty; folder musi być zaufany, zanim uruchomi się cokolwiek, co konfiguruje. Antigravity i OpenCode nie mają piaskownicy, którą Dango mogłoby włączyć.
 - **Zdalne obszary robocze** nie oferują Software Factory, wbudowanego agenta, worktree dla wątków ani podglądu na żywo stron statycznych.
 - **Software Factory** działa tylko na tym Macu, a jej worktree znajdują się w folderze danych aplikacji.
-- **Narzędzia dla agentów** działają dalej, gdy Dango jest zamknięte, także w zdalnych obszarach roboczych; pytanie do Ciebie czeka wtedy w wątku. Otwartej aplikacji wymagają tylko przeglądarka, pokazywanie plików i serwery językowe. W zdalnych obszarach roboczych serwery językowe niczego nie zmieniają, a zlecenia nie dostają narzędzi.
+- **Narzędzia dla agentów** działają dalej, gdy Dango jest zamknięte, także w zdalnych obszarach roboczych; pytanie do Ciebie czeka wtedy w wątku. Otwartej aplikacji wymagają tylko przeglądarka, pokazywanie plików, serwery językowe, testy i debugger. Zlecenia nie dostają narzędzi.
 - **Aplikacji na iPhone’a** nie ma jeszcze w App Store, wymaga wybudzonego Maca z działającym Dango i nie ma widżetu ani wpisywania znak po znaku do terminala.
 - **Liczby zużycia i podział kontekstu Claude** opierają się na częściach jego protokołu oznaczonych jako eksperymentalne i są ukrywane, gdy ich brakuje.
 - **Przewijanie rozmowy do tyłu** działa dla Claude, Codex i OpenCode; w pozostałych agentach do tyłu przewijany jest tylko kod.

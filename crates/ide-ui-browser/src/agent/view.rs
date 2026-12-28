@@ -8,14 +8,16 @@ use std::rc::Rc;
 use block2::DynBlock;
 use objc2::rc::Retained;
 use objc2::runtime::{AnyObject, Bool, Sel};
-use objc2::{DefinedClass, MainThreadOnly, define_class, msg_send, sel};
-use objc2_app_kit::{NSControl, NSControlTextEditingDelegate, NSTextFieldDelegate, NSTextView, NSView};
+use objc2::{DefinedClass, MainThreadOnly, Message, define_class, msg_send, sel};
+use objc2_app_kit::{
+    NSControl, NSControlTextEditingDelegate, NSLayoutConstraint, NSTextFieldDelegate, NSTextView, NSView,
+};
 use objc2_foundation::{
     NSArray, NSDictionary, NSError, NSObjectProtocol, NSString, NSURL, NSURLAuthenticationChallenge, NSURLCredential,
     NSURLSessionAuthChallengeDisposition,
 };
 use objc2_web_kit::{
-    WKContentWorld, WKDownload, WKFrameInfo, WKMediaCaptureType, WKNavigation, WKNavigationAction,
+    WKContentRuleList, WKContentWorld, WKDownload, WKFrameInfo, WKMediaCaptureType, WKNavigation, WKNavigationAction,
     WKNavigationActionPolicy, WKNavigationDelegate, WKNavigationResponse, WKNavigationResponsePolicy,
     WKOpenPanelParameters, WKPermissionDecision, WKSecurityOrigin, WKUIDelegate, WKWebView, WKWebViewConfiguration,
     WKWindowFeatures,
@@ -24,8 +26,13 @@ use splat_i18n::{t, tf};
 
 use super::calls::Call;
 use super::console::Log;
+use super::files::Files;
+use super::gate::Gate;
+use super::network::{Mock, Traffic};
+use super::saving::Saver;
 use super::{Agents, Allow, Fault, Page, Who, shield};
 use crate::controls::Controls;
+use crate::dialogs::choose_files;
 use crate::failure::{Failure, FailurePage};
 use crate::host::host;
 use crate::web::TITLE_LIMIT;
@@ -41,15 +48,67 @@ pub(super) struct Parts {
     pub(super) failure: FailurePage,
 }
 
+/// How the page's questions to its user are answered.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Dialog {
+    /// With OK instead of Cancel.
+    pub accept: bool,
+    /// What a question for a text gets, what it suggests where there is none.
+    pub text: Option<String>,
+}
+
+/// What keeps the pages of an agent on another machine from this Mac's servers.
+#[derive(Default)]
+pub(super) struct Shield {
+    /// Whether the rules hold, before which none of its pages loads.
+    pub(super) is_up: Cell<bool>,
+    /// The ports of this Mac its pages may reach, and those the rules in place let through.
+    pub(super) ports: RefCell<Vec<u16>>,
+    pub(super) open_ports: RefCell<Vec<u16>>,
+    pub(super) rules: RefCell<Option<Retained<WKContentRuleList>>>,
+    /// The way of its pages to the network, without which none loads.
+    pub(super) gate: OnceCell<Rc<Gate>>,
+}
+
+impl Shield {
+    pub(super) fn spare(&self, ports: Vec<u16>) {
+        if let Some(gate) = self.gate.get() {
+            gate.spare(&ports);
+        }
+        self.ports.replace(ports);
+    }
+}
+
+/// The room the page takes in its tab.
+#[derive(Default)]
+pub(super) struct Room {
+    /// What gives it all of the tab, and what gives it a size of its own instead.
+    pub(super) edges: RefCell<Vec<Retained<NSLayoutConstraint>>>,
+    pub(super) fixed: RefCell<Vec<Retained<NSLayoutConstraint>>>,
+    /// The size the agent gave it.
+    pub(super) size: Cell<Option<(f64, f64)>>,
+}
+
 pub(crate) struct Ivars {
     pub(super) agents: Rc<Agents>,
     pub(super) who: Who,
-    /// Whether its pages may load: those of an agent on another machine only once they cannot reach this Mac's servers.
-    pub(super) shielded: Cell<bool>,
+    /// The number the agent knows the tab by, and the one no other tab ever gets.
+    pub(super) number: u64,
+    pub(super) id: u64,
+    /// When the agent last chose it, by the count of calls; the latest is the one its calls use.
+    pub(super) chosen: Cell<u64>,
+    /// The folder of the agent's downloads, which its tabs share.
+    pub(super) files: Rc<Files>,
+    pub(super) saver: OnceCell<Retained<Saver>>,
+    pub(super) shield: Shield,
     pub(super) tab: Cell<Option<TabId>>,
     pub(super) allow: RefCell<Allow>,
     pub(super) parts: OnceCell<Parts>,
     pub(super) log: Rc<Log>,
+    pub(super) traffic: Rc<Traffic>,
+    pub(super) mocks: RefCell<Vec<Mock>>,
+    pub(super) dialog: RefCell<Dialog>,
+    pub(super) room: Room,
     pub(super) world: Retained<WKContentWorld>,
     pub(super) call: RefCell<Option<Call>>,
     /// How many questions about a site wait for their answer.
@@ -65,6 +124,10 @@ pub(crate) struct Ivars {
     /// `pages` as the page was last read, which its elements belong to.
     pub(super) read: Cell<Option<u64>>,
     pub(super) failure: RefCell<Option<Failure>>,
+    /// What happened beside the page since the last call, for the next to tell.
+    pub(super) aside: RefCell<Vec<String>>,
+    /// What last kept a page from showing.
+    pub(super) trouble: RefCell<Option<Fault>>,
     /// The tab title last set, so an unchanged one is not set again.
     pub(super) title: RefCell<String>,
 }
@@ -117,7 +180,7 @@ define_class!(
 
         #[unsafe(method(webView:navigationAction:didBecomeDownload:))]
         fn action_became_download(&self, _web: &WKWebView, _action: &WKNavigationAction, download: &WKDownload) {
-            guarded((), || refuse_download(download));
+            guarded((), || self.save(download));
         }
 
         #[unsafe(method(webView:navigationResponse:didBecomeDownload:))]
@@ -127,7 +190,7 @@ define_class!(
             _response: &WKNavigationResponse,
             download: &WKDownload,
         ) {
-            guarded((), || refuse_download(download));
+            guarded((), || self.save(download));
         }
 
         #[unsafe(method(webView:didCommitNavigation:))]
@@ -180,17 +243,21 @@ define_class!(
         fn create_web_view(
             &self,
             _web: &WKWebView,
-            _configuration: &WKWebViewConfiguration,
-            action: &WKNavigationAction,
+            configuration: &WKWebViewConfiguration,
+            _action: &WKNavigationAction,
             _features: &WKWindowFeatures,
         ) -> Option<Retained<WKWebView>> {
-            guarded((), || self.window_wanted(action));
-            None
+            guarded(None, || self.window_wanted(configuration))
+        }
+
+        #[unsafe(method(webViewDidClose:))]
+        fn did_close(&self, _web: &WKWebView) {
+            guarded((), || self.closes_itself());
         }
 
         #[unsafe(method(webView:runJavaScriptAlertPanelWithMessage:initiatedByFrame:completionHandler:))]
         fn run_alert(&self, _web: &WKWebView, message: &NSString, _frame: &WKFrameInfo, done: &DynBlock<dyn Fn()>) {
-            guarded((), || self.panel_wanted("alert", message, "closed"));
+            guarded((), || self.note("alert", &message.to_string()));
             done.call(());
         }
 
@@ -202,8 +269,8 @@ define_class!(
             _frame: &WKFrameInfo,
             done: &DynBlock<dyn Fn(Bool)>,
         ) {
-            guarded((), || self.panel_wanted("confirm", message, "answered with Cancel"));
-            done.call((Bool::NO,));
+            let accepts = guarded(false, || self.panel_wanted("confirm", message).is_some());
+            done.call((accepts.into(),));
         }
 
         #[unsafe(method(webView:runJavaScriptTextInputPanelWithPrompt:defaultText:initiatedByFrame:completionHandler:))]
@@ -211,23 +278,40 @@ define_class!(
             &self,
             _web: &WKWebView,
             question: &NSString,
-            _default: Option<&NSString>,
+            default: Option<&NSString>,
             _frame: &WKFrameInfo,
             done: &DynBlock<dyn Fn(*mut NSString)>,
         ) {
-            guarded((), || self.panel_wanted("prompt", question, "answered with Cancel"));
-            done.call((std::ptr::null_mut(),));
+            let text = guarded(None, || {
+                let text = self.panel_wanted("prompt", question)?;
+                Some(text.map_or_else(|| default.map_or_else(|| ns(""), Message::retain), |text| ns(&text)))
+            });
+            let pointer = (text.as_deref()).map_or(std::ptr::null_mut(), |text| std::ptr::from_ref(text).cast_mut());
+            done.call((pointer,));
         }
 
         #[unsafe(method(webView:runOpenPanelWithParameters:initiatedByFrame:completionHandler:))]
         fn run_open_panel(
             &self,
             _web: &WKWebView,
-            _parameters: &WKOpenPanelParameters,
-            _frame: &WKFrameInfo,
+            parameters: &WKOpenPanelParameters,
+            frame: &WKFrameInfo,
             done: &DynBlock<dyn Fn(*mut NSArray<NSURL>)>,
         ) {
-            done.call((std::ptr::null_mut(),));
+            // Without a call of the agent it is the user who clicked, so they choose as in any browser.
+            let by_user = guarded(false, || {
+                let by_user = self.ivars().call.borrow().is_none() && !self.isHiddenOrHasHiddenAncestor();
+                if by_user {
+                    choose_files(self.window().as_deref(), parameters, done);
+                }
+                by_user
+            });
+            if by_user {
+                return;
+            }
+            let files = guarded(None, || self.files_wanted(parameters, frame));
+            let pointer = (files.as_deref()).map_or(std::ptr::null_mut(), |files| std::ptr::from_ref(files).cast_mut());
+            done.call((pointer,));
         }
 
         #[unsafe(method(webView:requestMediaCapturePermissionForOrigin:initiatedByFrame:type:decisionHandler:))]
@@ -296,14 +380,12 @@ define_class!(
     }
 );
 
-fn refuse_download(download: &WKDownload) {
-    // SAFETY: Cancelling asks for nothing, and nobody wants what arrived so far.
-    unsafe { download.cancel(None) };
-}
-
 impl Drop for AgentView {
     fn drop(&mut self) {
         self.give_up();
+        if let Some(saver) = self.ivars().saver.get() {
+            saver.stop(&self.ivars().files);
+        }
         let Some(parts) = self.ivars().parts.get() else { return };
         observed::unfollow(&parts.web, self);
         // SAFETY: Clearing the delegates and stopping a load ask for nothing.
@@ -338,6 +420,14 @@ impl AgentView {
         &self.ivars().who
     }
 
+    pub(super) fn number(&self) -> u64 {
+        self.ivars().number
+    }
+
+    pub(super) fn id(&self) -> u64 {
+        self.ivars().id
+    }
+
     pub(super) fn agents(&self) -> &Rc<Agents> {
         &self.ivars().agents
     }
@@ -370,19 +460,23 @@ impl AgentView {
         Page {
             title: state.title,
             url: url.unwrap_or_default(),
+            notes: Vec::new(),
         }
     }
 
     /// Asks the page at `url` to load; whether that is an address.
     pub(super) fn load(&self, url: &str) -> bool {
         *self.ivars().asked.borrow_mut() = Some(url.to_string());
-        if self.ivars().shielded.get() {
+        let ivars = self.ivars();
+        let shield = &ivars.shield;
+        let holds = shield.is_up.get() && *shield.ports.borrow() == *shield.open_ports.borrow();
+        if ivars.who.machine.is_none() || holds {
             return web::load(self.web(), url);
         }
         shield::raise_and_load(self, url)
     }
 
-    fn reload_page(&self) {
+    pub(super) fn reload_page(&self) {
         let failed = self.ivars().failure.borrow().is_some();
         let asked = self.ivars().asked.borrow().clone();
         match asked.filter(|_| failed) {
@@ -399,6 +493,8 @@ impl AgentView {
         ivars.pages.set(ivars.pages.get() + 1);
         ivars.read.set(None);
         ivars.log.clear();
+        ivars.traffic.clear();
+        ivars.trouble.borrow_mut().take();
         *ivars.shown.borrow_mut() = web::state(self.web()).url;
         ivars.failure.borrow_mut().take();
         self.parts().failure.hide();

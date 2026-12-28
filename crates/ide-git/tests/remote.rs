@@ -497,3 +497,48 @@ fn lines_are_published_only_on_the_upstream_branch_itself() {
         "a link to the commit still finds it on origin"
     );
 }
+
+#[test]
+fn a_push_goes_where_the_settings_send_it() {
+    let scratch = Scratch::new("destination");
+    let (mine, _) = pair(&scratch);
+    let set = |name: &str, value: &str| scratch.raw(mine.root(), &["config", name, value]);
+    let goes = || {
+        let goes = ide_git::push_destination(&mine).unwrap();
+        (goes.remote.unwrap_or_default(), goes.settings)
+    };
+    assert_eq!(goes(), ("origin".to_owned(), Vec::new()));
+    scratch.raw(mine.root(), &["remote", "add", "other", "../other.git"]);
+    set("remote.pushDefault", "other");
+    assert_eq!(goes().0, "other");
+    set("branch.main.pushRemote", "origin");
+    assert_eq!(goes().0, "origin");
+    set("push.default", "matching");
+    set("remote.origin.push", "refs/heads/*:refs/heads/*");
+    set("remote.other.push", "main");
+    assert_eq!(
+        goes().1,
+        ["remote.origin.push=refs/heads/*:refs/heads/*", "push.default=matching"]
+    );
+}
+
+#[test]
+fn a_mark_changes_with_what_the_files_hold() {
+    use std::path::Path;
+
+    let scratch = Scratch::new("contents-mark");
+    let mine = scratch.repository("mine", &[("a.txt", "a\n"), ("b.txt", "b\n")]);
+    let mark = || ide_git::contents_mark(&mine, ["a.txt", "gone.txt"].map(Path::new).into_iter()).unwrap();
+    let before = mark();
+    write(mine.root(), "b.txt", "c\n");
+    write(mine.root(), "a.txt", "a\n");
+    assert_eq!(mark(), before, "the same text written again is the same");
+    write(mine.root(), "a.txt", "x\n");
+    assert_ne!(mark(), before);
+    std::fs::remove_file(mine.root().join("a.txt")).unwrap();
+    std::os::unix::fs::symlink("b.txt", mine.root().join("a.txt")).unwrap();
+    let link = mark();
+    std::fs::remove_file(mine.root().join("a.txt")).unwrap();
+    std::os::unix::fs::symlink("c.txt", mine.root().join("a.txt")).unwrap();
+    assert_ne!(mark(), link);
+}

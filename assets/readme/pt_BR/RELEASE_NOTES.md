@@ -1,4 +1,8 @@
-- Os agentes agora podem usar o próprio Dango: iniciam outros agentes, trabalham com uma aba de navegador própria e com os servidores de linguagem, e leem terminais e CI. O Dango pergunta antes de qualquer ação que tenha efeito. Você pode desativar isso nos ajustes.
-- “Passar Para” entrega uma thread com a conversa a outro agente, por exemplo quando um deles atingiu o limite.
-- Claude, Codex, OpenCode e Antigravity também podem usar essas ferramentas em outros terminais. O Dango pergunta uma vez antes de se registrar neles.
-- O Dango não reinicia mais uma thread enquanto ainda há comandos em execução em segundo plano.
+- Os agentes aproveitam muito mais o navegador deles: preenchem formulários, arrastam, enviam e baixam arquivos, respondem a diálogos, leem solicitações de rede e veem páginas em outros tamanhos. Em um espaço de trabalho remoto, abrem o `localhost` daquela máquina.
+- Os agentes executam seus testes e usam o depurador, em painéis onde você pode acompanhar. O Dango pergunta uma vez por projeto.
+- Com os servidores de linguagem, os agentes consultam tipos, implementações e documentação, formatam arquivos e os movem junto com as importações.
+- Os agentes podem enviar uma notificação para você, digitar em terminais, conduzir ordens de serviço e configurar automações em servidores sem um Mac.
+- O Dango pergunta de novo se um arquivo mudar entre a sua aprovação e o commit de um agente, e mostra para onde o push de um agente realmente vai.
+- Um agente em um Mac sobrecarregado não perde mais o controle dos agentes que iniciou.
+- Os agentes voltam a conseguir consultar definições e usos e renomear símbolos; antes o Dango dizia a eles que não havia servidor de linguagem.
+- Ao arrastar uma aba que estava em segundo plano, o conteúdo dela volta a ir junto, e não o da aba ao lado.

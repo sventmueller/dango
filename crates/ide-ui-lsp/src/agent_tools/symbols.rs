@@ -10,19 +10,15 @@ use ide_agent_core::language::{Cancellation, LanguageError, Reply, Symbol};
 use ide_lsp::lsp_types::{Position, SymbolKind};
 use ide_lsp::symbol_search::{is_dependency, rank};
 use ide_lsp::{ProjectSymbol, Server, uri};
-use ide_ui_common::util::spawn_with;
 
 use super::gather::Gather;
-use super::ready::{self, Project, still_starting, text_of};
+use super::ready::{self, Project, still_starting};
 use super::{Inner, failed, place};
 use crate::LspState;
 use crate::held::symbols::FoundSymbol;
 
 /// Symbols one answer lists at most.
 const LIMIT: usize = 100;
-
-/// A file to open on a server, with its language id.
-type Seed = (Server, PathBuf, String);
 
 /// One search of an agent.
 struct Search {
@@ -65,22 +61,12 @@ fn ask_project(
     reply: Reply<Vec<Symbol>>,
 ) {
     let Project { folder, plan, ready } = project;
-    let mut seeds: Vec<Seed> = Vec::new();
-    let mut servers = Vec::new();
-    for (slot, server) in ready.servers {
-        if !server.offers("workspaceSymbolProvider", "workspace/symbol") {
-            continue;
-        }
-        let planned = plan
-            .iter()
-            .find(|planned| planned.language == slot.language && planned.root == slot.root);
-        for (path, id) in planned.into_iter().flat_map(|planned| &planned.seeds) {
-            if !server.is_open(&uri::from_path(path)) {
-                seeds.push((server.clone(), path.clone(), id.clone()));
-            }
-        }
-        servers.push(server);
-    }
+    let (searching, servers): (Vec<_>, Vec<_>) = ready
+        .servers
+        .into_iter()
+        .filter(|(_, server)| server.offers("workspaceSymbolProvider", "workspace/symbol"))
+        .map(|(slot, server)| ((slot, server.clone()), server))
+        .unzip();
     if servers.is_empty() {
         let unsupported = ide_lsp::Error::Unsupported("workspace/symbol");
         reply(Err(if ready.starting {
@@ -98,26 +84,7 @@ fn ask_project(
         starting: ready.starting,
         cancel,
     };
-    if seeds.is_empty() {
-        search.ask(reply);
-        return;
-    }
-    let way = state.way();
-    let started = spawn_with("lsp-agent-seed", (search, reply), move |(search, reply)| {
-        let read: Vec<(Seed, String)> = seeds
-            .into_iter()
-            .filter_map(|seed| text_of(&seed.1).map(|text| (seed, text)))
-            .collect();
-        way.soon(move |_| {
-            for ((server, path, id), text) in &read {
-                server.open_borrowed(&uri::from_path(path), id, text);
-            }
-            search.ask(reply);
-        });
-    });
-    if let Err(((_, reply), why)) = started {
-        reply(Err(LanguageError::Failed(why.0)));
-    }
+    ready::seeded(state, &plan, &searching, move |_| search.ask(reply));
 }
 
 type Answer = Result<Vec<FoundSymbol>, ide_lsp::Error>;
@@ -264,7 +231,8 @@ fn order(name: &str, dependency: bool, query: &str, lowered: &str) -> (bool, u8,
     (dependency, rank(name, query, lowered), name.len())
 }
 
-fn kind_name(kind: SymbolKind) -> &'static str {
+/// `kind` in lowercase words.
+pub(super) fn kind_name(kind: SymbolKind) -> &'static str {
     match kind {
         SymbolKind::FILE => "file",
         SymbolKind::MODULE => "module",

@@ -170,6 +170,10 @@ pub(crate) struct Flow {
     marked: Option<u64>,
     /// What the run that ended last printed.
     output: String,
+    /// How many tools' tests are read from the sources now.
+    reading: usize,
+    /// The first run of the last round that did not start or whose results could not be read.
+    problem: Option<String>,
 }
 
 impl Flow {
@@ -191,6 +195,7 @@ impl Flow {
             Event::Needed | Event::Trusted => {}
             Event::ToolsFound(tools) => self.tools_found(tools, around, out),
             Event::SourcesRead(tool, tests) => {
+                self.reading = self.reading.saturating_sub(1);
                 self.board.guessed(tool, tests);
                 out.extend([Step::Show, Step::MarksChanged]);
             }
@@ -251,6 +256,26 @@ impl Flow {
     /// Whether tests run, as against a listing.
     pub(crate) fn is_running(&self) -> bool {
         self.runs.iter().any(|(_, running)| !running.listing)
+    }
+
+    /// Whether the tests are still being looked for or listed.
+    pub(crate) fn is_listing(&self) -> bool {
+        self.finding.is_some()
+            || self.reading > 0
+            || self.starts.values().any(|start| start.listing)
+            || self.runs.iter().any(|(_, running)| running.listing)
+    }
+
+    /// Whether tests run or are about to.
+    pub(crate) fn is_testing(&self) -> bool {
+        self.is_running()
+            || self.starts.values().any(|start| !start.listing)
+            || self.finding.is_some_and(|wants| wants.run || wants.coverage)
+    }
+
+    /// Why a run of the last round did not start or could not be read.
+    pub(crate) fn problem(&self) -> Option<&str> {
+        self.problem.as_deref()
     }
 
     pub(crate) fn output(&self) -> &str {
@@ -325,6 +350,7 @@ impl Flow {
         }
         for (tool, folder) in self.tools.clone() {
             if tool.lists_by_building() && !all {
+                self.reading += 1;
                 out.push(Step::ReadSources(tool, folder));
             } else {
                 let scratch = around.scratch(self.next_key);
@@ -558,6 +584,9 @@ impl Flow {
             return;
         }
         let round = std::mem::take(&mut self.round);
+        if round.ran || round.problem.is_some() {
+            self.problem.clone_from(&round.problem);
+        }
         let entries = self.board.entries();
         let said = if let Some(problem) = round.problem {
             problem

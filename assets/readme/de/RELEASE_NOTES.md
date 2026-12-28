@@ -1,4 +1,8 @@
-- Agenten können jetzt Dango selbst bedienen: Sie starten andere Agenten, nutzen einen eigenen Browser-Tab und die Sprachserver und lesen Terminals und CI. Bevor sie etwas bewirken, fragt Dango dich. In den Einstellungen lässt sich das abschalten.
-- „Weitergeben an“ übergibt einen Thread mit seinem Gespräch an einen anderen Agenten, zum Beispiel wenn einer sein Limit erreicht hat.
-- Claude, Codex, OpenCode und Antigravity können diese Werkzeuge auch aus anderen Terminals nutzen. Dango fragt dich einmal, bevor es sich bei ihnen einträgt.
-- Dango startet einen Thread nicht mehr neu, während darin noch Befehle im Hintergrund laufen.
+- Agenten holen viel mehr aus ihrem Browser heraus: Sie füllen Formulare aus, ziehen Elemente, laden Dateien hoch und herunter, beantworten Dialoge, lesen Netzwerkanfragen und sehen sich Seiten in anderen Größen an. In einem entfernten Arbeitsbereich öffnen sie das `localhost` der dortigen Maschine.
+- Agenten führen deine Tests aus und nutzen den Debugger, in Panels, in denen du zusehen kannst. Dango fragt dich einmal pro Projekt.
+- Mit den Sprachservern schlagen Agenten Typen, Implementierungen und Dokumentation nach, formatieren Dateien und verschieben sie samt ihren Importen.
+- Agenten können dir eine Mitteilung schicken, in Terminals tippen, Aufträge steuern und Automationen auf Servern ohne Mac einrichten.
+- Dango fragt erneut, wenn sich eine Datei zwischen deiner Freigabe und dem Commit eines Agenten ändert, und zeigt, wohin der Push eines Agenten wirklich geht.
+- Ein Agent auf einem ausgelasteten Mac verliert nicht mehr die Kontrolle über die Agenten, die er gestartet hat.
+- Agenten können wieder Definitionen und Verwendungen nachschlagen und Symbole umbenennen; bisher meldete Dango ihnen, es gebe keinen Sprachserver.
+- Ziehst du einen Tab, der im Hintergrund lag, kommt wieder sein eigener Inhalt mit und nicht der des Tabs daneben.

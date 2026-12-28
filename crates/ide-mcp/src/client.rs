@@ -30,6 +30,7 @@ impl Client {
                 thread: Some(thread.to_owned()),
                 client: None,
                 folder: root.to_path_buf(),
+                proof: None,
             },
         }
     }

@@ -1,4 +1,8 @@
-- Giờ đây các tác nhân có thể dùng chính Dango: chúng khởi động tác nhân khác, làm việc với thẻ trình duyệt riêng và các máy chủ ngôn ngữ, đồng thời đọc terminal và CI. Dango hỏi bạn trước mọi việc có tác động. Bạn có thể tắt tính năng này trong cài đặt.
-- “Chuyển giao cho” trao một luồng cùng cuộc trò chuyện của nó cho tác nhân khác, chẳng hạn khi một tác nhân đã chạm giới hạn.
-- Claude, Codex, OpenCode và Antigravity cũng có thể dùng các công cụ này từ terminal khác. Dango hỏi bạn một lần trước khi tự đăng ký với chúng.
-- Dango không còn khởi động lại một luồng khi vẫn còn lệnh đang chạy trong nền.
+- Các tác nhân khai thác trình duyệt của mình được nhiều hơn hẳn: điền biểu mẫu, kéo thả, tải tệp lên và xuống, trả lời hộp thoại, đọc yêu cầu mạng và xem trang ở các kích thước khác. Trong không gian làm việc từ xa, chúng mở `localhost` của máy đó.
+- Các tác nhân chạy bài kiểm thử của bạn và dùng trình gỡ lỗi, trong các bảng mà bạn có thể theo dõi. Dango hỏi bạn một lần cho mỗi dự án.
+- Nhờ máy chủ ngôn ngữ, các tác nhân tra cứu kiểu, phần triển khai và tài liệu, định dạng tệp và di chuyển tệp cùng với các lệnh import của chúng.
+- Các tác nhân có thể gửi thông báo cho bạn, gõ vào terminal, điều khiển phiếu công việc và thiết lập tự động hóa trên máy chủ không cần máy Mac.
+- Dango hỏi lại nếu một tệp thay đổi giữa lúc bạn phê duyệt và lúc tác nhân commit, đồng thời cho biết lệnh push của tác nhân thực sự đi đâu.
+- Tác nhân trên máy Mac đang bận không còn mất quyền điều khiển các tác nhân mà nó đã khởi động.
+- Các tác nhân lại có thể tra cứu định nghĩa và nơi sử dụng cũng như đổi tên ký hiệu; trước đây Dango báo cho chúng rằng không có máy chủ ngôn ngữ.
+- Khi bạn kéo một tab đang ở nền, nội dung của chính tab đó lại đi cùng, chứ không phải nội dung của tab bên cạnh.

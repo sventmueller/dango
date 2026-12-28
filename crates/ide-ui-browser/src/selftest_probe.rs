@@ -7,6 +7,7 @@ pub use super::tabs::{
     read_front_page, restore, web_content_pids,
 };
 
+pub use super::agent::selftest_probe::{NAME_OF_THIS_MAC, click_in_agents_tab};
 pub use super::web::open_popups_unasked;
 
 /// Fills the fields of the panel that asks with `texts` and closes it with its first button; whether one was asking.

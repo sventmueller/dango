@@ -4,9 +4,9 @@
 //! by its id and reaches the app's editors and terminals through its `Host` (E99).
 //!
 //! From the bottom up: what the panel keeps (`lists`, `redraw`, `running`, `picking`, `start`, `configurations`,
-//! `console`, `consoles`, `ui`); `panel`; `host`, which finds it; `there`, `asks` and `gutter`; the panel's parts
+//! `console`, `consoles`, `agents`, `ui`); `panel`; `host`, which finds it; `there`, `asks` and `gutter`; the panel's parts
 //! `views`, `rows`, `values`, `typing`, `launch` and `sheets`; `chooser`, `controller`, `actions` and `session`;
-//! `commands`. A lower layer calls a higher one only as a method of `DebugPanel`.
+//! `commands` and `agent_tools`. A lower layer calls a higher one only as a method of `DebugPanel`.
 //!
 //! The breakpoint menu items of a line carry what they change, and read it back:
 //!
@@ -19,6 +19,8 @@
 //! ```
 
 mod actions;
+pub mod agent_tools;
+mod agents;
 mod asks;
 mod chooser;
 mod commands;

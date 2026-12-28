@@ -70,6 +70,14 @@ impl Wait {
         }
     }
 
+    /// For a call that itself ends after `seconds` at the latest.
+    pub(super) fn lasting(seconds: u32) -> Wait {
+        Wait {
+            left: PAGE_STEPS + seconds.saturating_mul(10),
+            ..Wait::answer()
+        }
+    }
+
     pub(super) fn step(&mut self, seen: Seen) -> Turn {
         if seen.asking {
             self.asked += 1;
@@ -142,6 +150,13 @@ mod tests {
     fn a_script_without_an_answer_ends_the_call_however_calm_the_page_is() {
         assert_eq!(after(&mut Wait::answer(), PAGE_STEPS - 1, CALM), Turn::Wait);
         assert_eq!(after(&mut Wait::answer(), PAGE_STEPS, CALM), Turn::Silent);
+    }
+
+    #[test]
+    fn a_call_that_waits_gets_the_time_it_asked_for_beside_the_pages() {
+        let mut wait = Wait::lasting(120);
+        assert_eq!(after(&mut wait, PAGE_STEPS + 1199, CALM), Turn::Wait);
+        assert_eq!(wait.step(CALM), Turn::Silent);
     }
 
     #[test]

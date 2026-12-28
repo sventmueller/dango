@@ -1,6 +1,9 @@
+mod alone;
+mod freer;
+
 use std::path::PathBuf;
 use std::sync::mpsc::{Receiver, Sender, channel};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
 use ide_agent_core::language::Cancellation;
@@ -89,6 +92,13 @@ impl Notifier for Told {
     }
 }
 
+/// Held by the tests that rely on what the user allowed for good, as the servers of all tests keep it in one file.
+static ALLOWED: Mutex<()> = Mutex::new(());
+
+fn alone_with_what_is_allowed() -> MutexGuard<'static, ()> {
+    ALLOWED.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
 /// The question the thread of `session` waits with.
 fn waiting(hub: &Hub, session: u64) -> Option<PermissionRequest> {
     let thread = thread(hub.agents(), session);
@@ -152,6 +162,7 @@ impl Served {
             thread: Some(thread.to_owned()),
             client: None,
             folder: self.folder.clone(),
+            proof: None,
         }
     }
 
@@ -160,6 +171,7 @@ impl Served {
             thread: None,
             client: Some("codex".into()),
             folder: self.folder.clone(),
+            proof: None,
         }
     }
 
@@ -314,6 +326,7 @@ fn an_effect_waits_for_the_user_every_time_and_happens_only_once_allowed() {
 /// One test, as all of it keeps something in the user's one state file.
 #[test]
 fn an_agent_leads_those_it_started_and_hands_its_task_over() {
+    let _alone = alone_with_what_is_allowed();
     let served = Served::new("tools-leads");
     let own = || served.inside(&served.thread);
     let start = |prompt: &str| json!({"agent": "claude", "prompt": prompt});
@@ -369,12 +382,29 @@ fn an_agent_leads_those_it_started_and_hands_its_task_over() {
         .unasked(own(), "wait_for_threads", json!({"threads": [led]}))
         .expect("waited");
     assert!(state.contains(&format!("{led}: done")), "{state}");
+    let why = served.unasked(own(), "close_thread", json!({"thread": served.thread}));
+    assert!(why.expect_err("not its own").contains("only lead threads you started"));
+    served
+        .unasked(own(), "close_thread", json!({"thread": led}))
+        .expect("closed");
+    assert!(
+        served
+            .others()
+            .iter()
+            .all(|agent| *agent.thread.id().to_string() != led)
+    );
 
     let handed = served.dir.path().join("handed");
     let made = std::process::Command::new("/usr/bin/mkfifo").arg(&handed).status();
     assert!(made.expect("runs").success());
+    // Open for writing too, as macOS may lose the end of a pipe that is closed as soon as it opened.
+    let handed = std::fs::OpenOptions::new().read(true).write(true).open(handed);
+    let mut handed = std::io::BufReader::new(handed.expect("the pipe"));
     let (tell, taken) = channel();
-    std::thread::spawn(move || tell.send(std::fs::read_to_string(handed)));
+    std::thread::spawn(move || {
+        let mut line = String::new();
+        tell.send(std::io::BufRead::read_line(&mut handed, &mut line).map(|_| line))
+    });
     let task = json!({"agent": "claude", "summary": "The tests are missing."});
     served.unasked(own(), "hand_over", task).expect("handed over");
     assert_eq!(handover::handed_to(&served.thread), None, "nobody took it yet");
@@ -498,6 +528,51 @@ fn a_site_is_asked_for_in_the_thread_while_the_call_runs_and_allowed_once_for_th
 }
 
 #[test]
+fn an_upload_is_asked_for_every_time_and_names_site_and_files() {
+    let served = Served::new("tools-upload");
+    let (tell, carried) = channel();
+    let (finish, finished) = channel::<()>();
+    let finished = Mutex::new(finished);
+    let (_app, _heard) = served.app(move |errand| {
+        if let Errand::Carry(carry) = errand {
+            tell.send(carry.id.clone()).expect("the test listens");
+            finished.lock_ignoring_poison().recv().expect("the test goes on");
+        }
+        Content::of(&Outcome::text("uploaded")).expect("serializes")
+    });
+    let call = json!({"element": "e1", "paths": ["a.png"]});
+    let (uploaded, _) = served.calls(served.inside(&served.thread), "browser_upload", call);
+    let errand = carried.recv_timeout(WAIT).expect("carried");
+    let upload = |errand: &str| {
+        let (hub, agent, errand) = (Arc::clone(&served.hub), served.thread.clone(), errand.to_owned());
+        let files = ["a.png".to_owned()];
+        let asked =
+            std::thread::spawn(move || super::errand::upload(&hub, &agent, "https://shop.example", &files, &errand));
+        move || asked.join().expect("answers")
+    };
+    assert!(upload("another")().is_err(), "a call that ended");
+    assert_eq!(served.pending(), None);
+    let agree = || {
+        let (_follower, cards) = served.cards();
+        let asked = upload(&errand);
+        let card = cards.recv_timeout(WAIT).expect("a card");
+        assert!(format!("{card:?}").contains("https://shop.example"), "{card:?}");
+        assert!(format!("{card:?}").contains("a.png"), "{card:?}");
+        let answer = Command::AnswerPermission {
+            request: card.request_id,
+            answer: ONCE,
+        };
+        sessions::command(served.hub.agents(), served.session, answer);
+        assert_eq!(asked(), Ok(()));
+    };
+    agree();
+    agree();
+    finish.send(()).expect("the app waits");
+    let told = words(uploaded.recv_timeout(WAIT).expect("an answer"));
+    assert_eq!(told, Ok("uploaded".to_owned()));
+}
+
+#[test]
 fn a_commit_takes_only_the_files_the_user_was_shown() {
     let served = Served::new("tools-moved");
     let git = |args: &[&str]| {
@@ -509,16 +584,20 @@ fn a_commit_takes_only_the_files_the_user_was_shown() {
     git(&["init", "-q"]);
     std::fs::write(served.folder.join("a.txt"), "a").expect("written");
     let message = json!({"message": "Add a"});
-    let (heard, _) = served.calls(served.inside(&served.thread), "commit", message);
-    let card = served.card();
-    std::fs::write(served.folder.join("b.txt"), "b").expect("written");
-    let answer = Command::AnswerPermission {
-        request: card.request_id,
-        answer: ONCE,
+    let changing = |file: &str, text: &str| {
+        let (heard, _) = served.calls(served.inside(&served.thread), "commit", message.clone());
+        let card = served.card();
+        std::fs::write(served.folder.join(file), text).expect("written");
+        let answer = Command::AnswerPermission {
+            request: card.request_id,
+            answer: ONCE,
+        };
+        sessions::command(served.hub.agents(), served.session, answer);
+        let why = words(heard.recv_timeout(WAIT).expect("an answer")).expect_err("the files changed");
+        assert!(why.contains("changed while the user was asked"), "{file}: {why}");
     };
-    sessions::command(served.hub.agents(), served.session, answer);
-    let why = words(heard.recv_timeout(WAIT).expect("an answer")).expect_err("another file came");
-    assert!(why.contains("changed while the user was asked"), "{why}");
+    changing("b.txt", "b");
+    changing("a.txt", "another a");
     assert!(git(&["status", "--porcelain"]).contains("?? a.txt"));
 
     let long = json!({"command": "x".repeat(5000)});

@@ -159,7 +159,7 @@ impl ide_ui_lsp::FormatThere for Prettier {
 
 /// The scheme, port and what follows the port of `url` when it names the loopback or every address of the machine it
 /// runs on.
-fn loopback(url: &str) -> Option<(&'static str, u16, String)> {
+pub(crate) fn loopback(url: &str) -> Option<(&'static str, u16, String)> {
     let (scheme, rest) = match url.split_once("://")? {
         ("http", rest) => ("http", rest),
         ("https", rest) => ("https", rest),

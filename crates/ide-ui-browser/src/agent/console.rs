@@ -3,23 +3,12 @@
 
 use std::cell::RefCell;
 use std::collections::VecDeque;
-use std::rc::Rc;
-
-use objc2::rc::Retained;
-use objc2::runtime::ProtocolObject;
-use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send};
-use objc2_foundation::{NSObject, NSObjectProtocol, NSString};
-use objc2_web_kit::{
-    WKContentWorld, WKScriptMessage, WKScriptMessageHandler, WKUserContentController, WKUserScript,
-    WKUserScriptInjectionTime, WKWebViewConfiguration,
-};
 
 use super::page::cut;
-use ide_ui_common::util::{guarded, ns};
 
-const SCRIPT: &str = include_str!("console.js");
+pub(super) const SCRIPT: &str = include_str!("console.js");
 /// The handler's name in `console.js`.
-const HANDLER: &str = "agentConsole";
+pub(super) const HANDLER: &str = "agentConsole";
 const KEPT: usize = 200;
 const LENGTH: usize = 2000;
 
@@ -31,7 +20,7 @@ pub(super) struct Log {
 
 impl Log {
     /// Keeps a message of the script: its level, a line break and its text.
-    fn hear(&self, message: &str) {
+    pub(super) fn hear(&self, message: &str) {
         let (level, text) = message.split_once('\n').unwrap_or(("log", message));
         let level = ["info", "warn", "error", "debug"]
             .into_iter()
@@ -58,58 +47,6 @@ impl Log {
             return "(no messages since the page loaded)".to_string();
         }
         lines.iter().map(String::as_str).collect::<Vec<_>>().join("\n")
-    }
-}
-
-define_class!(
-    // SAFETY: NSObject has no subclassing requirements and `Listener` does not implement Drop.
-    #[unsafe(super(NSObject))]
-    #[thread_kind = MainThreadOnly]
-    #[name = "IDEAgentConsoleListener"]
-    #[ivars = Rc<Log>]
-    struct Listener;
-
-    // SAFETY: NSObjectProtocol asks nothing of a subclass of NSObject.
-    unsafe impl NSObjectProtocol for Listener {}
-
-    // SAFETY: The method below has its selector's signature, as WebKit calls it on the main thread.
-    unsafe impl WKScriptMessageHandler for Listener {
-        #[unsafe(method(userContentController:didReceiveScriptMessage:))]
-        fn heard(&self, _controller: &WKUserContentController, message: &WKScriptMessage) {
-            guarded((), || {
-                // SAFETY: The message is valid during the call that passes it.
-                let body = unsafe { message.body() };
-                if let Some(text) = body.downcast_ref::<NSString>() {
-                    self.ivars().hear(&text.to_string());
-                }
-            });
-        }
-    }
-);
-
-/// Has the pages of views made with `config` write their console to `log`, from before their first script on.
-pub(super) fn listen(mtm: MainThreadMarker, config: &WKWebViewConfiguration, log: &Rc<Log>) {
-    let listener = Listener::alloc(mtm).set_ivars(Rc::clone(log));
-    // SAFETY: NSObject's designated initializer, called once on the newly allocated object.
-    let listener: Retained<Listener> = unsafe { msg_send![super(listener), init] };
-    // SAFETY: The configuration's own content controller, which keeps the script and the listener; the listener holds
-    // only the log, so nothing keeps the view alive, and its name is new to a fresh configuration.
-    unsafe {
-        let world = WKContentWorld::pageWorld(mtm);
-        let script = WKUserScript::initWithSource_injectionTime_forMainFrameOnly_inContentWorld(
-            WKUserScript::alloc(mtm),
-            &ns(SCRIPT),
-            WKUserScriptInjectionTime::AtDocumentStart,
-            false,
-            &world,
-        );
-        let controller = config.userContentController();
-        controller.addUserScript(&script);
-        controller.addScriptMessageHandler_contentWorld_name(
-            ProtocolObject::from_ref(&*listener),
-            &world,
-            &ns(HANDLER),
-        );
     }
 }
 

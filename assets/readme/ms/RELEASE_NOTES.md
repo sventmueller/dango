@@ -1,4 +1,8 @@
-- Ejen kini boleh menggunakan Dango sendiri: mereka memulakan ejen lain, bekerja dengan tab pelayar sendiri dan pelayan bahasa, serta membaca terminal dan CI. Dango bertanya kepada anda sebelum apa-apa yang memberi kesan. Anda boleh mematikannya dalam seting.
-- “Serahkan Kepada” memberikan thread bersama perbualannya kepada ejen lain, contohnya apabila satu ejen mencapai hadnya.
-- Claude, Codex, OpenCode dan Antigravity juga boleh menggunakan alat ini dari terminal lain. Dango bertanya sekali sebelum mendaftarkan dirinya dengan mereka.
-- Dango tidak lagi memulakan semula thread semasa perintah masih berjalan di latar belakangnya.
+- Ejen mendapat lebih banyak manfaat daripada pelayar mereka: mereka mengisi borang, menyeret, memuat naik dan memuat turun fail, menjawab dialog, membaca permintaan rangkaian dan melihat halaman dalam saiz lain. Dalam ruang kerja jauh, mereka membuka `localhost` mesin tersebut.
+- Ejen menjalankan ujian anda dan menggunakan penyahpepijat, dalam panel yang membolehkan anda memerhati. Dango bertanya kepada anda sekali bagi setiap projek.
+- Dengan pelayan bahasa, ejen mencari jenis, pelaksanaan dan dokumentasi, memformat fail dan memindahkannya bersama importnya.
+- Ejen boleh menghantar pemberitahuan kepada anda, menaip di terminal, mengemudi pesanan kerja dan menyediakan automasi pada pelayan tanpa Mac.
+- Dango bertanya semula jika fail berubah antara kelulusan anda dan commit ejen, serta menunjukkan ke mana push ejen sebenarnya pergi.
+- Ejen pada Mac yang sibuk tidak lagi hilang kawalan terhadap ejen yang dimulakannya.
+- Ejen boleh mencari takrifan dan penggunaan serta menamakan semula simbol sekali lagi; sebelum ini Dango memberitahu mereka bahawa tiada pelayan bahasa.
+- Apabila anda menyeret tab yang berada di latar belakang, kandungannya sendiri kembali ikut berpindah, bukan kandungan tab di sebelahnya.

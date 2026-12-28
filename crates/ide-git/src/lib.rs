@@ -38,6 +38,7 @@
 
 #![forbid(unsafe_code)]
 
+mod agreed;
 mod anchor;
 mod as_text;
 mod blame;
@@ -90,6 +91,7 @@ pub mod thread_trees;
 pub mod untrusted;
 mod worktree;
 
+pub use agreed::{PushDestination, contents_mark, push_destination};
 pub use blame::{Blame, BlameCommit, HeadAndIndex};
 pub use branch::{Branch, BranchHead, Commit};
 pub use changed::ChangedFile;

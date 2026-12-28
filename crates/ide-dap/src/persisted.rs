@@ -29,11 +29,14 @@ pub struct Breakpoint {
     /// A message the session logs instead of stopping, which makes it a log point.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub log_message: Option<String>,
+    /// Whether an agent set it, which may then take it away again.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub by_agent: bool,
 }
 
 impl Breakpoint {
     /// An enabled breakpoint without conditions at `line` of `path`.
-    pub(crate) fn new(path: impl Into<PathBuf>, line: usize) -> Breakpoint {
+    pub fn new(path: impl Into<PathBuf>, line: usize) -> Breakpoint {
         Breakpoint {
             path: path.into(),
             line,
@@ -41,6 +44,7 @@ impl Breakpoint {
             condition: None,
             hit_condition: None,
             log_message: None,
+            by_agent: false,
         }
     }
 

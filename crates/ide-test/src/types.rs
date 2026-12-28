@@ -32,6 +32,13 @@ pub struct TestId {
     pub name: String,
 }
 
+impl TestId {
+    /// The file it is in, as the tool names it, where the tool says so.
+    pub fn file(&self) -> Option<&Path> {
+        self.file.as_deref()
+    }
+}
+
 /// Where something is in the source.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct Location {

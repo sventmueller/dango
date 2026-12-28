@@ -1,4 +1,8 @@
-- Agenti lahko zdaj uporabljajo sam Dango: zaganjajo druge agente, delajo z lastnim zavihkom brskalnika in jezikovnimi strežniki ter berejo terminale in CI. Dango vas vpraša pred vsem, kar ima učinek. To lahko izklopite v nastavitvah.
-- »Predaj agentu« preda nit s pogovorom drugemu agentu, na primer ko eden doseže svojo omejitev.
-- Claude, Codex, OpenCode in Antigravity lahko ta orodja uporabljajo tudi iz drugih terminalov. Dango vas enkrat vpraša, preden se pri njih registrira.
-- Dango niti ne zažene več znova, dokler se v njenem ozadju še izvajajo ukazi.
+- Agenti iz svojega brskalnika zdaj dobijo veliko več: izpolnjujejo obrazce, vlečejo elemente, nalagajo in prenašajo datoteke, odgovarjajo na pogovorna okna, berejo omrežne zahteve in si ogledujejo strani v drugih velikostih. V oddaljenem delovnem prostoru odprejo `localhost` tistega računalnika.
+- Agenti zaganjajo vaše teste in uporabljajo razhroščevalnik, v podoknih, kjer jih lahko spremljate. Dango vas vpraša enkrat za vsak projekt.
+- Z jezikovnimi strežniki agenti poiščejo tipe, implementacije in dokumentacijo, oblikujejo datoteke in jih premikajo skupaj z njihovimi uvozi.
+- Agenti vam lahko pošljejo obvestilo, tipkajo v terminale, usmerjajo delovne naloge in nastavljajo avtomatizacije na strežnikih brez Maca.
+- Dango znova vpraša, če se datoteka spremeni med vašo odobritvijo in agentovim commitom, ter pokaže, kam gre agentov push v resnici.
+- Agent na obremenjenem Macu ne izgubi več nadzora nad agenti, ki jih je zagnal.
+- Agenti lahko znova poiščejo definicije in uporabe ter preimenujejo simbole; Dango jim je doslej sporočal, da jezikovnega strežnika ni.
+- Ko povlečete zavihek, ki je bil v ozadju, se z njim znova premakne njegova lastna vsebina in ne vsebina sosednjega zavihka.

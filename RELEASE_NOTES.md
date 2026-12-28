@@ -1,4 +1,8 @@
-- Agents can now use Dango itself: they start other agents, work with a browser tab of their own and the language servers, and read terminals and CI. Dango asks you before anything that has an effect. You can turn this off in the settings.
-- “Hand Over To” passes a thread with its conversation to another agent, for example when one has reached its limit.
-- Claude, Codex, OpenCode and Antigravity can use these tools from other terminals too. Dango asks you once before it registers itself with them.
-- Dango no longer restarts a thread while commands are still running in its background.
+- Agents get much more out of their browser: they fill in forms, drag, upload and download files, answer dialogs, read network requests and look at pages in other sizes. In a remote workspace they open the `localhost` of that machine.
+- Agents run your tests and use the debugger, in panels where you can watch. Dango asks you once per project.
+- With the language servers, agents look up types, implementations and documentation, format files and move them together with their imports.
+- Agents can send you a notification, type into terminals, steer work orders and set up automations on servers without a Mac.
+- Dango asks again if a file changes between your approval and an agent's commit, and it shows where an agent's push really goes.
+- An agent on a busy Mac no longer loses control of the agents it started.
+- Looking up definitions and usages and renaming symbols works for agents again; Dango used to tell them that no language server was there.
+- When you drag a tab that was in the background, its own content comes along again, not that of the tab beside it.

@@ -34,15 +34,18 @@ pub enum Permit {
     Read,
     /// Starting, instructing and stopping agents.
     Agents,
+    /// Running tests and programs, also in the debugger.
+    Run,
 }
 
 /// Whether the user is asked before `caller` uses a tool of `group`, in the project it works in when `own`.
 pub fn ask(group: Group, caller: Caller, own: bool) -> Ask {
     let at_home = caller == Caller::Thread && own;
     match group {
-        Group::Read | Group::Show | Group::Code if at_home => Ask::Never,
-        Group::Read | Group::Show | Group::Code => Ask::Once(Permit::Read),
+        Group::Read | Group::Show | Group::Notify | Group::Code if at_home => Ask::Never,
+        Group::Read | Group::Show | Group::Notify | Group::Code => Ask::Once(Permit::Read),
         Group::Agents => Ask::Once(Permit::Agents),
+        Group::Running => Ask::Once(Permit::Run),
         // Each site is asked for by itself.
         Group::Browser if caller == Caller::Thread => Ask::Never,
         Group::Browser => Ask::Once(Permit::Read),
@@ -146,12 +149,13 @@ mod tests {
 
     #[test]
     fn a_thread_reads_its_own_project_unasked_and_others_once_allowed() {
-        for group in [Group::Read, Group::Show, Group::Code] {
+        for group in [Group::Read, Group::Show, Group::Notify, Group::Code] {
             assert_eq!(ask(group, Caller::Thread, true), Ask::Never);
             assert_eq!(ask(group, Caller::Thread, false), Ask::Once(Permit::Read));
             assert_eq!(ask(group, Caller::Outside, true), Ask::Once(Permit::Read));
         }
         assert_eq!(ask(Group::Agents, Caller::Thread, true), Ask::Once(Permit::Agents));
+        assert_eq!(ask(Group::Running, Caller::Thread, true), Ask::Once(Permit::Run));
     }
 
     #[test]

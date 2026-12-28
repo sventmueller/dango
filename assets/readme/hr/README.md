@@ -143,13 +143,14 @@ Prije svakog prompta Dango sprema kontrolnu točku, kao commit pod `refs/ide-che
 
 Agenti vaših niti pri pokretanju dobivaju Dangove vlastite alate preko lokalnog MCP poslužitelja pod imenom `dango`; njihove konfiguracijske datoteke ostaju kakve jesu. S njima agent
 
-- čita druge niti, terminale, CI izvođenja i radne naloge te vam pokazuje datoteku ili prikaz razlika;
+- čita druge niti, i ranije te ono što su promijenile, terminale, CI izvođenja, radne naloge i ono što je preostalo od vaših pretplata, vidi što imate otvoreno i označeno, pokazuje vam datoteku ili prikaz razlika i šalje vam obavijest;
 - pokreće druge agente u vlastitim karticama, najviše tri odjednom, prati ih i zaustavlja. Agent pokrenut na taj način radi u načinu rada najbližem onome agenta koji ga je pokrenuo i ne može pokretati druge. **Zaustavi sve** u oknu Agenti zaustavlja ih sve zajedno;
-- s jezičnim poslužiteljima koje je instalirao Dango pronalazi definicije, upotrebe, pozivatelje, simbole i probleme te preimenuje u cijelom projektu, a pravi poslužitelj pokreće ako nijedan ne radi;
-- otvara stranice u vlastitoj kartici preglednika, čita ih, klikće, tipka, snima slike i čita konzolu. Kartica nema nijednu od vaših prijava;
-- otvara terminale, radi commit i push te ponovno pokreće CI jobove.
+- s jezičnim poslužiteljima koje je instalirao Dango pronalazi definicije, upotrebe, pozivatelje, tipove, implementacije, dokumentaciju i probleme, a pravi poslužitelj pokreće ako nijedan ne radi, preimenuje u cijelom projektu, formatira i premješta datoteke zajedno s njihovim importima;
+- pokreće vaše testove u oknu Testovi i koristi debugger: prekidne točke, izvođenje korak po korak, varijable i izraze, u sesiji koju pratite;
+- koristi vlastiti preglednik s najviše osam kartica i bez ijedne od vaših prijava: čita stranice, klikće, povlači, tipka, ispunjava obrasce, odgovara na dijaloge, prenosi i preuzima datoteke, izvodi JavaScript, čita konzolu i mrežne zahtjeve, odgovara na zahtjeve umjesto poslužitelja i prikazuje stranicu u drugoj veličini, u tamnom izgledu ili kao preglednik na iPhoneu. Snima slike stranice, cijele ili jednog elementa, i sprema PDF-ove. Agent u udaljenom radnom prostoru ondje otvara `localhost` vlastitog računala;
+- otvara terminale, tipka u njih i zatvara ih, radi commit i push, ponovno pokreće CI jobove, usmjerava radne naloge i na poslužiteljima bez Maca postavlja automatizacije.
 
-Čitanje u vlastitom projektu agenta ne pita ništa. Pokretanje agenata, čitanje drugog projekta i svako web-mjesto izvan ovog Maca pitaju jednom po projektu, a stranice ugrađene s drugih web-mjesta ostaju prazne dok njihovo mjesto ne dozvolite; terminali, commitovi, pushevi i CI pitaju svaki put. Nijedan alat ne odgovara na zahtjeve za dozvolu, ne prihvaća radne naloge, ne proglašava mapu pouzdanom i ne mijenja sigurnosne postavke. Ono što ste dozvolili može se povući u **Postavke › Agenti**, gdje se alati mogu i isključiti, preglednik i jezični poslužitelji zasebno.
+Čitanje u vlastitom projektu agenta ne pita ništa. Pokretanje agenata, pokretanje testova i programa, čitanje drugog projekta i svako web-mjesto izvan ovog Maca pitaju jednom po projektu, a stranice ugrađene s drugih web-mjesta ostaju prazne dok njihovo mjesto ne dozvolite; terminali, commitovi, pushevi, CI, radni nalozi, automatizacije i svaki prijenos datoteke na web-mjesto pitaju svaki put. Prenijeti se mogu samo datoteke projekta ili vlastite mape preglednika, i nijedna koja izgleda kao ključevi ili lozinke. Nijedan alat ne odgovara na zahtjeve za dozvolu, ne prihvaća radne naloge, ne proglašava mapu pouzdanom i ne mijenja sigurnosne postavke. Ono što ste dozvolili može se povući u **Postavke › Agenti**, gdje se alati mogu i isključiti, preglednik, jezični poslužitelji i testovi s debuggerom zasebno.
 
 Claude, Codex, OpenCode i Antigravity mogu te alate koristiti i iz bilo kojeg drugog terminala: Dango jednom pita treba li se kod njih registrirati njihovom vlastitom naredbom `mcp add`, a svaki od njih ima svoj prekidač na istoj stranici.
 
@@ -408,7 +409,7 @@ Claude čuva svoje sesije pod `~/.claude/projects`; Dango ih čita kako bi nasta
 - **Nema značajke App Sandbox** za samu aplikaciju jer bi je naslijedili terminali, Git, jezični poslužitelji i agenti; mapi morate vjerovati prije nego što se pokrene išta što ona konfigurira. Antigravity i OpenCode nemaju sandbox koji Dango može uključiti.
 - **Udaljeni radni prostori** ne nude ni Software Factory, ni vlastiti agent, ni worktreeje za niti, ni pregled statičnih stranica uživo.
 - **Software Factory** radi samo na ovom Macu, a njezini su worktreeji u mapi s podacima aplikacije.
-- **Alati za agente** rade i dok je Dango zatvoren, također u udaljenim radnim prostorima; pitanje za vas tada čeka u niti. Samo preglednik, prikaz datoteka i jezični poslužitelji trebaju otvorenu aplikaciju. U udaljenim radnim prostorima jezični poslužitelji ništa ne mijenjaju, a radni nalozi ne dobivaju alate.
+- **Alati za agente** rade i dok je Dango zatvoren, također u udaljenim radnim prostorima; pitanje za vas tada čeka u niti. Samo preglednik, prikaz datoteka, jezični poslužitelji, testovi i debugger trebaju otvorenu aplikaciju. Radni nalozi ne dobivaju alate.
 - **Aplikacija za iPhone** još nije u App Storeu, treba budan Mac na kojem radi Dango i nema widget ni tipkanje u terminal tipku po tipku.
 - **Claudeovi podaci o potrošnji i raščlamba konteksta** oslanjaju se na dijelove njegova protokola označene kao eksperimentalni i skriveni su kad ti dijelovi nedostaju.
 - **Premotavanje razgovora** radi za Claude, Codex i OpenCode; za ostale agente premotava se samo kôd.

@@ -5,7 +5,11 @@
 
 mod actions;
 mod calls;
+mod change;
+mod formatting;
 mod gather;
+mod look;
+mod moving;
 mod problems;
 mod ready;
 mod symbols;
@@ -16,17 +20,15 @@ use std::sync::{Arc, Mutex};
 
 use ide_agent_core::diagnostics::Diagnostic;
 use ide_agent_core::language::{
-    self as agent, At, Call, Cancellation, Changed, LanguageError, LanguageTools, Location, Reply, Symbol,
+    self as agent, At, Call, Cancellation, Changed, Entry, LanguageError, LanguageTools, Location, Reply, Symbol, Type,
 };
-use ide_core::small_file::{self, Links};
-use ide_lsp::lsp_types::{
-    DocumentChangeOperation, DocumentChanges, LocationLink, Position, Range, ResourceOp, Uri, WorkspaceEdit,
-};
-use ide_lsp::{Calls, Language, Server, uri};
+use ide_lsp::lsp_types::{Position, Range, Uri, WorkspaceEdit};
+use ide_lsp::{Calls, Language, Server, Types, uri};
 use ide_ui_common::disk::RealPaths;
 use ide_ui_common::util::main_soon;
 use objc2::MainThreadMarker;
 
+use self::change::apply;
 use crate::LspState;
 use crate::chosen::choices;
 use crate::held::agent_actions::{Found, Paths, fingerprint};
@@ -75,14 +77,48 @@ impl Inner {
         reply: Reply<T>,
         then: impl FnOnce(&LspState, Found, Reply<T>) + Send + 'static,
     ) {
+        let (inner, cancelled) = (self.clone(), cancel.clone());
+        self.when_ready(at.path.clone(), cancel, reply, move |state, read, reply| {
+            inner.start(state, &at, read.as_deref(), &cancelled, reply, then);
+        });
+    }
+
+    /// Runs `then` as `on_main` does, about the whole file `path`, by its real path.
+    fn on_file<T: Send + 'static>(
+        self: &Arc<Self>,
+        path: PathBuf,
+        cancel: &Cancellation,
+        reply: Reply<T>,
+        then: impl FnOnce(&LspState, Found, Reply<T>) + Send + 'static,
+    ) {
+        let (inner, cancelled) = (self.clone(), cancel.clone());
+        self.when_ready(path.clone(), cancel, reply, move |state, read, reply| {
+            if cancelled.is_cancelled() {
+                reply(Err(LanguageError::Cancelled));
+                return;
+            }
+            match inner.open(state, &path, read.as_deref()) {
+                Ok(open) => then(state, inner.whole(path, open), reply),
+                Err(error) => reply(Err(error)),
+            }
+        });
+    }
+
+    /// Hands the text of the file `path` on disk, by its real path, to `then` on the main thread once its main server is
+    /// ready.
+    fn when_ready<T: Send + 'static>(
+        self: &Arc<Self>,
+        path: PathBuf,
+        cancel: &Cancellation,
+        reply: Reply<T>,
+        then: impl FnOnce(&LspState, Option<String>, Reply<T>) + Send + 'static,
+    ) {
         let (inner, cancel) = (self.clone(), cancel.clone());
         self.way.soon(move |state| {
-            let (path, there, waiting) = (inner.paths.to_window(&at.path), inner.clone(), cancel.clone());
-            ready::file(&inner, state, &path, &waiting, move |state, ready| match ready {
+            let shown = inner.paths.to_window(&path);
+            ready::file(&inner, state, &shown, &cancel, move |state, ready| match ready {
                 // The file is read only now, as the agent may write it while its server starts.
-                Ok(_) => ready::read(state, at.path.clone(), move |state, read| {
-                    there.start(state, &at, read.as_deref(), &cancel, reply, then);
-                }),
+                Ok(_) => ready::read(state, path, move |state, read| then(state, read, reply)),
                 Err(error) => reply(Err(error)),
             });
         });
@@ -116,13 +152,9 @@ impl Inner {
         let uri = uri::from_path(&path);
         let mut new = false;
         for (server, language_id) in &servers {
-            let Some(text) = read else { continue };
-            // A file the servers hold without an editor catches up with the disk only after the watcher saw it, so a
-            // write just before would leave the answer computed for the old text.
-            if server.is_borrowed(&uri) && server.text(&uri).as_deref() != Some(text) {
-                server.close_borrowed(&uri);
+            if let Some(text) = read {
+                new |= hold(server, &uri, language_id, text);
             }
-            new |= server.open_borrowed(&uri, language_id, text);
         }
         let servers: Vec<Server> = servers.into_iter().map(|(server, _)| server).collect();
         let text = servers[0].text(&uri).ok_or(LanguageError::NoServer)?;
@@ -138,7 +170,7 @@ impl Inner {
     /// The running servers of `at`'s file in `state` and where the symbol is.
     fn found(self: &Arc<Self>, state: &LspState, at: &At, read: Option<&str>) -> Result<Found, LanguageError> {
         let open = self.open(state, &at.path, read)?;
-        let text = open.text;
+        let text = &open.text;
         let line = at.line.saturating_sub(1);
         let line_text = text
             .lines()
@@ -148,17 +180,35 @@ impl Inner {
             Some(symbol) => agent::locate(line_text, symbol, at.occurrence).ok_or(LanguageError::NoSymbol)?,
             None => (0, u32::try_from(line_text.encode_utf16().count()).unwrap_or(u32::MAX)),
         };
-        Ok(Found {
+        let range = Range::new(Position::new(line, start), Position::new(line, end));
+        let whole = self.whole(at.path.clone(), open);
+        Ok(Found { range, ..whole })
+    }
+
+    /// The file `real`, by its real path, as `open` on its servers, for a request about all of it.
+    fn whole(&self, real: PathBuf, open: Open) -> Found {
+        Found {
             paths: self.paths.clone(),
             servers: open.servers,
             folder: open.folder,
             uri: open.uri,
-            real: at.path.clone(),
-            range: Range::new(Position::new(line, start), Position::new(line, end)),
-            fingerprint: fingerprint(&text),
+            real,
+            range: Range::default(),
+            fingerprint: fingerprint(&open.text),
             asked: Asked::now(),
-        })
+        }
     }
+}
+
+/// Opens `uri` with `text`, its text on disk, on `server` where no editor holds it there; whether the server got the
+/// text only now.
+fn hold(server: &Server, uri: &Uri, language_id: &str, text: &str) -> bool {
+    // A file the servers hold without an editor catches up with the disk only after the watcher saw it, so a write just
+    // before would leave the answer computed for the old text.
+    if server.is_borrowed(uri) && server.text(uri).as_deref() != Some(text) {
+        server.close_borrowed(uri);
+    }
+    server.open_borrowed(uri, language_id, text)
 }
 
 /// A file open on its servers.
@@ -313,186 +363,71 @@ fn ask_first<A: Send + 'static, T: Send + 'static>(
         });
         start(server, &found.uri, found.range.start, done)
     });
-    if let (Err(error), Some((reply, _))) = (started, take(&pending)) {
-        reply(Err(error));
-    }
+    answer_refusal(started, &pending);
 }
 
-/// Each file `edit` touches, as the servers name it, with how many changes it makes there.
-fn touched(edit: &WorkspaceEdit) -> Vec<(Uri, usize)> {
-    let mut files: Vec<(Uri, usize)> = Vec::new();
-    let mut add = |uri: &Uri, count: usize| match files.iter_mut().find(|(u, _)| u == uri) {
-        Some((_, n)) => *n += count,
-        None => files.push((uri.clone(), count)),
-    };
-    for (uri, edits) in edit.changes.iter().flatten() {
-        add(uri, edits.len());
-    }
-    match &edit.document_changes {
-        Some(DocumentChanges::Edits(edits)) => {
-            for edit in edits {
-                add(&edit.text_document.uri, edit.edits.len());
-            }
-        }
-        Some(DocumentChanges::Operations(operations)) => {
-            for operation in operations {
-                match operation {
-                    DocumentChangeOperation::Edit(edit) => add(&edit.text_document.uri, edit.edits.len()),
-                    DocumentChangeOperation::Op(ResourceOp::Create(create)) => add(&create.uri, 1),
-                    DocumentChangeOperation::Op(ResourceOp::Delete(delete)) => add(&delete.uri, 1),
-                    DocumentChangeOperation::Op(ResourceOp::Rename(rename)) => {
-                        add(&rename.old_uri, 1);
-                        add(&rename.new_uri, 1);
-                    }
-                }
-            }
-        }
-        None => {}
-    }
-    files
-}
-
-/// Applies `edit`, which the servers made for the text `found` holds and the editors as they were `asked`, as one undoable
-/// step: only while that text is unchanged, every file it touches lies in the project, and each file a server holds without an editor or an editor
-/// shows without unsaved changes is still on disk what they hold, and nobody took the call back by then; `then` hears what it changed, on the main thread.
-fn apply(
-    inner: &Arc<Inner>,
-    found: &Arc<Found>,
-    edit: &WorkspaceEdit,
-    (asked, cancel): (Asked, &Cancellation),
-    then: impl FnOnce(Result<Changed, LanguageError>) + Send + 'static,
-) {
-    if !found.unchanged() {
-        then(Err(LanguageError::Stale(found.real.clone())));
-        return;
-    }
-    let paths = &found.paths;
-    let mut files = Vec::new();
-    let mut held = Vec::new();
-    for (uri, count) in touched(edit) {
-        let Some(path) = uri::to_path(&uri) else {
-            then(Err(LanguageError::Outside(PathBuf::from(uri.as_str()))));
-            return;
-        };
-        if !path.starts_with(&paths.root) {
-            then(Err(LanguageError::Outside(paths.to_real(&path))));
-            return;
-        }
-        held.extend(Held::of(&found.servers, &uri, &path));
-        files.push((paths.to_real(&path), count));
-    }
-    let (way, found, edit) = (inner.way.clone(), found.clone(), edit.clone());
-    let cancel = cancel.clone();
-    let then = Arc::new(Mutex::new(Some(then)));
-    let refused = then.clone();
-    let queued = ide_core::lane::DISK.ask(
-        move || held.iter().find(|held| !held.on_disk()).map(Held::path),
-        move |stale| {
-            way.soon(move |state| {
-                let Some(then) = take(&then) else { return };
-                match stale {
-                    _ if cancel.is_cancelled() => then(Err(LanguageError::Cancelled)),
-                    None => then(Err(unchecked())),
-                    Some(Some(path)) => then(Err(LanguageError::Stale(found.paths.to_real(&path)))),
-                    Some(None) if !found.unchanged() => then(Err(LanguageError::Stale(found.real.clone()))),
-                    Some(None) => {
-                        crate::edits::apply_kept(state, &found.folder, &edit, true, Some(asked), move |applied, _| {
-                            then(match applied {
-                                Ok(()) => Ok(Changed {
-                                    files,
-                                    ..Changed::default()
-                                }),
-                                Err(failure) => Err(LanguageError::Failed(failure.message)),
-                            });
-                        });
-                    }
-                }
-            });
-        },
-    );
-    if queued.is_err()
-        && let Some(then) = take(&refused)
+/// Answers with why nothing `started`; what did start answers for itself, with the reply that stays in `pending`.
+fn answer_refusal<T, A>(started: Result<(), LanguageError>, pending: &Mutex<Option<(Reply<T>, A)>>) {
+    if let Err(error) = started
+        && let Some((reply, _)) = take(pending)
     {
-        then(Err(unchecked()));
-    }
-}
-
-fn unchecked() -> LanguageError {
-    LanguageError::Failed("the files the change touches could not be compared with the disk".into())
-}
-
-/// A file a change touches as the servers or an editor hold it, which must still be on disk what they hold.
-enum Held {
-    /// A server holds it without an editor, with this text.
-    Borrowed(PathBuf, String),
-    /// An editor shows it without unsaved changes, as it last read it.
-    Clean(PathBuf, ide_document::DiskProbe),
-}
-
-impl Held {
-    /// How `path`, which `uri` names, is held: by an editor without unsaved changes or by one of `servers` without
-    /// an editor; `None` for a file with unsaved changes, whose editor takes the change, or that nothing holds.
-    fn of(servers: &[Server], uri: &Uri, path: &Path) -> Option<Held> {
-        let editors = crate::host::all_editors();
-        if let Some(view) = editors.iter().find(|view| view.document().path() == Some(path)) {
-            let document = view.document();
-            return (!document.is_dirty())
-                .then(|| document.disk_probe())
-                .flatten()
-                .map(|probe| Held::Clean(path.to_path_buf(), probe));
-        }
-        servers
-            .iter()
-            .find(|server| server.is_borrowed(uri))
-            .and_then(|server| server.text(uri))
-            .map(|text| Held::Borrowed(path.to_path_buf(), text))
-    }
-
-    fn path(&self) -> PathBuf {
-        match self {
-            Held::Borrowed(path, _) | Held::Clean(path, _) => path.clone(),
-        }
-    }
-
-    /// Whether the file on disk holds what it is held with; off the main thread.
-    fn on_disk(&self) -> bool {
-        match self {
-            Held::Borrowed(path, text) => match small_file::read_to_string(path, LARGEST, Links::Follow) {
-                Ok(on_disk) => on_disk == *text,
-                Err(error) => {
-                    ide_ui_common::diag::report("comparing a file with a language server's text", error);
-                    false
-                }
-            },
-            Held::Clean(_, probe) => matches!(
-                probe.check(),
-                Ok(ide_document::DiskCheck::Unchanged | ide_document::DiskCheck::Touched(_))
-            ),
-        }
+        reply(Err(error));
     }
 }
 
 impl LanguageTools for Tools {
     fn definition(&self, at: At, cancel: &Cancellation, reply: Reply<Vec<Location>>) {
+        look::places(&self.inner, at, cancel, reply, |server, uri, position, done| {
+            server.definition(uri, position, done)
+        });
+    }
+
+    fn implementations(&self, at: At, cancel: &Cancellation, reply: Reply<Vec<Location>>) {
+        look::places(&self.inner, at, cancel, reply, |server, uri, position, done| {
+            server.implementation(uri, position, done)
+        });
+    }
+
+    fn type_definition(&self, at: At, cancel: &Cancellation, reply: Reply<Vec<Location>>) {
+        look::places(&self.inner, at, cancel, reply, |server, uri, position, done| {
+            server.type_definition(uri, position, done)
+        });
+    }
+
+    fn hover(&self, at: At, cancel: &Cancellation, reply: Reply<Option<String>>) {
         let there = cancel.clone();
         self.inner.on_main(at, cancel, reply, move |_, found, reply| {
-            ask_first(
-                found,
-                &there,
-                reply,
-                |server, uri, position, done| {
-                    server.definition(uri, position, move |answer| {
-                        done(answer.map(|links: Vec<LocationLink>| {
-                            links
-                                .into_iter()
-                                .map(|l| (l.target_uri, l.target_selection_range.start))
-                                .collect()
-                        }));
-                    })
-                },
-                |found, answer, reply| reply(located(found, answer)),
-            );
+            look::hover(&found, &there, reply);
         });
+    }
+
+    fn types(&self, at: At, subtypes: bool, cancel: &Cancellation, reply: Reply<Vec<Type>>) {
+        let there = cancel.clone();
+        let direction = if subtypes { Types::Subtypes } else { Types::Supertypes };
+        self.inner.on_main(at, cancel, reply, move |_, found, reply| {
+            look::types(found, direction, &there, reply);
+        });
+    }
+
+    fn outline(&self, path: PathBuf, cancel: &Cancellation, reply: Reply<Vec<Entry>>) {
+        let there = cancel.clone();
+        self.inner.on_file(path, cancel, reply, move |_, found, reply| {
+            look::outline(found, &there, reply);
+        });
+    }
+
+    fn format(&self, path: PathBuf, cancel: &Cancellation, reply: Reply<Changed>) {
+        let (inner, cancel) = (self.inner.clone(), cancel.clone());
+        self.inner
+            .way
+            .soon(move |state| formatting::file(&inner, state, path, &cancel, reply));
+    }
+
+    fn move_file(&self, from: PathBuf, to: PathBuf, cancel: &Cancellation, reply: Reply<Changed>) {
+        let (inner, cancel) = (self.inner.clone(), cancel.clone());
+        self.inner
+            .way
+            .soon(move |state| moving::file(&inner, state, (from, to), &cancel, reply));
     }
 
     fn references(&self, at: At, cancel: &Cancellation, reply: Reply<Vec<Location>>) {

@@ -69,6 +69,7 @@ fn arrived(panel: &DebugPanel, round: u64, found: Found) {
         return;
     };
     fill(panel);
+    panel.ivars().agents.waiting.look(panel);
     if start_due {
         start(panel);
     }

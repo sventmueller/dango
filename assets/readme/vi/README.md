@@ -143,13 +143,14 @@ Trước mỗi prompt, Dango lưu một điểm kiểm tra, dưới dạng commi
 
 Các tác nhân trong luồng của bạn nhận công cụ riêng của Dango ngay khi khởi động, qua một máy chủ MCP cục bộ tên là `dango`; tệp cấu hình của chúng vẫn giữ nguyên. Với các công cụ này, một tác nhân
 
-- đọc các luồng khác, terminal, lần chạy CI và phiếu công việc, và hiển thị cho bạn một tệp hoặc diff;
+- đọc các luồng khác, kể cả các luồng trước đó và những gì chúng đã thay đổi, terminal, lần chạy CI, phiếu công việc và phần còn lại của các gói đăng ký của bạn, thấy những gì bạn đang mở và chọn, hiển thị cho bạn một tệp hoặc diff và gửi thông báo cho bạn;
 - khởi động các tác nhân khác trong tab riêng, tối đa ba tác nhân cùng lúc, theo dõi và dừng chúng. Tác nhân được khởi động theo cách này làm việc ở chế độ gần nhất với chế độ của tác nhân đã khởi động nó và không thể khởi động tác nhân khác. **Dừng tất cả** trong khung Tác nhân dừng chúng cùng lúc;
-- tìm định nghĩa, nơi sử dụng, nơi gọi, ký hiệu và vấn đề, và đổi tên trên toàn dự án bằng các máy chủ ngôn ngữ Dango đã cài, khởi động máy chủ phù hợp nếu chưa có máy chủ nào chạy;
-- mở trang trong tab trình duyệt riêng, đọc, nhấp, gõ, chụp ảnh và đọc bảng điều khiển. Tab này không có thông tin đăng nhập nào của bạn;
-- mở terminal, commit, push và chạy lại các job CI.
+- tìm định nghĩa, nơi sử dụng, nơi gọi, kiểu, phần triển khai, tài liệu và vấn đề bằng các máy chủ ngôn ngữ Dango đã cài, khởi động máy chủ phù hợp nếu chưa có máy chủ nào chạy, đổi tên trên toàn dự án, định dạng và di chuyển tệp cùng các import của chúng;
+- chạy các bài kiểm thử của bạn trong bảng Kiểm thử và dùng trình gỡ lỗi: điểm dừng, từng bước, biến và biểu thức, trong một phiên mà bạn theo dõi được;
+- dùng trình duyệt riêng với tối đa tám tab và không có thông tin đăng nhập nào của bạn: đọc trang, nhấp, kéo, gõ, điền biểu mẫu, trả lời hộp thoại, tải tệp lên và xuống, chạy JavaScript, đọc bảng điều khiển và các yêu cầu mạng, trả lời yêu cầu thay cho máy chủ, và hiển thị trang ở kích thước khác, chế độ tối hoặc như trình duyệt của iPhone. Nó chụp ảnh trang, cả trang hoặc một phần tử, và lưu PDF. Tác nhân trong không gian làm việc từ xa mở `localhost` của chính máy mình ở đó;
+- mở terminal, gõ vào và đóng chúng, commit, push, chạy lại các job CI, điều khiển phiếu công việc và, trên máy chủ không có Mac, thiết lập các tự động hóa.
 
-Việc đọc trong dự án của chính tác nhân không hỏi gì. Khởi động tác nhân, đọc dự án khác và mỗi trang web bên ngoài máy Mac này được hỏi một lần cho mỗi dự án, và các trang nhúng từ trang web khác vẫn để trống cho đến khi trang web của chúng được cho phép; terminal, commit, push và CI hỏi mọi lần. Không công cụ nào trả lời yêu cầu cấp quyền, nghiệm thu phiếu công việc, tin cậy thư mục hay thay đổi cài đặt bảo mật. Những gì bạn đã cho phép có thể được thu hồi trong **Cài đặt › Tác nhân**, nơi cũng có thể tắt các công cụ, riêng trình duyệt và máy chủ ngôn ngữ tắt được độc lập.
+Việc đọc trong dự án của chính tác nhân không hỏi gì. Khởi động tác nhân, chạy kiểm thử và chương trình, đọc dự án khác và mỗi trang web bên ngoài máy Mac này được hỏi một lần cho mỗi dự án, và các trang nhúng từ trang web khác vẫn để trống cho đến khi trang web của chúng được cho phép; terminal, commit, push, CI, phiếu công việc, tự động hóa và mỗi lần tải lên một trang web hỏi mọi lần. Chỉ tải lên được tệp của dự án hoặc của thư mục riêng của trình duyệt, và không tệp nào trông giống khóa hay mật khẩu. Không công cụ nào trả lời yêu cầu cấp quyền, nghiệm thu phiếu công việc, tin cậy thư mục hay thay đổi cài đặt bảo mật. Những gì bạn đã cho phép có thể được thu hồi trong **Cài đặt › Tác nhân**, nơi cũng có thể tắt các công cụ, riêng trình duyệt, máy chủ ngôn ngữ và kiểm thử cùng trình gỡ lỗi tắt được độc lập.
 
 Claude, Codex, OpenCode và Antigravity cũng dùng được các công cụ này từ bất kỳ terminal nào khác: Dango hỏi một lần xem có nên tự đăng ký với chúng qua lệnh `mcp add` của chính chúng hay không, và mỗi tác nhân có công tắc riêng trên cùng trang đó.
 
@@ -408,7 +409,7 @@ Claude giữ các phiên của riêng nó trong `~/.claude/projects`; Dango đ�
 - **Không có App Sandbox** cho chính ứng dụng, vì terminal, Git, máy chủ ngôn ngữ và tác nhân sẽ thừa hưởng nó; bạn phải tin cậy một thư mục trước khi bất cứ thứ gì nó cấu hình được chạy. Antigravity và OpenCode không có sandbox mà Dango có thể bật.
 - **Không gian làm việc từ xa** không có Software Factory, tác nhân tích hợp, worktree cho luồng hay xem trước trực tiếp trang tĩnh.
 - **Software Factory** chỉ chạy trên máy Mac này, và các worktree của nó nằm trong thư mục dữ liệu của ứng dụng.
-- **Công cụ cho tác nhân** vẫn hoạt động khi Dango đã đóng, kể cả trong không gian làm việc từ xa; câu hỏi dành cho bạn khi đó chờ trong luồng. Chỉ trình duyệt, việc hiển thị tệp và các máy chủ ngôn ngữ cần ứng dụng đang mở. Trong không gian làm việc từ xa, các máy chủ ngôn ngữ không thay đổi gì, và phiếu công việc không nhận được công cụ.
+- **Công cụ cho tác nhân** vẫn hoạt động khi Dango đã đóng, kể cả trong không gian làm việc từ xa; câu hỏi dành cho bạn khi đó chờ trong luồng. Chỉ trình duyệt, việc hiển thị tệp, các máy chủ ngôn ngữ, kiểm thử và trình gỡ lỗi cần ứng dụng đang mở. Phiếu công việc không nhận được công cụ.
 - **Ứng dụng iPhone** chưa có trên App Store, cần máy Mac thức và Dango đang chạy, và không có widget cũng như không gõ từng phím vào terminal được.
 - **Số liệu sử dụng và phân tích ngữ cảnh của Claude** dựa vào các phần trong giao thức của nó được đánh dấu là thử nghiệm và bị ẩn khi các phần đó không có.
 - **Tua lại cuộc hội thoại** hoạt động với Claude, Codex và OpenCode; với các tác nhân khác chỉ có mã được tua lại.

@@ -108,9 +108,10 @@ fn a_write_replaces_the_file_there_with_its_mode_and_the_copy_follows_without_a_
     );
 }
 
-/// Has the server's `tar` pack first, then say so at the pipe `packed` in `dir` and send nothing before `go` is
-/// opened, so a test acts while an archive with the older content is on its way.
-fn hold_archives(bench: &Bench, dir: &Path) {
+/// Has the server's `tar` pack first, then say so with a line in the first pipe and send nothing before one comes in the
+/// second, so a test acts while an archive with the older content is on its way. The test holds both open for reading
+/// and writing, as macOS may lose the end of a pipe that is closed as soon as it opened.
+fn hold_archives(bench: &Bench, dir: &Path) -> [std::fs::File; 2] {
     std::fs::create_dir_all(dir).unwrap();
     let path = std::env::var("PATH").unwrap();
     let real = std::env::split_paths(&path)
@@ -118,13 +119,16 @@ fn hold_archives(bench: &Bench, dir: &Path) {
         .find(|tar| tar.is_file())
         .unwrap();
     let wrapper = format!(
-        "#!/bin/sh\n{} \"$@\" >\"$HOLD/archive\"\necho >\"$HOLD/packed\"\ncat \"$HOLD/go\" >/dev/null\ncat \"$HOLD/archive\"",
+        "#!/bin/sh\n{} \"$@\" >\"$HOLD/archive\"\necho >\"$HOLD/packed\"\nread _ <\"$HOLD/go\"\ncat \"$HOLD/archive\"",
         real.display()
     );
     ide_core::testing::script(dir, "tar", &wrapper);
-    for pipe in ["packed", "go"] {
-        ide_core::testing::named_pipe(&dir.join(pipe));
-    }
+    let pipes = ["packed", "go"].map(|name| {
+        let pipe = dir.join(name);
+        ide_core::testing::named_pipe(&pipe);
+        let both = std::fs::OpenOptions::new().read(true).write(true).open(pipe);
+        both.unwrap()
+    });
     let path = format!("{}:{path}", dir.display());
     // The first round kept the `PATH` it found, which the probe of a new connection starts from.
     bench.mirror.inner.short.keep_path(&path);
@@ -133,6 +137,7 @@ fn hold_archives(bench: &Bench, dir: &Path) {
         ("HOLD".into(), dir.to_string_lossy().into_owned()),
         ("PATH".into(), path),
     ];
+    pipes
 }
 
 #[test]
@@ -140,14 +145,14 @@ fn a_save_during_a_copy_neither_waits_for_the_line_nor_is_undone_by_what_it_brin
     let bench = Bench::new("write-during-copy", &[]);
     bench.mirror.close();
     let hold = bench.dir.join("hold");
-    hold_archives(&bench, &hold);
+    let [mut packed, mut go] = hold_archives(&bench, &hold);
     for name in ["saved.txt", "deleted.txt", "old/moved.txt", "other.txt"] {
         let path = bench.server.join(name);
         std::fs::create_dir_all(path.parent().unwrap()).unwrap();
         std::fs::write(path, "older\n").unwrap();
     }
     bench.mirror.sync(Trigger::Connected);
-    std::fs::read(hold.join("packed")).unwrap();
+    std::io::Read::read_exact(&mut packed, &mut [0]).unwrap();
     // The round that runs is the last, so nothing sets its mistakes right.
     bench.mirror.inner.control().held = true;
     let (done, saved) = std::sync::mpsc::channel();
@@ -160,7 +165,7 @@ fn a_save_during_a_copy_neither_waits_for_the_line_nor_is_undone_by_what_it_brin
     });
     let in_time = saved.recv_timeout(std::time::Duration::from_secs(20));
     let during = bench.here("saved.txt");
-    std::fs::write(hold.join("go"), "").unwrap();
+    std::io::Write::write_all(&mut go, b"\n").unwrap();
     saving.join().unwrap();
     bench.mirror.wait();
     assert!(in_time.is_ok(), "the save waited for the archive");

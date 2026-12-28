@@ -1,4 +1,8 @@
-- Agen kini dapat memakai Dango sendiri: mereka memulai agen lain, bekerja dengan tab browser sendiri dan server bahasa, serta membaca terminal dan CI. Dango bertanya kepada Anda sebelum apa pun yang berdampak. Anda dapat mematikannya di pengaturan.
-- “Serahkan ke” memberikan thread beserta percakapannya kepada agen lain, misalnya ketika satu agen mencapai batasnya.
-- Claude, Codex, OpenCode, dan Antigravity juga dapat memakai alat ini dari terminal lain. Dango bertanya sekali sebelum mendaftarkan diri pada mereka.
-- Dango tidak lagi memulai ulang thread selagi perintah masih berjalan di latar belakangnya.
+- Agen mendapatkan jauh lebih banyak dari browsernya: mereka mengisi formulir, menyeret, mengunggah dan mengunduh file, menjawab dialog, membaca permintaan jaringan, dan melihat halaman dalam ukuran lain. Di ruang kerja jarak jauh, mereka membuka `localhost` mesin tersebut.
+- Agen menjalankan tes Anda dan memakai debugger, di panel tempat Anda dapat menyaksikannya. Dango bertanya kepada Anda sekali per proyek.
+- Dengan server bahasa, agen mencari tipe, implementasi, dan dokumentasi, memformat file, dan memindahkannya beserta impornya.
+- Agen dapat mengirimi Anda notifikasi, mengetik di terminal, mengarahkan order kerja, dan menyiapkan otomatisasi di server tanpa Mac.
+- Dango bertanya lagi jika sebuah file berubah antara persetujuan Anda dan commit agen, dan menunjukkan ke mana push agen sebenarnya pergi.
+- Agen di Mac yang sibuk tidak lagi kehilangan kendali atas agen yang dimulainya.
+- Agen kembali dapat mencari definisi dan penggunaan serta mengganti nama simbol; sebelumnya Dango memberi tahu mereka bahwa tidak ada server bahasa.
+- Saat Anda menyeret tab yang berada di latar belakang, isinya sendiri kembali ikut berpindah, bukan isi tab di sebelahnya.

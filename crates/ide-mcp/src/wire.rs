@@ -63,6 +63,14 @@ pub enum Call {
         errand: String,
         asks: bool,
     },
+    /// Whether the browser of `agent` may give the page of `origin` the files it calls `files`, for its errand
+    /// `errand`; the user is asked every time. Answered with a flag.
+    Upload {
+        agent: String,
+        origin: String,
+        files: Vec<String>,
+        errand: String,
+    },
     /// Takes back what the user allowed agents for good.
     Forget {},
 }
@@ -113,6 +121,16 @@ mod tests {
         assert_eq!(
             serde_json::to_value(Call::Forget {}).unwrap(),
             json!({"method": "forget", "params": {}})
+        );
+        let upload = Call::Upload {
+            agent: "a".into(),
+            origin: "https://shop.example".into(),
+            files: vec!["a.png".into()],
+            errand: "2".into(),
+        };
+        assert_eq!(
+            serde_json::to_value(upload).unwrap(),
+            json!({"method": "upload", "params": {"agent": "a", "origin": "https://shop.example", "files": ["a.png"], "errand": "2"}})
         );
         assert_eq!(serde_json::to_value(Verdict::Always).unwrap(), "always");
     }

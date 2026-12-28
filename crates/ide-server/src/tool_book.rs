@@ -27,11 +27,17 @@ pub(crate) struct ToolServer {
     /// Held while an agent starts another or gives one more to do, so that two at once do not both take the last free
     /// place.
     pub(crate) starting: Mutex<()>,
+    /// The sessions that take no prompt of an agent yet, as they may work with more freedom than the one that started
+    /// them.
+    pub(crate) on_hold: Mutex<Vec<u64>>,
+    /// The notifications agents sent the user lately, by the agent's key.
+    pub(crate) told: Mutex<Vec<(String, std::time::Instant)>>,
     /// The calls a client carries out now.
     pub(crate) carried: Mutex<Vec<Carried>>,
     /// The threads on their way to another agent.
     pub(crate) handing: Mutex<HashSet<String>>,
     pub(crate) apps: Apps,
+    pub(crate) proofs: crate::tool_proofs::Proofs,
     /// Held while what the user allowed for good changes; how often the user took all of it back.
     pub(crate) taken_back: Mutex<u64>,
 }
@@ -88,6 +94,7 @@ pub(crate) fn offered(settings: &Settings) -> Offered {
     Offered {
         code: settings.get(&ide_mcp::settings::CODE),
         browser: settings.get(&ide_mcp::settings::BROWSER),
+        running: settings.get(&ide_mcp::settings::RUNNING),
     }
 }
 
@@ -128,5 +135,6 @@ pub(crate) fn for_thread(
         args,
         unasked: names(false),
         asked: names(true),
+        proof: None,
     })
 }

@@ -3,6 +3,13 @@
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
+mod agents;
+mod browser;
+mod code;
+mod effects;
+mod reading;
+mod running;
+
 /// What a tool does, which decides whether the user is asked ([`crate::policy`]) and which switch turns it off.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Group {
@@ -10,6 +17,8 @@ pub enum Group {
     Read,
     /// Brings something in front of the user.
     Show,
+    /// Sends the user a notification.
+    Notify,
     /// Starts, instructs or stops other agents.
     Agents,
     /// Asks the language servers.
@@ -18,6 +27,8 @@ pub enum Group {
     CodeChanges,
     /// Uses the agent's browser tab.
     Browser,
+    /// Runs the tests and programs of the project, also in the debugger.
+    Running,
     /// Runs a command, commits, pushes or restarts CI jobs.
     Effects,
 }
@@ -25,7 +36,7 @@ pub enum Group {
 impl Group {
     /// Whether its tools leave everything as it is.
     pub fn is_read_only(self) -> bool {
-        matches!(self, Group::Read | Group::Show | Group::Code)
+        matches!(self, Group::Read | Group::Show | Group::Notify | Group::Code)
     }
 }
 
@@ -35,6 +46,7 @@ impl Group {
 pub struct Offered {
     pub code: bool,
     pub browser: bool,
+    pub running: bool,
 }
 
 impl Default for Offered {
@@ -47,13 +59,15 @@ impl Offered {
     pub const ALL: Offered = Offered {
         code: true,
         browser: true,
+        running: true,
     };
 
     fn has(self, group: Group) -> bool {
         match group {
             Group::Code | Group::CodeChanges => self.code,
             Group::Browser => self.browser,
-            Group::Read | Group::Show | Group::Agents | Group::Effects => true,
+            Group::Running => self.running,
+            Group::Read | Group::Show | Group::Notify | Group::Agents | Group::Effects => true,
         }
     }
 }
@@ -82,6 +96,10 @@ enum Kind {
     Number,
     Flag,
     Texts,
+    /// A whole number that may be below zero.
+    Signed,
+    /// Fields of a page with their texts.
+    Fields,
     OneOf(&'static [&'static str]),
 }
 
@@ -136,284 +154,28 @@ const fn tool(name: &'static str, group: Group, description: &'static str, argum
     }
 }
 
-/// Every tool, in the order an agent lists them.
-pub const TOOLS: &[Tool] = &[
-    tool(
-        "workspaces",
-        Group::Read,
-        "List the open workspaces with their agent threads, terminals and work orders, each with its id and state, and \
-         what waits for the user. Start here for the ids the other tools take.",
-        &[],
-    ),
-    tool(
-        "read_thread",
-        Group::Read,
-        "Read an agent thread: its state, what it asks the user and its latest messages.",
-        &[
-            THREAD,
-            takes(
-                "messages",
-                Kind::Number,
-                "How many of the latest messages; 20 by default, at most 200.",
-            ),
-        ],
-    ),
-    tool(
-        "wait_for_threads",
-        Group::Read,
-        "Wait until every named thread is done or one needs the user, then say where each stands. Use it instead of \
-         reading threads again and again.",
-        &[
-            needs("threads", Kind::Texts, "The threads' ids."),
-            takes(
-                "seconds",
-                Kind::Number,
-                "How long at most; 600 by default, at most 3600.",
-            ),
-        ],
-    ),
-    tool(
-        "read_terminal",
-        Group::Read,
-        "Read the last lines of a terminal.",
-        &[needs("terminal", Kind::Text, "The terminal's id from `workspaces`.")],
-    ),
-    tool(
-        "ci_status",
-        Group::Read,
-        "List the CI runs of the branch with their jobs.",
-        &[WORKSPACE],
-    ),
-    tool(
-        "ci_log",
-        Group::Read,
-        "Read the end of a CI job's log.",
-        &[needs("job", Kind::Text, "The job's id from `ci_status`."), WORKSPACE],
-    ),
-    tool(
-        "read_order",
-        Group::Read,
-        "Read a work order of the Software Factory: its stage, checks and changed files.",
-        &[needs("order", Kind::Text, "The order's id from `workspaces`.")],
-    ),
-    tool(
-        "show_file",
-        Group::Show,
-        "Open a file in the user's editor, at a line if you name one. Only when the user should look at it.",
-        &[PATH, takes("line", Kind::Number, "The line to show, from 1.")],
-    ),
-    tool(
-        "show_changes",
-        Group::Show,
-        "Show the user the uncommitted changes of a file as a diff.",
-        &[PATH],
-    ),
-    tool(
-        "start_thread",
-        Group::Agents,
-        "Start another coding agent on a task in a thread of its own, which the user sees beside yours. It knows \
-         nothing of your conversation, so the prompt must stand on its own. Returns the thread's id; follow it with \
-         `wait_for_threads`. At most three run at once, and an agent started this way cannot start others.",
-        &[
-            needs(
-                "agent",
-                Kind::Text,
-                "The agent's id from `workspaces`, such as claude or codex.",
-            ),
-            needs("prompt", Kind::Text, "The whole task."),
-            WORKSPACE,
-        ],
-    ),
-    tool(
-        "send_prompt",
-        Group::Agents,
-        "Send a message to a thread you started; it queues while the agent works.",
-        &[THREAD, needs("text", Kind::Text, "The message.")],
-    ),
-    tool(
-        "stop_thread",
-        Group::Agents,
-        "Stop the turn of a thread you started.",
-        &[THREAD],
-    ),
-    tool(
-        "hand_over",
-        Group::Agents,
-        "Hand your own task to another agent, when the user asks for it. The app opens a thread for it with your \
-         conversation and your summary; stop working on the task afterwards.",
-        &[
-            needs("agent", Kind::Text, "The agent's id from `workspaces`."),
-            needs(
-                "summary",
-                Kind::Text,
-                "What the goal is, what is done, what was tried without success, and what comes next.",
-            ),
-        ],
-    ),
-    tool(
-        "new_order",
-        Group::Agents,
-        "Put a work order into the Software Factory, which plans, builds and checks it in a worktree of its own; the \
-         user accepts the result.",
-        &[
-            needs(
-                "text",
-                Kind::Text,
-                "What it should achieve and how to tell; the first line is its title.",
-            ),
-            WORKSPACE,
-        ],
-    ),
-    tool(
-        "diagnostics",
-        Group::Code,
-        "List the errors and warnings the language servers report, for one file or the project. Quicker than a build \
-         after an edit.",
-        &[takes("path", Kind::Text, "The file; the whole project by default.")],
-    ),
-    tool(
-        "definition",
-        Group::Code,
-        "Find where a symbol is defined, with the language server. Returns path:line:column: text.",
-        &[PATH, LINE, SYMBOL, OCCURRENCE],
-    ),
-    tool(
-        "references",
-        Group::Code,
-        "Find every use of a symbol, its declaration included, with the language server. More reliable than a text \
-         search.",
-        &[PATH, LINE, SYMBOL, OCCURRENCE],
-    ),
-    tool(
-        "callers",
-        Group::Code,
-        "Find the functions that call a function, or with `outgoing` those it calls.",
-        &[
-            PATH,
-            LINE,
-            SYMBOL,
-            OCCURRENCE,
-            takes("outgoing", Kind::Flag, "List what it calls instead."),
-        ],
-    ),
-    tool(
-        "symbols",
-        Group::Code,
-        "Find functions, types and other symbols of the project by a part of their name.",
-        &[needs("query", Kind::Text, "A part of the name.")],
-    ),
-    tool(
-        "code_actions",
-        Group::Code,
-        "List the quick fixes and refactorings the language servers offer at a line, each with an id for \
-         `apply_code_action`; a new listing replaces the ids.",
-        &[
-            PATH,
-            LINE,
-            takes("symbol", Kind::Text, "Narrows them to this name on the line."),
-            OCCURRENCE,
-        ],
-    ),
-    tool(
-        "rename_symbol",
-        Group::CodeChanges,
-        "Rename a symbol in every file of the project with the language server, as one undoable step.",
-        &[
-            PATH,
-            LINE,
-            SYMBOL,
-            OCCURRENCE,
-            needs("new_name", Kind::Text, "The new name."),
-        ],
-    ),
-    tool(
-        "apply_code_action",
-        Group::CodeChanges,
-        "Apply a code action `code_actions` listed. One that needs a server command is refused.",
-        &[needs("id", Kind::Number, "Its id.")],
-    ),
-    tool(
-        "browser_open",
-        Group::Browser,
-        "Open a page in your own browser tab, which the user can watch. It shares no logins with the user's tabs. The \
-         user is asked once for each site beyond this Mac.",
-        &[needs("url", Kind::Text, "The address, such as http://localhost:5173.")],
-    ),
-    tool(
-        "browser_read",
-        Group::Browser,
-        "Read the page: its text and the elements you can use, each with an id for `browser_click` and `browser_type`.",
-        &[],
-    ),
-    tool(
-        "browser_click",
-        Group::Browser,
-        "Click an element of the page.",
-        &[ELEMENT],
-    ),
-    tool(
-        "browser_type",
-        Group::Browser,
-        "Fill a field of the page, replacing what it holds, or choose the option of a list.",
-        &[
-            ELEMENT,
-            needs("text", Kind::Text, "The text."),
-            takes("submit", Kind::Flag, "Submit its form afterwards."),
-        ],
-    ),
-    tool(
-        "browser_scroll",
-        Group::Browser,
-        "Scroll the page by about a screen.",
-        &[needs("direction", Kind::OneOf(&["up", "down"]), "Where to.")],
-    ),
-    tool(
-        "browser_screenshot",
-        Group::Browser,
-        "Take a picture of the visible part of the page, to check how it looks or to prove that it works.",
-        &[],
-    ),
-    tool(
-        "browser_console",
-        Group::Browser,
-        "List the errors and messages the page wrote to its console since it loaded.",
-        &[],
-    ),
-    tool(
-        "run_in_terminal",
-        Group::Effects,
-        "Open a terminal the user sees and run a command in it, such as a development server that should outlive your \
-         turn. The user is asked each time; use your own shell for everything else.",
-        &[needs("command", Kind::Text, "The command line."), WORKSPACE],
-    ),
-    tool(
-        "commit",
-        Group::Effects,
-        "Commit every change of the workspace after a check for secrets. The user is asked each time.",
-        &[needs("message", Kind::Text, "The commit message."), WORKSPACE],
-    ),
-    tool(
-        "push",
-        Group::Effects,
-        "Push the branch. The user is asked each time.",
-        &[WORKSPACE],
-    ),
-    tool(
-        "rerun_ci",
-        Group::Effects,
-        "Run the failed jobs of a CI run again. The user is asked each time.",
-        &[needs("run", Kind::Text, "The run's id from `ci_status`."), WORKSPACE],
-    ),
+const LISTS: [&[Tool]; 6] = [
+    reading::TOOLS,
+    agents::TOOLS,
+    code::TOOLS,
+    browser::TOOLS,
+    running::TOOLS,
+    effects::TOOLS,
 ];
+
+/// Every tool, in the order an agent lists them.
+pub fn all() -> impl Iterator<Item = &'static Tool> {
+    LISTS.into_iter().flatten()
+}
 
 /// The tool called `name`.
 pub fn find(name: &str) -> Option<&'static Tool> {
-    TOOLS.iter().find(|tool| tool.name == name)
+    all().find(|tool| tool.name == name)
 }
 
 /// The tools of the groups that are `offered`.
 pub fn offered(offered: Offered) -> impl Iterator<Item = &'static Tool> {
-    TOOLS.iter().filter(move |tool| offered.has(tool.group))
+    all().filter(move |tool| offered.has(tool.group))
 }
 
 impl Tool {
@@ -438,7 +200,7 @@ impl Tool {
             "annotations": {
                 "readOnlyHint": self.group.is_read_only(),
                 "destructiveHint": self.group == Group::Effects,
-                "openWorldHint": matches!(self.group, Group::Browser | Group::Effects),
+                "openWorldHint": matches!(self.group, Group::Browser | Group::Running | Group::Effects),
             },
         })
     }
@@ -474,6 +236,17 @@ impl Argument {
             Kind::Number => json!({"type": "integer", "minimum": 0}),
             Kind::Flag => json!({"type": "boolean"}),
             Kind::Texts => json!({"type": "array", "items": {"type": "string"}, "minItems": 1}),
+            Kind::Signed => json!({"type": "integer"}),
+            Kind::Fields => json!({
+                "type": "array",
+                "items": {
+                    "type": "object",
+                    "properties": {"element": {"type": "string"}, "text": {"type": "string"}},
+                    "required": ["element", "text"],
+                    "additionalProperties": false,
+                },
+                "minItems": 1,
+            }),
             Kind::OneOf(values) => json!({"type": "string", "enum": values}),
         };
         if let Some(schema) = schema.as_object_mut() {
@@ -490,6 +263,8 @@ impl Kind {
             Kind::Number => value.is_u64(),
             Kind::Flag => value.is_boolean(),
             Kind::Texts => (value.as_array()).is_some_and(|all| !all.is_empty() && all.iter().all(Value::is_string)),
+            Kind::Signed => value.is_i64(),
+            Kind::Fields => (value.as_array()).is_some_and(|all| !all.is_empty() && all.iter().all(is_field)),
             Kind::OneOf(values) => value.as_str().is_some_and(|value| values.contains(&value)),
         }
     }
@@ -500,9 +275,15 @@ impl Kind {
             Kind::Number => "a whole number".to_owned(),
             Kind::Flag => "true or false".to_owned(),
             Kind::Texts => "a list of strings".to_owned(),
+            Kind::Signed => "a whole number, also below zero".to_owned(),
+            Kind::Fields => "a list of objects with `element` and `text`".to_owned(),
             Kind::OneOf(values) => format!("one of {}", values.join(", ")),
         }
     }
+}
+
+fn is_field(value: &Value) -> bool {
+    value.as_object().is_some_and(|field| field.len() == 2) && value["element"].is_string() && value["text"].is_string()
 }
 
 #[cfg(test)]
@@ -511,8 +292,8 @@ mod tests {
 
     #[test]
     fn names_are_unique_and_fit_every_agent() {
-        for (at, tool) in TOOLS.iter().enumerate() {
-            assert!(TOOLS[..at].iter().all(|other| other.name != tool.name), "{}", tool.name);
+        for (at, tool) in all().enumerate() {
+            assert!(all().take(at).all(|other| other.name != tool.name), "{}", tool.name);
             assert!(
                 tool.name.bytes().all(|b| b.is_ascii_lowercase() || b == b'_'),
                 "{}",
@@ -523,8 +304,8 @@ mod tests {
 
     #[test]
     fn no_tool_answers_a_request_accepts_an_order_or_trusts_a_folder() {
-        for word in ["answer", "approve", "accept", "trust", "allow", "setting"] {
-            assert!(TOOLS.iter().all(|tool| !tool.name.contains(word)), "{word}");
+        for word in ["answer", "approve", "accept", "decide", "trust", "allow", "setting"] {
+            assert!(all().all(|tool| !tool.name.contains(word)), "{word}");
         }
     }
 
@@ -534,10 +315,11 @@ mod tests {
         let plain = names(Offered {
             code: false,
             browser: false,
+            running: false,
         });
         assert!(plain.contains(&"start_thread") && plain.contains(&"push"));
         assert!(!plain.contains(&"rename_symbol") && !plain.contains(&"browser_open"));
-        assert_eq!(names(Offered::ALL).len(), TOOLS.len());
+        assert_eq!(names(Offered::ALL).len(), all().count());
     }
 
     #[test]
@@ -556,6 +338,18 @@ mod tests {
             "`direction` must be one of up, down"
         );
         assert_eq!(find("workspaces").unwrap().misfit(&Value::Null), None);
+        let form = find("browser_fill_form").unwrap();
+        assert_eq!(form.misfit(&json!({"fields": [{"element": "e1", "text": "a"}]})), None);
+        assert!(
+            form.misfit(&json!({"fields": [{"element": "e1", "text": 1}]}))
+                .is_some()
+        );
+        assert!(form.misfit(&json!({"fields": [{"element": "e1"}]})).is_some());
+        let mouse = find("browser_mouse").unwrap();
+        assert_eq!(
+            mouse.misfit(&json!({"action": "wheel", "x": 1, "y": 1, "down": -200})),
+            None
+        );
     }
 
     #[test]

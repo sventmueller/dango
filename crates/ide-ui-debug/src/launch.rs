@@ -55,6 +55,7 @@ impl Start {
         let Some(controller) = panel.controller() else {
             return;
         };
+        panel.ivars().agents.launches();
         let cancel = self.begin(&name, origin);
         let console = panel
             .ivars()
@@ -158,6 +159,7 @@ impl Start {
                 }
             }
             Err(Explained(why)) => {
+                panel.ivars().agents.failed(&why);
                 panel.model().ended(PENDING, None, (!stopped).then(|| why.clone()));
                 if let Some(console) = panel.ivars().consoles.waiting() {
                     console.finish(&why);

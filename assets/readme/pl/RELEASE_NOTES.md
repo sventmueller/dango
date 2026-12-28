@@ -1,4 +1,8 @@
-- Agenci mogą teraz korzystać z samego Dango: uruchamiają innych agentów, pracują z własną kartą przeglądarki i serwerami językowymi oraz czytają terminale i CI. Dango pyta przed wszystkim, co ma jakiś skutek. Możesz to wyłączyć w ustawieniach.
-- „Przekaż do” przekazuje wątek wraz z rozmową innemu agentowi, na przykład gdy któryś osiągnął swój limit.
-- Claude, Codex, OpenCode i Antigravity mogą używać tych narzędzi także z innych terminali. Dango pyta raz, zanim się u nich zarejestruje.
-- Dango nie uruchamia już wątku ponownie, gdy w tle nadal działają w nim polecenia.
+- Agenci potrafią teraz znacznie więcej w swojej przeglądarce: wypełniają formularze, przeciągają elementy, przesyłają i pobierają pliki, odpowiadają na okna dialogowe, czytają żądania sieciowe i oglądają strony w innych rozmiarach. W zdalnym obszarze roboczym otwierają `localhost` tamtego komputera.
+- Agenci uruchamiają Twoje testy i korzystają z debuggera, w panelach, w których możesz ich obserwować. Dango pyta raz dla każdego projektu.
+- Dzięki serwerom języka agenci wyszukują typy, implementacje i dokumentację, formatują pliki i przenoszą je razem z importami.
+- Agenci mogą wysyłać Ci powiadomienia, pisać w terminalach, sterować zleceniami i konfigurować automatyzacje na serwerach bez Maca.
+- Dango pyta ponownie, jeśli plik zmieni się między Twoją zgodą a commitem agenta, i pokazuje, dokąd naprawdę trafia push agenta.
+- Agent na obciążonym Macu nie traci już kontroli nad agentami, których uruchomił.
+- Agenci znów mogą wyszukiwać definicje i użycia oraz zmieniać nazwy symboli; dotąd Dango informowało ich, że nie ma serwera języka.
+- Gdy przeciągasz kartę, która była w tle, znów przenosi się z nią jej własna zawartość, a nie zawartość sąsiedniej karty.

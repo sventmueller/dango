@@ -1,9 +1,11 @@
 //! The scripts an agent's calls run in its page, in a world of their own that the page's scripts cannot reach.
 
+use std::borrow::Cow;
+
 use block2::RcBlock;
 use objc2::rc::Retained;
 use objc2::runtime::AnyObject;
-use objc2::{MainThreadMarker, Message};
+use objc2::{MainThreadMarker, MainThreadOnly, Message};
 use objc2_foundation::{NSDictionary, NSError, NSString};
 use objc2_web_kit::{WKContentWorld, WKWebView};
 
@@ -11,18 +13,8 @@ use super::Fault;
 use crate::web;
 use ide_ui_common::util::{guarded, ns};
 
-const READ: &str = include_str!("read.js");
-const ACT: &str = include_str!("act.js");
-const SCROLL: &str = include_str!("scroll.js");
 /// The characters a reading of a page has at most, without the lines that name the page.
-const TEXT_LIMIT: usize = 39_000;
-
-/// Where to scroll.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Direction {
-    Up,
-    Down,
-}
+pub(super) const TEXT_LIMIT: usize = 39_000;
 
 /// The world of the scripts, whose globals WebKit drops with the last reference to it, so a tab keeps it.
 pub(super) fn world(mtm: MainThreadMarker) -> Retained<WKContentWorld> {
@@ -31,53 +23,30 @@ pub(super) fn world(mtm: MainThreadMarker) -> Retained<WKContentWorld> {
 }
 
 /// A script with its arguments.
-#[derive(Debug, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) struct Script {
-    source: &'static str,
-    arguments: Vec<(&'static str, String)>,
+    pub(super) source: Cow<'static, str>,
+    pub(super) arguments: Vec<(&'static str, String)>,
+    /// Whether it runs beside the page's own scripts, whose variables it sees, instead of in the agent's world.
+    pub(super) in_page: bool,
 }
 
 impl Script {
-    pub(super) fn read() -> Script {
+    pub(super) fn new(source: &'static str, arguments: Vec<(&'static str, String)>) -> Script {
         Script {
-            source: READ,
-            arguments: vec![("room", TEXT_LIMIT.to_string())],
+            source: Cow::Borrowed(source),
+            arguments,
+            in_page: false,
         }
     }
 
-    pub(super) fn click(element: &str) -> Script {
-        Script::act("click", element, "", false)
+    /// Whether it is about an element the page was read for.
+    pub(super) fn names_element(&self) -> bool {
+        (self.arguments.iter()).any(|(name, value)| matches!(*name, "element" | "agentElement") && !value.is_empty())
     }
 
-    pub(super) fn type_text(element: &str, text: &str, submit: bool) -> Script {
-        Script::act("type", element, text, submit)
-    }
-
-    fn act(action: &str, element: &str, text: &str, submit: bool) -> Script {
-        let submit = if submit { "yes" } else { "no" };
-        Script {
-            source: ACT,
-            arguments: vec![
-                ("action", action.to_string()),
-                ("element", element_id(element)),
-                ("text", text.to_string()),
-                ("submit", submit.to_string()),
-            ],
-        }
-    }
-
-    pub(super) fn scroll(direction: Direction) -> Script {
-        let direction = match direction {
-            Direction::Up => "up",
-            Direction::Down => "down",
-        };
-        Script {
-            source: SCROLL,
-            arguments: vec![("direction", direction.to_string())],
-        }
-    }
-
-    /// Runs the script in the main frame of `web` and in `world`; `done` gets what it answered, or nothing once the page is gone.
+    /// Runs the script in the main frame of `web`, in `world` unless it belongs in the page's; `done` gets what it
+    /// answered, or nothing once the page is gone.
     pub(super) fn run(&self, web: &WKWebView, world: &WKContentWorld, done: impl Fn(Result<String, Fault>) + 'static) {
         let keys: Vec<Retained<NSString>> = self.arguments.iter().map(|(key, _)| ns(key)).collect();
         let keys: Vec<&NSString> = keys.iter().map(|key| &**key).collect();
@@ -97,10 +66,13 @@ impl Script {
             });
         });
         let web = web.retain();
-        // SAFETY: The arguments are plain strings, and WebKit copies the block; the script gets a world of its own.
+        // SAFETY: The world every page has, asked for on the main thread.
+        let of_page = self.in_page.then(|| unsafe { WKContentWorld::pageWorld(web.mtm()) });
+        let world = of_page.as_deref().unwrap_or(world);
+        // SAFETY: The arguments are plain strings, and WebKit copies the block.
         unsafe {
             web.callAsyncJavaScript_arguments_inFrame_inContentWorld_completionHandler(
-                &ns(self.source),
+                &ns(&self.source),
                 Some(&arguments),
                 None,
                 world,
@@ -114,6 +86,9 @@ impl Script {
 fn broken(error: Option<&NSError>) -> Fault {
     let told = error.and_then(|error| web::error_detail(error, &ns("WKJavaScriptExceptionMessage")));
     match told {
+        Some(told) if told.starts_with("SyntaxError") => {
+            Fault::Unparsed(format!("the script cannot be read: {}", cut(&told, 300)))
+        }
         Some(told) => Fault::Quoted(format!("the page could not be used: {}", cut(&told, 300))),
         None => Fault::Page("the page went away meanwhile; read it again".to_string()),
     }
@@ -131,7 +106,7 @@ fn answer(told: &str) -> Result<String, Fault> {
 }
 
 /// The id of an element as an agent may give it, such as `[e12]`.
-fn element_id(given: &str) -> String {
+pub(super) fn element_id(given: &str) -> String {
     let id = given.trim().trim_start_matches('[').trim_end_matches(']');
     cut(id, 20)
 }
@@ -186,19 +161,5 @@ mod tests {
             Err(Fault::Page("no element e12; read the page again".into()))
         );
         assert_eq!(answer("~it offers \"a\""), Err(Fault::Quoted("it offers \"a\"".into())));
-    }
-
-    #[test]
-    fn an_element_is_known_with_and_without_its_brackets() {
-        let click = Script::click(" [e12] ");
-        assert_eq!(click, Script::click("e12"));
-        assert_eq!(click.arguments[1], ("element", "e12".to_string()));
-    }
-
-    #[test]
-    fn typed_text_goes_to_the_script_as_it_is() {
-        let script = Script::type_text("e1", "a\"b\\\n</script>", true);
-        assert_eq!(script.arguments[2].1, "a\"b\\\n</script>");
-        assert_eq!(script.arguments[3], ("submit", "yes".to_string()));
     }
 }

@@ -221,7 +221,11 @@ pub(crate) fn edits_between<O: Old + ?Sized>(old: &O, new: &str) -> Vec<ByteEdit
 /// Edits like `edits_between`, but a changed run of lines splits further into the characters that differ, so a
 /// formatter that rewrote every line still leaves the cursor among the characters it kept.
 pub(crate) fn fine_edits_between<O: Old + ?Sized>(old: &O, new: &str) -> Vec<ByteEdit> {
-    let fine = edits(old, new, true, Instant::now() + DIFF_TIME);
+    fine_edits_until(old, new, Instant::now() + DIFF_TIME)
+}
+
+fn fine_edits_until<O: Old + ?Sized>(old: &O, new: &str, deadline: Instant) -> Vec<ByteEdit> {
+    let fine = edits(old, new, true, deadline);
     if fine.len() > FINE_EDITS {
         return edits_between(old, new);
     }
@@ -417,8 +421,10 @@ mod tests {
         let old = "a,".repeat(FINE_EDITS + 1) + "\n";
         let new = "a, ".repeat(FINE_EDITS + 1) + "\n";
         let old = old.as_str();
-        assert_eq!(fine_edits_between(old, &new), edits_between(old, &new));
-        assert_eq!(apply(old, &fine_edits_between(old, &new)), new);
+        let unhurried = Instant::now() + Duration::from_secs(600);
+        let fine = fine_edits_until(old, &new, unhurried);
+        assert_eq!(fine, edits_between(old, &new));
+        assert_eq!(apply(old, &fine), new);
     }
 
     /// Lines from pieces that differ in every unit and in line breaks, some longer than a chunk of the rope.

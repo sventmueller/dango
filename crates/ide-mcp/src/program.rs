@@ -11,7 +11,7 @@ use ide_process::tool::Helper;
 use crate::link::{Hello, endpoint};
 use crate::place::Place;
 use crate::relay::{App, run};
-use crate::{CLIENT_ARG, THREAD_ARG};
+use crate::{CLIENT_ARG, PROOF_VAR, THREAD_ARG};
 
 /// How long the app may take to start and listen.
 const STARTING: Duration = Duration::from_secs(30);
@@ -54,6 +54,7 @@ impl App for Installed {
 fn hello(args: &[String]) -> io::Result<Hello> {
     let mut hello = Hello {
         folder: std::env::current_dir()?,
+        proof: std::env::var(PROOF_VAR).ok(),
         ..Hello::default()
     };
     let mut args = args.iter();

@@ -3,8 +3,9 @@
 //! never twice, never lost, and the tab keeps its id. Then both ways asking again for the same unclear prompt at once
 //! after a restart (C3).
 
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
+use ide_companion::prompts::{Retry, Sending};
 use ide_companion::{Answered, command_record};
 
 use super::super::commands::Handled;
@@ -83,6 +84,16 @@ impl World {
         self.run_for(Duration::from_secs(70));
     }
 
+    /// The user taps prompt `id` again while its row shows unclear, as after an answer of the agent that came late.
+    fn tap_while_unclear(&mut self, id: &str, way: Way) {
+        let until = Instant::now() + Duration::from_secs(20);
+        while self.phone.rows(self.now()).get(id).map(|shown| &shown.state) == Some(&Sending::Unclear) {
+            assert!(Instant::now() < until, "{id} stays unclear");
+            assert_eq!(self.retry(id), Retry::Again);
+            self.settle(way);
+        }
+    }
+
     pub(super) fn settle_direct(&mut self) {
         self.settle(Way::Direct);
     }
@@ -147,6 +158,7 @@ fn cut_off(cut: Cut, way: Way) -> (World, String, String) {
 /// The prompt cut at `cut` ran once with both its photos and its row went.
 fn holds(cut: Cut, way: Way) {
     let (mut world, id, line) = cut_off(cut, way);
+    world.tap_while_unclear(&id, way);
     let row = world.phone.rows(world.now()).get(&id).map(|shown| shown.state.clone());
     assert!(
         world.phone.outbox.get(&id).is_none(),

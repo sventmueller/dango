@@ -1,4 +1,8 @@
-- Agentit voivat nyt käyttää itse Dangoa: ne käynnistävät muita agentteja, käyttävät omaa selainvälilehteä ja kielipalvelimia sekä lukevat päätteitä ja CI:tä. Dango kysyy sinulta ennen kaikkea, millä on vaikutusta. Voit poistaa tämän käytöstä asetuksissa.
-- ”Luovuta agentille” siirtää ketjun keskusteluineen toiselle agentille, esimerkiksi kun yksi on saavuttanut rajansa.
-- Claude, Codex, OpenCode ja Antigravity voivat käyttää näitä työkaluja myös muista päätteistä. Dango kysyy sinulta kerran ennen kuin se rekisteröityy niihin.
-- Dango ei enää käynnistä ketjua uudelleen, kun sen taustalla on vielä komentoja käynnissä.
+- Agentit saavat selaimestaan paljon enemmän irti: ne täyttävät lomakkeita, vetävät kohteita, lähettävät ja lataavat tiedostoja, vastaavat valintaikkunoihin, lukevat verkkopyyntöjä ja katsovat sivuja muissa kooissa. Etätyötilassa ne avaavat kyseisen koneen `localhost`-osoitteen.
+- Agentit ajavat testejäsi ja käyttävät virheenjäljitintä paneeleissa, joista voit seurata niitä. Dango kysyy sinulta kerran projektia kohti.
+- Kielipalvelimien avulla agentit etsivät tyyppejä, toteutuksia ja dokumentaatiota, muotoilevat tiedostoja ja siirtävät niitä tuontilauseineen.
+- Agentit voivat lähettää sinulle ilmoituksen, kirjoittaa päätteisiin, ohjata työtilauksia ja määrittää automaatioita palvelimille ilman Macia.
+- Dango kysyy uudelleen, jos tiedosto muuttuu hyväksyntäsi ja agentin commitin välillä, ja näyttää, minne agentin push todella menee.
+- Kuormitetulla Macilla toimiva agentti ei enää menetä käynnistämiensä agenttien hallintaa.
+- Agentit voivat taas etsiä määrittelyjä ja käyttökohtia sekä nimetä symboleja uudelleen; aiemmin Dango ilmoitti niille, ettei kielipalvelinta ole.
+- Kun vedät taustalla ollutta välilehteä, sen mukana siirtyy taas sen oma sisältö eikä viereisen välilehden.

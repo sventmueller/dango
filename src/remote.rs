@@ -12,7 +12,7 @@ use objc2_app_kit::NSBeep;
 
 use crate::window::WindowController;
 
-mod tools;
+pub(crate) mod tools;
 
 pub(crate) use tools::{make_there, open_page, prettier_there, runs_there_changed};
 

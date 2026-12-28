@@ -2,15 +2,18 @@
 //! what it can (`tools` in `ide-server`); the app
 //!
 //! 1. leaves the program `ide-mcp` where agents start it, and gives it to the agents of its own threads;
-//! 2. carries out what the server hands it (`errands`): the browser (`browsing`), the language servers (`code`), showing
-//!    something, and questions to the user (`asking`);
+//! 2. carries out what the server hands it (`errands`): the browser (`browsing`), the language servers (`code`), tests and
+//!    the debugger (`running`), showing something, and questions to the user (`asking`);
 //! 3. registers the program with agents it does not start (`outside`).
 
 mod asking;
-mod browsing;
+pub(crate) mod browsing;
 mod code;
+mod editing;
 pub(crate) mod errands;
 pub(crate) mod outside;
+mod running;
+mod uploading;
 
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
@@ -41,6 +44,7 @@ fn offered(settings: &Settings) -> Offered {
     Offered {
         code: settings.get(&ide_mcp::settings::CODE),
         browser: settings.get(&ide_mcp::settings::BROWSER),
+        running: settings.get(&ide_mcp::settings::RUNNING),
     }
 }
 
@@ -141,6 +145,7 @@ pub(crate) fn for_thread(thread: &str) -> Option<ide_session::ToolServer> {
             args: vec![ide_mcp::THREAD_ARG.to_owned(), thread.to_owned()],
             unasked: names(false),
             asked: names(true),
+            proof: None,
         }
     })
 }

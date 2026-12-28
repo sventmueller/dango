@@ -26,7 +26,7 @@ const WAIT: Duration = Duration::from_secs(5);
 const OUTPUT: usize = 256 * 1024 * 1024;
 
 /// What a run needs: the program, the folder it runs in and the file it formats.
-struct Run {
+pub(crate) struct Run {
     program: PathBuf,
     dir: PathBuf,
     file: PathBuf,
@@ -37,7 +37,11 @@ struct Run {
 /// The run of Prettier for `view`, whose file it formats; `None` where its program is missing.
 fn run_for(view: &dyn Editor) -> Option<Run> {
     let file = view.document().path()?.to_path_buf();
-    let root = view.project_root()?;
+    run_of(file, view.project_root()?)
+}
+
+/// The run of Prettier for `file` of the window folder `root`; `None` where its program is missing.
+pub(crate) fn run_of(file: PathBuf, root: PathBuf) -> Option<Run> {
     let there = crate::host::prettier_there(&root);
     if there.is_some() {
         return Some(Run {
@@ -78,13 +82,8 @@ pub(crate) fn format(state: &LspState, view: &dyn Editor, then: Option<Then>) ->
     state.formatting.start(serial, id, revision, then.map(waiting));
     let owed = Owed::new(serial, id, By::Prettier, revision);
     let spawned = ide_ui_common::util::spawn("prettier", move || {
-        let env = ide_ui_common::workspace_host::environment(Duration::from_secs(10));
-        let env = match run.there {
-            Some(_) => env,
-            None => crate::languages::registry().with_node(&env),
-        };
         let input = text.to_string();
-        let outcome = format_text(&run, &input, &env);
+        let outcome = outcome_of(&run, &input);
         drop(input);
         match outcome {
             Outcome::Formatted(formatted) => owed.plan(text, formatted),
@@ -96,6 +95,16 @@ pub(crate) fn format(state: &LspState, view: &dyn Editor, then: Option<Then>) ->
         settle(serial, id, By::Prettier, Prepared::Note(note));
     }
     Ok(())
+}
+
+/// What Prettier makes of `text`; off the main thread.
+pub(crate) fn outcome_of(run: &Run, text: &str) -> Outcome {
+    let env = ide_ui_common::workspace_host::environment(Duration::from_secs(10));
+    let env = match run.there {
+        Some(_) => env,
+        None => crate::languages::registry().with_node(&env),
+    };
+    format_text(run, text, &env)
 }
 
 /// Runs Prettier on `text` and waits up to `WAIT` for it.

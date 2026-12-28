@@ -470,7 +470,9 @@ fn run(step: &Step, editors: &mut impl Editors, changed: &mut Vec<Changed>) -> R
             }
             note(changed, path, false);
         }
-        Step::Rename { from, to, .. } => {
+        Step::Rename {
+            from, to, overwrite, ..
+        } => {
             editors.moving(from);
             match editors.store(from) {
                 Some(store) => {
@@ -484,7 +486,12 @@ fn run(step: &Step, editors: &mut impl Editors, changed: &mut Vec<Changed>) -> R
                     if let Some(parent) = to.parent() {
                         std::fs::create_dir_all(parent).map_err(|error| io(parent, error))?;
                     }
-                    std::fs::rename(from, to).map_err(|error| io(from, error))?;
+                    let renamed = if *overwrite {
+                        std::fs::rename(from, to)
+                    } else {
+                        ide_core::atomic_write::rename_new(from, to)
+                    };
+                    renamed.map_err(|error| io(from, error))?;
                 }
             }
             editors.moved(from, to);

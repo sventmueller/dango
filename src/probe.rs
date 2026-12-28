@@ -7,6 +7,7 @@ pub(crate) use crate::feedback::selftest_probe::*;
 pub(crate) use crate::health::selftest_probe::*;
 pub(crate) use crate::leitstand::selftest_probe::*;
 pub(crate) use crate::leitstand_ui::selftest_probe::*;
+pub(crate) use crate::mcp::browsing::selftest_probe::*;
 pub(crate) use crate::problems::selftest_probe::*;
 pub(crate) use crate::project::selftest_probe::*;
 pub(crate) use crate::server_link::selftest_probe::*;

@@ -300,7 +300,13 @@ fn the_own_agents_profile_keeps_out_of_the_server() {
         "(deny file-read* file-write* (subpath \"{}\")",
         data.join("server").display()
     )));
-    assert!(profile.contains(&format!("(subpath \"{}\")", data.join("server-network").display())));
+    for folder in ["mcp", "server-network"] {
+        assert!(
+            profile.contains(&format!("(subpath \"{}\")", data.join(folder).display())),
+            "{folder}"
+        );
+    }
+    assert!(profile.contains(&format!("^{}/(server|mcp)/", regex(&data))));
     assert!(profile.contains(SERVER_FALLBACK_PREFIX));
     let deny = profile
         .find("(deny network* (remote unix-socket (path-regex")

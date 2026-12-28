@@ -11,7 +11,7 @@ use std::sync::{Arc, Mutex, mpsc};
 use std::time::{Duration, Instant};
 
 use dispatch2::MainThreadBound;
-use ide_core::LockIgnoringPoison;
+use ide_core::{LockIgnoringPoison, LockRepairing};
 use ide_lsp::lsp_types::TextEdit;
 use ide_lsp::workspace_edit::{Editors, StepError};
 use ide_project::open_files::{OpenFiles, rebased};
@@ -311,6 +311,13 @@ impl Editors for FromLane {
                 }
             }
         });
+        let mut wrote = self.wrote.lock_repairing("the files a workspace edit wrote", |_| {});
+        for (path, _) in wrote.iter_mut() {
+            if let Some(now) = rebased(path, from, to) {
+                *path = now;
+            }
+        }
+        drop(wrote);
         let mut seen = self.seen.borrow_mut();
         *seen = std::mem::take(&mut *seen)
             .into_iter()

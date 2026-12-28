@@ -193,6 +193,7 @@ impl DebugPanel {
         if let Some(controller) = self.controller() {
             controller.refresh_activity();
         }
+        self.ivars().agents.waiting.look(self);
     }
 
     /// Selects the row of the paused frame, as a stop does.

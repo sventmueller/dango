@@ -1,4 +1,8 @@
-- Agenții pot folosi acum chiar Dango: pornesc alți agenți, lucrează cu o filă de browser proprie și cu serverele de limbaj și citesc terminale și CI. Dango vă întreabă înainte de orice acțiune care are efect. Puteți dezactiva acest lucru în configurări.
-- „Predați către” dă o conversație întreagă altui agent, de exemplu când unul și-a atins limita.
-- Claude, Codex, OpenCode și Antigravity pot folosi aceste instrumente și din alte terminale. Dango vă întreabă o singură dată înainte de a se înregistra la ele.
-- Dango nu mai repornește o conversație cât timp în fundalul ei încă rulează comenzi.
+- Agenții obțin mult mai mult de la browserul lor: completează formulare, trag elemente, încarcă și descarcă fișiere, răspund la dialoguri, citesc cererile de rețea și văd paginile la alte dimensiuni. Într-un spațiu de lucru la distanță deschid `localhost` de pe acel calculator.
+- Agenții vă rulează testele și folosesc depanatorul, în panouri în care îi puteți urmări. Dango vă întreabă o singură dată pentru fiecare proiect.
+- Cu serverele de limbaj, agenții caută tipuri, implementări și documentație, formatează fișiere și le mută împreună cu importurile lor.
+- Agenții vă pot trimite o notificare, pot scrie în terminale, pot conduce ordine de lucru și pot configura automatizări pe servere fără un Mac.
+- Dango întreabă din nou dacă un fișier se modifică între aprobarea dvs. și commit-ul unui agent și arată unde ajunge de fapt push-ul unui agent.
+- Un agent de pe un Mac aglomerat nu mai pierde controlul asupra agenților pe care i-a pornit.
+- Agenții pot din nou să caute definiții și utilizări și să redenumească simboluri; până acum Dango le spunea că nu există niciun server de limbaj.
+- Când trageți o filă care era în fundal, o însoțește din nou propriul conținut, nu cel al filei de alături.

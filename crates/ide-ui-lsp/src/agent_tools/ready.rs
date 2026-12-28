@@ -11,7 +11,7 @@ use ide_agent_core::language::{Cancellation, LanguageError};
 use ide_core::diag;
 use ide_core::small_file::{self, Links};
 use ide_lsp::symbol_search::Planned;
-use ide_lsp::{Language, Server, Status};
+use ide_lsp::{Language, Server, Status, uri};
 use ide_ui_common::util::{main_after, spawn_with};
 
 use super::{Inner, LARGEST};
@@ -256,6 +256,47 @@ pub(super) fn project(
     });
     if let Err((then, why)) = started {
         then(state, Err(LanguageError::Failed(why.0)));
+    }
+}
+
+/// Runs `then` once the files of `plan` that its `servers` need open to know their project are open there.
+pub(super) fn seeded(
+    state: &LspState,
+    plan: &[Planned],
+    servers: &[(Rc<Slot>, Server)],
+    then: impl FnOnce(&LspState) + Send + 'static,
+) {
+    let mut seeds: Vec<(Server, PathBuf, String)> = Vec::new();
+    for (slot, server) in servers {
+        let planned = plan
+            .iter()
+            .find(|planned| planned.language == slot.language && planned.root == slot.root);
+        for (path, id) in planned.into_iter().flat_map(|planned| &planned.seeds) {
+            if !server.is_open(&uri::from_path(path)) {
+                seeds.push((server.clone(), path.clone(), id.clone()));
+            }
+        }
+    }
+    if seeds.is_empty() {
+        then(state);
+        return;
+    }
+    let way = state.way();
+    let started = spawn_with("lsp-agent-seed", then, move |then| {
+        let read: Vec<_> = seeds
+            .into_iter()
+            .filter_map(|(server, path, id)| text_of(&path).map(|text| (server, path, id, text)))
+            .collect();
+        way.soon(move |state| {
+            for (server, path, id, text) in &read {
+                server.open_borrowed(&uri::from_path(path), id, text);
+            }
+            then(state);
+        });
+    });
+    if let Err((then, why)) = started {
+        ide_ui_common::diag::report("opening files for the agent's language tools", why);
+        then(state);
     }
 }
 

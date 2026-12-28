@@ -1,4 +1,8 @@
-- Els agents ara poden fer servir el mateix Dango: inicien altres agents, treballen amb una pestanya de navegador pròpia i amb els servidors de llenguatge, i llegeixen terminals i CI. Dango et pregunta abans de qualsevol acció que tingui efecte. Ho pots desactivar a la configuració.
-- «Traspassa a» passa un fil amb la seva conversa a un altre agent, per exemple quan un ha arribat al seu límit.
-- Claude, Codex, OpenCode i Antigravity també poden fer servir aquestes eines des d’altres terminals. Dango t’ho pregunta una vegada abans de registrar-s’hi.
-- Dango ja no reinicia un fil mentre encara s’hi executen ordres en segon pla.
+- Els agents treuen molt més partit del seu navegador: omplen formularis, arrosseguen, pugen i baixen fitxers, responen als diàlegs, llegeixen les sol·licituds de xarxa i miren les pàgines en altres mides. En un espai de treball remot obren el `localhost` d’aquella màquina.
+- Els agents executen les teves proves i fan servir el depurador, en panells on pots veure-ho. Dango t’ho pregunta una vegada per projecte.
+- Amb els servidors de llenguatge, els agents consulten tipus, implementacions i documentació, formaten fitxers i els mouen juntament amb les seves importacions.
+- Els agents et poden enviar una notificació, escriure als terminals, dirigir ordres de treball i configurar automatitzacions en servidors sense cap Mac.
+- Dango t’ho torna a preguntar si un fitxer canvia entre la teva aprovació i el commit d’un agent, i mostra on va realment el push d’un agent.
+- Un agent en un Mac molt carregat ja no perd el control dels agents que ha iniciat.
+- Els agents tornen a poder consultar definicions i usos i canviar el nom de símbols; abans el Dango els deia que no hi havia cap servidor de llenguatge.
+- Quan arrossegues una pestanya que era al fons, torna a venir amb el seu propi contingut i no amb el de la pestanya del costat.

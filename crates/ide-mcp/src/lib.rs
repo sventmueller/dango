@@ -32,5 +32,9 @@ pub const PROGRAM: &str = "ide-mcp";
 /// The argument before the id of the app's own thread whose agent starts the program.
 pub const THREAD_ARG: &str = "--thread";
 
+/// The variable with what the server gave the thread's program to prove itself by; only a process that several threads
+/// share needs it.
+pub const PROOF_VAR: &str = "IDE_MCP_PROOF";
+
 /// The argument before the name of the agent the program is registered with outside the app.
 pub const CLIENT_ARG: &str = "--client";

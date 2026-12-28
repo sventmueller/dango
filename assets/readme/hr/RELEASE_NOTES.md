@@ -1,4 +1,8 @@
-- Agenti sada mogu koristiti sam Dango: pokreću druge agente, rade s vlastitom karticom preglednika i jezičnim poslužiteljima te čitaju terminale i CI. Dango vas pita prije svega što ima učinak. To možete isključiti u postavkama.
-- „Predaj agentu” predaje nit s njezinim razgovorom drugom agentu, primjerice kada jedan dosegne svoje ograničenje.
-- Claude, Codex, OpenCode i Antigravity mogu koristiti te alate i iz drugih terminala. Dango vas jednom pita prije nego što se kod njih registrira.
-- Dango više ne pokreće nit ponovno dok u njezinoj pozadini još rade naredbe.
+- Agenti sada dobivaju puno više iz svog preglednika: ispunjavaju obrasce, povlače stavke, prenose i preuzimaju datoteke, odgovaraju na dijaloge, čitaju mrežne zahtjeve i gledaju stranice u drugim veličinama. U udaljenom radnom prostoru otvaraju `localhost` tog računala.
+- Agenti pokreću vaše testove i koriste program za ispravljanje pogrešaka, u pločama u kojima ih možete pratiti. Dango vas pita jednom po projektu.
+- Uz jezične poslužitelje agenti traže tipove, implementacije i dokumentaciju, formatiraju datoteke i premještaju ih zajedno s njihovim uvozima.
+- Agenti vam mogu poslati obavijest, tipkati u terminalima, upravljati radnim nalozima i postavljati automatizacije na poslužiteljima bez Maca.
+- Dango ponovno pita ako se datoteka promijeni između vašeg odobrenja i agentova commita te pokazuje kamo agentov push zaista ide.
+- Agent na zauzetom Macu više ne gubi kontrolu nad agentima koje je pokrenuo.
+- Agenti ponovno mogu tražiti definicije i uporabe te preimenovati simbole; Dango im je dosad javljao da nema jezičnog poslužitelja.
+- Kad povučete karticu koja je bila u pozadini, s njom opet ide njezin vlastiti sadržaj, a ne sadržaj susjedne kartice.

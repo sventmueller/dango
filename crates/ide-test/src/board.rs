@@ -391,6 +391,11 @@ impl Board {
         self.failed_only || self.open.contains(node)
     }
 
+    /// The tests of `tool` that a run of `scope` runs.
+    pub fn within<'a>(&'a self, tool: Tool, scope: &'a Scope) -> impl Iterator<Item = &'a Entry> {
+        (self.entries.iter()).filter(move |entry| entry.tool == tool && in_scope(&entry.test.id, scope))
+    }
+
     /// The tests whose source is in `path`, by line from 1.
     pub fn tests_in(&self, path: &Path) -> Vec<(u32, &Entry)> {
         self.entries

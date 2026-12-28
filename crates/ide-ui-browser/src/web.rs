@@ -103,6 +103,14 @@ pub(crate) fn private_configuration(mtm: MainThreadMarker) -> Retained<WKWebView
     config
 }
 
+/// [`private_configuration`] for another tab of the agent whose page is `other`, with the same cookies and storage.
+pub(crate) fn private_beside(mtm: MainThreadMarker, other: &WKWebView) -> Retained<WKWebViewConfiguration> {
+    let config = private_configuration(mtm);
+    // SAFETY: The store of a live view, set before any view uses the configuration.
+    unsafe { config.setWebsiteDataStore(&other.configuration().websiteDataStore()) };
+    config
+}
+
 fn configured(mtm: MainThreadMarker, store: &WKWebsiteDataStore) -> Retained<WKWebViewConfiguration> {
     // SAFETY: A plain configuration object, created on the main thread.
     let config = unsafe { WKWebViewConfiguration::new(mtm) };
@@ -382,13 +390,17 @@ fn decide(url: Option<String>, download: bool, command_link: bool, main_frame: b
 /// Downloads what a page cannot show, and what its server sends as an attachment.
 pub(crate) fn decide_response(response: &WKNavigationResponse) -> WKNavigationResponsePolicy {
     // SAFETY: The response is valid while WebKit asks about it.
-    let (main_frame, showable, response) = unsafe {
-        (
-            response.isForMainFrame(),
-            response.canShowMIMEType(),
-            response.response(),
-        )
-    };
+    if unsafe { response.isForMainFrame() } && is_download(response) {
+        WKNavigationResponsePolicy::Download
+    } else {
+        WKNavigationResponsePolicy::Allow
+    }
+}
+
+/// Whether `response` is none WebKit shows, or its server wants it saved.
+pub(crate) fn is_download(response: &WKNavigationResponse) -> bool {
+    // SAFETY: The response is valid while WebKit asks about it.
+    let (showable, response) = unsafe { (response.canShowMIMEType(), response.response()) };
     let attachment = response
         .downcast_ref::<objc2_foundation::NSHTTPURLResponse>()
         .and_then(|http| http.valueForHTTPHeaderField(&ns("Content-Disposition")))
@@ -399,11 +411,7 @@ pub(crate) fn decide_response(response: &WKNavigationResponse) -> WKNavigationRe
                 .to_ascii_lowercase()
                 .starts_with("attachment")
         });
-    if main_frame && (!showable || attachment) {
-        WKNavigationResponsePolicy::Download
-    } else {
-        WKNavigationResponsePolicy::Allow
-    }
+    !showable || attachment
 }
 
 pub(crate) fn action_policy(decision: &Decision) -> WKNavigationActionPolicy {

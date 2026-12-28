@@ -1,6 +1,13 @@
-const node = globalThis.agentElements?.get(element);
-if (!node) return `-no element ${element}; read the page again`;
-if (!node.isConnected) return `-element ${element} is gone; read the page again`;
+const named = (id) => globalThis.agentElements?.get(id);
+
+function missing(id) {
+    const node = named(id);
+    if (!node) return `-no element ${id}; read the page again`;
+    return node.isConnected ? null : `-element ${id} is gone; read the page again`;
+}
+
+const node = element ? named(element) : null;
+if (element && missing(element)) return missing(element);
 
 const parentOf = (of) => of.parentElement ?? of.getRootNode().host ?? null;
 const tagOf = (of) => `<${of.localName}${of.id ? ` id=${JSON.stringify(of.id.slice(0, 60))}` : ''}>`;
@@ -72,34 +79,54 @@ function focusOn(target) {
     target.dispatchEvent(new FocusEvent('focusin', { bubbles: true, composed: true }));
 }
 
-function press(target, at) {
-    const mouse = { clientX: at.x, clientY: at.y, button: 0, detail: 1 };
-    const pointer = { ...mouse, pointerId: 1, pointerType: 'mouse', isPrimary: true };
-    fire(target, PointerEvent, 'pointerover', pointer);
-    fire(target, PointerEvent, 'pointerenter', { ...pointer, bubbles: false });
-    fire(target, MouseEvent, 'mouseover', mouse);
-    fire(target, MouseEvent, 'mouseenter', { ...mouse, bubbles: false });
-    fire(target, PointerEvent, 'pointermove', pointer);
-    fire(target, MouseEvent, 'mousemove', mouse);
-    fire(target, PointerEvent, 'pointerdown', { ...pointer, buttons: 1 });
-    if (fire(target, MouseEvent, 'mousedown', { ...mouse, buttons: 1 })) {
-        const takes = 'a[href],button,input,select,textarea,summary,[tabindex],[contenteditable]';
-        const focused = target.closest(takes);
-        if (focused) focusOn(focused);
+const KEYS = { shift: 'shiftKey', control: 'ctrlKey', ctrl: 'ctrlKey', alt: 'altKey', option: 'altKey', meta: 'metaKey', command: 'metaKey', cmd: 'metaKey', controlormeta: 'metaKey' };
+
+// The flags of the modifier keys `names`, or null where one is none.
+function held(names) {
+    const keys = {};
+    for (const name of names) {
+        const flag = KEYS[name.trim().toLowerCase()];
+        if (!flag) return null;
+        keys[flag] = true;
     }
-    fire(target, PointerEvent, 'pointerup', pointer);
+    return keys;
+}
+
+function down(target, mouse) {
+    const buttons = [1, 4, 2][mouse.button];
+    fire(target, PointerEvent, 'pointerdown', { ...mouse, ...POINTER, buttons });
+    if (!fire(target, MouseEvent, 'mousedown', { ...mouse, buttons })) return;
+    const takes = 'a[href],button,input,select,textarea,summary,[tabindex],[contenteditable]';
+    const focused = target.closest(takes);
+    if (focused) focusOn(focused);
+}
+
+function up(target, mouse) {
+    fire(target, PointerEvent, 'pointerup', { ...mouse, ...POINTER });
     fire(target, MouseEvent, 'mouseup', mouse);
-    if (!target.isConnected) return;
-    if (typeof target.click === 'function') target.click();
-    else fire(target, MouseEvent, 'click', mouse);
+}
+
+function press(target, at, { button = 0, double = false, keys = {} } = {}) {
+    moveTo(target, at, keys);
+    for (let detail = 1; detail <= (double ? 2 : 1); detail += 1) {
+        const mouse = { ...keys, clientX: at.x, clientY: at.y, button, detail };
+        down(target, mouse);
+        up(target, mouse);
+        if (!target.isConnected) return;
+        if (button === 2) fire(target, MouseEvent, 'contextmenu', mouse);
+        else if (button === 1) fire(target, MouseEvent, 'auxclick', mouse);
+        else fire(target, MouseEvent, 'click', mouse);
+        if (!target.isConnected) return;
+    }
+    if (double) fire(target, MouseEvent, 'dblclick', { ...keys, clientX: at.x, clientY: at.y, button, detail: 2 });
 }
 
 const isDisabled = (of) => of.matches(':disabled') || Boolean(of.closest('[aria-disabled=true]'));
 
 function click() {
     if (isDisabled(node)) return `-element ${element} is disabled`;
-    if (node.localName === 'select') return `-element ${element} is a list of options; type the option's text into it instead`;
-    if (node.localName === 'input' && node.type === 'file') return `-element ${element} uploads files, which this browser does not do`;
+    if (node.localName === 'select' && !options.startsWith('right')) return `-element ${element} is a list of options; type the option's text into it instead`;
+    if (node.localName === 'input' && node.type === 'file') return `-element ${element} takes files; use browser_upload for it`;
     let target = node;
     let at = reach(target);
     if (at.problem) {
@@ -109,7 +136,10 @@ function click() {
         }
     }
     if (at.problem) return `${at.quotes ? '~' : '-'}element ${element} ${at.problem}`;
-    press(target, at);
+    const [button, double, ...names] = options.split(',').filter(Boolean);
+    const keys = held(names);
+    if (!keys) return '-modifiers are Shift, Control, Alt and Meta';
+    press(target, at, { button: Math.max(0, ['left', 'middle', 'right'].indexOf(button)), double: double === 'double', keys });
     return '+';
 }
 
@@ -118,7 +148,8 @@ function changed(field, data) {
     field.dispatchEvent(new Event('change', { bubbles: true }));
 }
 
-function choose(list) {
+function choose(list, text, element) {
+    if (list.multiple && text.includes('\n')) return chooseAll(list, text, element);
     const wanted = text.trim();
     const options = [...list.options].filter((option) => !option.disabled);
     const same = (told) => told.trim().toLowerCase() === wanted.toLowerCase();
@@ -135,8 +166,18 @@ function choose(list) {
     return null;
 }
 
-function fill(field) {
-    if (field.localName === 'select') return choose(field);
+function chooseAll(list, text, element) {
+    const wanted = text.split('\n').map((name) => name.trim()).filter(Boolean);
+    const found = wanted.map((name) => [...list.options].find((one) => one.label.trim() === name || one.value === name));
+    if (found.includes(undefined)) return `~element ${element} has no option ${JSON.stringify(wanted[found.indexOf(undefined)].slice(0, 80))}`;
+    focusOn(list);
+    for (const one of list.options) one.selected = found.includes(one);
+    changed(list, null);
+    return null;
+}
+
+function fill(field, text, element) {
+    if (field.localName === 'select') return choose(field, text, element);
     if (field.isContentEditable) {
         focusOn(field);
         const inside = field.ownerDocument;
@@ -184,7 +225,5 @@ function type() {
     if (!field) return `-element ${element} is no field; click it instead`;
     if (isDisabled(field)) return `-element ${element} is disabled`;
     field.scrollIntoView({ block: 'center', inline: 'nearest', behavior: 'instant' });
-    return fill(field) ?? (submit === 'yes' ? enter(field) : null) ?? '+';
+    return fill(field, text, element) ?? (submit === 'yes' ? enter(field) : null) ?? '+';
 }
-
-return action === 'click' ? click() : type();

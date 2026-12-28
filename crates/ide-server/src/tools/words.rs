@@ -33,6 +33,10 @@ pub(super) fn once(permit: Permit, who: &Who, of: &Project) -> Words {
             tf("Darf „{}“ in „{}“ andere Agenten starten?", &[name, project]),
             tf("Agenten dürfen dann in diesem Projekt Aufträge anlegen und höchstens {} Threads zugleich arbeiten lassen. Diese laufen sichtbar in eigenen Tabs, starten im Modus, der dem des startenden Agenten am nächsten kommt, und verbrauchen dein Abo.", &[&RUNNING_AT_ONCE.to_string()]),
         ),
+        Permit::Run => (
+            tf("Darf „{}“ in „{}“ Tests und Programme ausführen?", &[name, project]),
+            t("Agenten dürfen dann die Tests und Startkonfigurationen dieses Projekts ausführen, auch im Debugger, und darin Ausdrücke auswerten. Das geschieht mit deinen Rechten, außerhalb einer Sandbox.").to_owned(),
+        ),
     };
     Words {
         title,
@@ -54,6 +58,31 @@ pub(super) fn site(who: &Who, origin: &str) -> Words {
         ),
         command: None,
         always: Some(origin.to_owned()),
+    }
+}
+
+pub(super) fn upload(who: &Who, origin: &str, files: &[String]) -> Result<Words, Reason> {
+    Ok(Words {
+        title: tf("Darf „{}“ Dateien an {} übergeben?", &[&who.name, origin]),
+        detail: t(
+            "Die Seite kann den Inhalt dieser Dateien lesen und an ihren Server senden. Du wirst jedes Mal gefragt.",
+        )
+        .to_owned(),
+        command: Some(whole(&files.join("\n"), "Upload fewer files at once.")?),
+        always: None,
+    })
+}
+
+/// Before agent `agent` starts for `who`, though none of its modes is as careful as that of `who`.
+pub(super) fn freer(who: &Who, agent: &str) -> Words {
+    Words {
+        title: tf("Darf „{}“ den Agenten {} mit mehr Freiheit starten?", &[&who.name, agent]),
+        detail: t(
+            "Dieser Agent bietet keinen Modus, der so vorsichtig ist wie der des startenden Agenten. Er ändert Dateien und führt Befehle möglicherweise aus, ohne dich zu fragen. Du wirst jedes Mal gefragt.",
+        )
+        .to_owned(),
+        command: None,
+        always: None,
     }
 }
 

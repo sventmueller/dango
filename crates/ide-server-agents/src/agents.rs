@@ -77,6 +77,12 @@ pub trait Host: Send + Sync {
         None
     }
 
+    /// The variable, with its value, that proves the program of the tools was started for `thread`, for an agent whose
+    /// process does not tell.
+    fn proof(&self, _thread: &str) -> Option<(String, String)> {
+        None
+    }
+
     /// The account sessions of `harness` on this machine run with; none for the agent's own login.
     fn account(&self, harness: Harness) -> Option<Chosen> {
         let _ = harness;

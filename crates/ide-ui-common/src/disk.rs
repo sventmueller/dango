@@ -160,10 +160,13 @@ mod tests {
     /// A lane whose only thread waits until the returned sender goes, as on a volume that hangs.
     fn hung(lane: &'static Lane) -> std::sync::mpsc::Sender<()> {
         let (release, held) = channel::<()>();
+        let (tell, begun) = channel();
         lane.try_run(move || {
+            tell.send(()).unwrap();
             let _ = held.recv();
         })
         .unwrap();
+        begun.recv().unwrap();
         release
     }
 

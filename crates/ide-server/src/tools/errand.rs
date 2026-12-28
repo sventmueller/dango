@@ -59,8 +59,8 @@ const CARRIED: &str = "the calls a client carries out";
 
 pub(super) fn needs_app(group: Group) -> bool {
     match group {
-        Group::Show | Group::Code | Group::CodeChanges | Group::Browser => true,
-        Group::Read | Group::Agents | Group::Effects => false,
+        Group::Show | Group::Code | Group::CodeChanges | Group::Browser | Group::Running => true,
+        Group::Read | Group::Notify | Group::Agents | Group::Effects => false,
     }
 }
 
@@ -77,6 +77,7 @@ pub(super) fn missing(group: Group) -> Reason {
     let instead = match group {
         Group::Browser => "Go on without the browser and tell the user what you could not check.",
         Group::Code | Group::CodeChanges => "Search and edit the files with your own tools meanwhile.",
+        Group::Running => "Run the tests with your own tools meanwhile.",
         _ => "Name the file and line in your answer instead.",
     };
     format!(
@@ -164,14 +165,25 @@ pub(super) fn carry(hub: &Hub, call: &Call, who: &Who, project: &Project) -> Res
     send(&*app, &Errand::Carry(errand), &id, ANSWERING + CARRYING, &call.cancel)
 }
 
+/// The agent `key`, as it last called.
+fn caller(hub: &Hub, key: &str) -> Result<Who, Reason> {
+    let callers = hub.tool_server().callers.lock_or_reset("the agents that call");
+    let found = callers.iter().find(|caller| caller.key == key).cloned();
+    found.ok_or_else(|| "This agent used nothing yet that needs the app.".into())
+}
+
+/// The end of the call `errand` of the agent `key`, while it runs.
+fn running(hub: &Hub, key: &str, errand: &str) -> Option<Cancellation> {
+    let carried = hub.tool_server().carried.lock_repairing(CARRIED, |_| {});
+    let found = (carried.iter()).find(|carried| carried.id == errand && carried.agent == key);
+    found.map(|carried| carried.over.clone())
+}
+
 /// Lets the browser of the agent `key` show pages of `origin`. The user is asked where nothing says so yet and
 /// `errand`, the call the page belongs to, still runs; the question ends with it.
 pub(super) fn site(hub: &Hub, key: &str, origin: &str, errand: Option<&str>) -> Result<(), Reason> {
     let book = hub.tool_server();
-    let found = (book.callers.lock_or_reset("the agents that call").iter())
-        .find(|caller| caller.key == key)
-        .cloned();
-    let who = found.ok_or("This agent used nothing yet that needs the app.")?;
+    let who = caller(hub, key)?;
     // Before the look, so that taking permits back in between counts.
     let since = taken_back(hub);
     let once = (key.to_owned(), origin.to_owned());
@@ -180,10 +192,7 @@ pub(super) fn site(hub: &Hub, key: &str, origin: &str, errand: Option<&str>) -> 
     if known {
         return Ok(());
     }
-    let over = (book.carried.lock_repairing(CARRIED, |_| {}).iter())
-        .find(|carried| Some(carried.id.as_str()) == errand && carried.agent == key)
-        .map(|carried| carried.over.clone());
-    let over = over.ok_or("The user has not allowed this site.")?;
+    let over = (errand.and_then(|errand| running(hub, key, errand))).ok_or("The user has not allowed this site.")?;
     let words = words::site(&who, origin);
     match asking::ask(hub, (&who, &who.home), "browser_open", words, &over)? {
         Agreed::Always => allow(hub, since, |permits| permits.allow_site(&who.home.folder, origin)),
@@ -197,6 +206,15 @@ pub(super) fn site(hub: &Hub, key: &str, origin: &str, errand: Option<&str>) -> 
             }
         }
     }
+    Ok(())
+}
+
+/// Lets the browser of the agent `key` give `files` to the page of `origin`, if the user agrees this time.
+pub(super) fn upload(hub: &Hub, key: &str, origin: &str, files: &[String], errand: &str) -> Result<(), Reason> {
+    let who = caller(hub, key)?;
+    let over = running(hub, key, errand).ok_or("This call is over, so nothing was uploaded.")?;
+    let words = words::upload(&who, origin, files)?;
+    asking::ask(hub, (&who, &who.home), "browser_upload", words, &over)?;
     Ok(())
 }
 

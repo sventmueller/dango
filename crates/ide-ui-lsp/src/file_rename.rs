@@ -125,7 +125,8 @@ fn rename_with_edits(state: &LspState, root: &Path, renamed: Vec<Renamed>, renam
     });
 }
 
-fn running(state: &LspState, root: &Path) -> Vec<Server> {
+/// The running servers of the window folder `root`.
+pub(crate) fn running(state: &LspState, root: &Path) -> Vec<Server> {
     let Some(workspace) = workspace(state, root) else {
         return Vec::new();
     };
@@ -334,7 +335,7 @@ fn rename_now(state: &LspState, root: &Path, renamed: &[Renamed], rename: Rename
 }
 
 /// Why `edit` is no edit to make before a rename below `root`: it changes text only, of files inside `root`.
-fn check(edit: &WorkspaceEdit, root: &Path) -> Result<(), Unfit> {
+pub(crate) fn check(edit: &WorkspaceEdit, root: &Path) -> Result<(), Unfit> {
     if let Some(DocumentChanges::Operations(operations)) = &edit.document_changes
         && operations.iter().any(|o| matches!(o, DocumentChangeOperation::Op(_)))
     {
@@ -351,7 +352,7 @@ fn check(edit: &WorkspaceEdit, root: &Path) -> Result<(), Unfit> {
 
 /// Why a server's edit is left out of a rename, for the log.
 #[derive(Debug)]
-enum Unfit {
+pub(crate) enum Unfit {
     FileOperations,
     /// It changes the document outside the folder.
     Outside(Uri),
@@ -367,7 +368,7 @@ impl std::fmt::Display for Unfit {
 }
 
 /// Two servers whose edits change the same document, with it.
-fn conflict(edits: &[(String, WorkspaceEdit)]) -> Option<(String, String, Uri)> {
+pub(crate) fn conflict(edits: &[(String, WorkspaceEdit)]) -> Option<(String, String, Uri)> {
     let mut seen: Vec<(Uri, &str)> = Vec::new();
     for (label, edit) in edits {
         for document in ide_lsp::edited_documents(edit) {
@@ -381,7 +382,7 @@ fn conflict(edits: &[(String, WorkspaceEdit)]) -> Option<(String, String, Uri)> 
 }
 
 /// The edits of `edits`, which change different documents, as one edit by document; `None` when none changes anything.
-fn merge(edits: impl IntoIterator<Item = WorkspaceEdit>) -> Option<WorkspaceEdit> {
+pub(crate) fn merge(edits: impl IntoIterator<Item = WorkspaceEdit>) -> Option<WorkspaceEdit> {
     let mut changes: Vec<TextDocumentEdit> = Vec::new();
     for edit in edits {
         match edit.document_changes {

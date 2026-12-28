@@ -1,4 +1,8 @@
-- Az ügynökök mostantól magát a Dangót is használhatják: más ügynököket indítanak, saját böngészőlappal és a nyelvi szerverekkel dolgoznak, valamint olvassák a terminálokat és a CI-t. A Dango minden hatással járó lépés előtt megkérdez. Ez a beállításokban kikapcsolható.
-- Az „Átadás” egy szálat a beszélgetésével együtt másik ügynöknek ad át, például ha az egyik elérte a korlátját.
-- A Claude, a Codex, az OpenCode és az Antigravity más terminálokból is használhatja ezeket az eszközöket. A Dango egyszer megkérdez, mielőtt bejegyzi magát náluk.
-- A Dango már nem indít újra egy szálat, amíg a hátterében még parancsok futnak.
+- Az ügynökök sokkal többet hoznak ki a böngészőjükből: űrlapokat töltenek ki, húzással mozgatnak elemeket, fájlokat töltenek fel és le, válaszolnak a párbeszédablakokra, olvassák a hálózati kéréseket, és más méretekben is megnézik az oldalakat. Távoli munkaterületen az adott gép `localhost` címét nyitják meg.
+- Az ügynökök futtatják a tesztjeidet és használják a hibakeresőt, olyan panelekben, ahol követheted őket. A Dango projektenként egyszer kérdez meg.
+- A nyelvi szerverekkel az ügynökök típusokat, implementációkat és dokumentációt keresnek ki, fájlokat formáznak, és az importjaikkal együtt helyezik át őket.
+- Az ügynökök értesítést küldhetnek neked, gépelhetnek a terminálokba, irányíthatják a munkarendeléseket, és automatizálásokat állíthatnak be Mac nélküli szervereken.
+- A Dango újra megkérdez, ha egy fájl a jóváhagyásod és az ügynök commitja között megváltozik, és megmutatja, hová megy valójában az ügynök pusha.
+- A leterhelt Macen futó ügynök már nem veszíti el az irányítást az általa indított ügynökök felett.
+- Az ügynökök újra ki tudják keresni a definíciókat és a használati helyeket, és át tudják nevezni a szimbólumokat; a Dango eddig azt jelezte nekik, hogy nincs nyelvi szerver.
+- Ha egy háttérben lévő lapot húz el, ismét a saját tartalma megy vele, nem a szomszédos lapé.

@@ -143,13 +143,14 @@ Før hver ledetekst lagrer Dango et sjekkpunkt, som en commit under `refs/ide-ch
 
 Agentene i trådene dine får Dangos egne verktøy når de starter, gjennom en lokal MCP-tjener som heter `dango`; konfigurasjonsfilene deres forblir som de er. Med dem kan en agent
 
-- lese andre tråder, terminaler, CI-kjøringer og arbeidsordrer, og vise deg en fil eller en diff;
+- lese andre tråder, også tidligere og hva de har endret, terminaler, CI-kjøringer, arbeidsordrer og hva som er igjen av abonnementene dine, se hva du har åpent og markert, vise deg en fil eller en diff og sende deg et varsel;
 - starte andre agenter i egne faner, høyst tre samtidig, følge dem og stoppe dem. En agent som er startet slik, arbeider i den modusen som ligger nærmest modusen til agenten som startet den, og kan ikke selv starte andre. **Stopp alle** i Agenter-panelet stopper dem samlet;
-- finne definisjoner, bruk, kallere, symboler og problemer og gi nytt navn i hele prosjektet med språktjenerne Dango har installert, og starte den riktige hvis ingen kjører;
-- åpne sider i en egen nettleserfane, lese dem, klikke, skrive, ta bilder og lese konsollen. Fanen har ingen av påloggingene dine;
-- åpne terminaler, committe, pushe og kjøre CI-jobber på nytt.
+- finne definisjoner, bruk, kallere, typer, implementasjoner, dokumentasjon og problemer med språktjenerne Dango har installert, og starte den riktige hvis ingen kjører, gi nytt navn i hele prosjektet, formatere og flytte filer sammen med importene deres;
+- kjøre testene dine i Tester-panelet og bruke feilsøkeren: brytepunkter, enkeltsteg, variabler og uttrykk, i en økt du kan følge med på;
+- bruke en egen nettleser med opptil åtte faner og ingen av påloggingene dine: den leser sider, klikker, drar, skriver, fyller ut skjemaer, svarer på dialoger, laster opp og ned filer, kjører JavaScript, leser konsollen og nettverksforespørslene, svarer på forespørsler i tjenerens sted og viser en side i en annen størrelse, mørk eller som nettleseren på en iPhone. Den tar bilder av siden, hele eller ett element, og arkiverer PDF-er. En agent i et eksternt arbeidsområde åpner `localhost` på sin egen maskin der;
+- åpne terminaler, skrive i dem og lukke dem, committe, pushe, kjøre CI-jobber på nytt, styre arbeidsordrer og, på tjenere uten en Mac, sette opp automatiseringer.
 
-Lesing i agentens eget prosjekt spør ikke om noe. Å starte agenter, å lese et annet prosjekt og hvert nettsted utenfor denne Macen spør én gang per prosjekt, og sider bygd inn fra andre nettsteder forblir tomme til nettstedet deres er tillatt; terminaler, commits, push og CI spør hver gang. Ingen verktøy svarer på forespørsler om tillatelse, godkjenner arbeidsordrer, stoler på en mappe eller endrer sikkerhetsinnstillinger. Det du har tillatt, kan trekkes tilbake i **Innstillinger › Agenter**, der verktøyene også kan slås av, nettleseren og språktjenerne hver for seg.
+Lesing i agentens eget prosjekt spør ikke om noe. Å starte agenter, å kjøre tester og programmer, å lese et annet prosjekt og hvert nettsted utenfor denne Macen spør én gang per prosjekt, og sider bygd inn fra andre nettsteder forblir tomme til nettstedet deres er tillatt; terminaler, commits, push, CI, arbeidsordrer, automatiseringer og hver opplasting til et nettsted spør hver gang. Opplastinger tar bare imot filer fra prosjektet eller fra nettleserens egen mappe, og ingen som ser ut som nøkler eller passord. Ingen verktøy svarer på forespørsler om tillatelse, godkjenner arbeidsordrer, stoler på en mappe eller endrer sikkerhetsinnstillinger. Det du har tillatt, kan trekkes tilbake i **Innstillinger › Agenter**, der verktøyene også kan slås av, nettleseren, språktjenerne og testene med feilsøkeren hver for seg.
 
 Claude, Codex, OpenCode og Antigravity kan også bruke verktøyene fra en hvilken som helst annen terminal: Dango spør én gang om den skal registrere seg hos dem, gjennom deres egen kommando `mcp add`, og hver har sin bryter på samme side.
 
@@ -408,7 +409,7 @@ Claude lagrer sine egne økter under `~/.claude/projects`; Dango leser dem for �
 - **Ingen App Sandbox** for selve appen, fordi terminaler, Git, språktjenere og agenter ville arvet den; en mappe må være klarert før noe den konfigurerer, kjører. Antigravity og OpenCode har ingen sandkasse som Dango kan slå på.
 - **Eksterne arbeidsområder** tilbyr verken Software Factory, den innebygde agenten, worktrees for tråder eller live-forhåndsvisningen av statiske sider.
 - **Software Factory** kjører bare på denne Macen, og worktreene ligger i datamappen til appen.
-- **Verktøy for agenter** virker videre mens Dango er lukket, også i eksterne arbeidsområder; et spørsmål til deg venter da i tråden. Bare nettleseren, visning av filer og språktjenerne trenger den åpne appen. I eksterne arbeidsområder endrer språktjenerne ingenting, og arbeidsordrer får ingen verktøy.
+- **Verktøy for agenter** virker videre mens Dango er lukket, også i eksterne arbeidsområder; et spørsmål til deg venter da i tråden. Bare nettleseren, visning av filer, språktjenerne, testene og feilsøkeren trenger den åpne appen. Arbeidsordrer får ingen verktøy.
 - **iPhone-appen** finnes ikke i App Store ennå, krever at Macen er våken og at Dango kjører, og har ingen widget og ingen skriving tegn for tegn i en terminal.
 - **Claudes forbrukstall og fordelingen av konteksten** bygger på deler av protokollen som er merket som eksperimentelle, og skjules når de mangler.
 - **Å spole samtalen tilbake** virker for Claude, Codex og OpenCode; for de andre agentene spoles bare koden tilbake.

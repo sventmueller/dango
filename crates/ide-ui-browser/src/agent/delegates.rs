@@ -1,11 +1,11 @@
-//! What a page in an agent's tab may do: move only to sites the app allows, on every way there, and neither download,
-//! open windows, show panels nor get a login.
+//! Where a page in an agent's tab may go: only to sites the app allows, on every way there, also for what it downloads,
+//! and without a login.
 
 use block2::RcBlock;
+use objc2::DefinedClass;
 use objc2::rc::{Retained, Weak};
-use objc2::{DefinedClass, MainThreadMarker};
 use objc2_foundation::{
-    NSString, NSURL, NSURLAuthenticationChallenge, NSURLCredential, NSURLSessionAuthChallengeDisposition,
+    NSHTTPURLResponse, NSURL, NSURLAuthenticationChallenge, NSURLCredential, NSURLSessionAuthChallengeDisposition,
 };
 use objc2_web_kit::{WKNavigationAction, WKNavigationActionPolicy, WKNavigationResponse, WKNavigationResponsePolicy};
 
@@ -15,23 +15,21 @@ use super::view::AgentView;
 use super::{Fault, Part};
 use crate::{trust, web};
 use ide_browser::address;
-use ide_ui_common::back::Back;
 use ide_ui_common::constant;
-use ide_ui_common::util::main_soon;
 
 /// The longest part of an address a fault quotes, in characters.
 const QUOTED: usize = 200;
 
 /// A question that is answered exactly once, with no where it is dropped: WebKit raises an exception when it never
 /// hears about a navigation.
-struct Verdict(Option<Box<dyn FnOnce(bool)>>);
+pub(super) struct Verdict(Option<Box<dyn FnOnce(bool)>>);
 
 impl Verdict {
-    fn new(answer: impl FnOnce(bool) + 'static) -> Verdict {
+    pub(super) fn new(answer: impl FnOnce(bool) + 'static) -> Verdict {
         Verdict(Some(Box::new(answer)))
     }
 
-    fn give(mut self, allowed: bool) {
+    pub(super) fn give(mut self, allowed: bool) {
         if let Some(answer) = self.0.take() {
             answer(allowed);
         }
@@ -46,7 +44,7 @@ impl Drop for Verdict {
     }
 }
 
-fn text_of(url: Option<Retained<NSURL>>) -> String {
+pub(super) fn text_of(url: Option<Retained<NSURL>>) -> String {
     url.and_then(|url| url.absoluteString())
         .map(|url| url.to_string())
         .unwrap_or_default()
@@ -94,6 +92,9 @@ impl AgentView {
             let view = view.load();
             if let Some(view) = view.as_ref().filter(|_| allowed) {
                 *view.ivars().passed.borrow_mut() = Some(origin.clone());
+                if let Some(gate) = view.ivars().shield.gate.get() {
+                    gate.admit(&origin);
+                }
             }
             verdict.give(allowed);
             // The answer may come after its call was taken back and another began.
@@ -108,38 +109,38 @@ impl AgentView {
         action: &WKNavigationAction,
         handler: RcBlock<dyn Fn(WKNavigationActionPolicy)>,
     ) {
+        // SAFETY: The action is valid while WebKit asks about it.
+        let download = unsafe { action.shouldPerformDownload() };
         let verdict = Verdict::new(move |allowed| {
-            handler.call((if allowed {
-                WKNavigationActionPolicy::Allow
-            } else {
-                WKNavigationActionPolicy::Cancel
+            handler.call((match (allowed, download) {
+                (true, false) => WKNavigationActionPolicy::Allow,
+                (true, true) => WKNavigationActionPolicy::Download,
+                (false, _) => WKNavigationActionPolicy::Cancel,
             },));
         });
         // SAFETY: The action, its request and its frame are valid while WebKit asks about them.
-        let (url, download, frame) = unsafe {
+        let (url, frame) = unsafe {
             (
                 text_of(action.request().URL()),
-                action.shouldPerformDownload(),
                 action.targetFrame().map(|frame| frame.isMainFrame()),
             )
         };
         if frame == Some(false) {
-            if download {
-                return verdict.give(false);
-            }
             return self.pass_frame(&url, verdict);
         }
-        if download {
-            verdict.give(false);
-            return self.held_back(Fault::Download);
+        let made_by_page = matches!(address::scheme_of(&url).as_deref(), Some("blob" | "data"));
+        if download && made_by_page {
+            return verdict.give(true);
         }
         match site::place(&url) {
+            // A page that opens an empty window to fill it names no address.
+            Place::Refused if frame.is_none() && url.is_empty() => verdict.give(true),
             Place::Refused => {
                 verdict.give(false);
                 self.held_back(Fault::Scheme(cut(&url, QUOTED)));
             }
-            // A new window opens in place of this page, which asks about its site then.
-            _ if frame.is_none() => verdict.give(true),
+            // A new window is a tab of its own, which asks about its site then.
+            _ if frame.is_none() && !download => verdict.give(true),
             Place::Blank => verdict.give(true),
             Place::Site(origin) => self.pass(origin, verdict),
         }
@@ -152,11 +153,12 @@ impl AgentView {
         response: &WKNavigationResponse,
         handler: RcBlock<dyn Fn(WKNavigationResponsePolicy)>,
     ) {
+        let download = web::is_download(response);
         let verdict = Verdict::new(move |allowed| {
-            handler.call((if allowed {
-                WKNavigationResponsePolicy::Allow
-            } else {
-                WKNavigationResponsePolicy::Cancel
+            handler.call((match (allowed, download) {
+                (true, false) => WKNavigationResponsePolicy::Allow,
+                (true, true) => WKNavigationResponsePolicy::Download,
+                (false, _) => WKNavigationResponsePolicy::Cancel,
             },));
         });
         // SAFETY: The response is valid while WebKit asks about it.
@@ -164,9 +166,13 @@ impl AgentView {
         if !main_frame {
             return self.pass_frame(&url, verdict);
         }
-        if web::decide_response(response) != WKNavigationResponsePolicy::Allow {
-            verdict.give(false);
-            return self.held_back(Fault::Download);
+        if !download {
+            // SAFETY: The response is valid while WebKit asks about it.
+            let response = unsafe { response.response() };
+            let status = response
+                .downcast_ref::<NSHTTPURLResponse>()
+                .map(NSHTTPURLResponse::statusCode);
+            self.ivars().traffic.arrives(status);
         }
         match site::place(&url) {
             Place::Blank => verdict.give(true),
@@ -183,33 +189,6 @@ impl AgentView {
                 self.held_back(Fault::Scheme(cut(&url, QUOTED)));
             }
         }
-    }
-
-    /// Shows what a page wants to open in a window of its own in its place, unless that is a form it sends.
-    pub(super) fn window_wanted(&self, action: &WKNavigationAction) {
-        // SAFETY: The action and its request are valid while WebKit asks for the window.
-        let request = unsafe { action.request() };
-        let url = text_of(request.URL());
-        let gets = request.HTTPMethod().is_none_or(|method| method.to_string() == "GET");
-        if !gets || !matches!(site::place(&url), Place::Site(_)) {
-            return self.held_back(Fault::Window);
-        }
-        let tab = self.tab();
-        let back = Back::new(self.agents(), MainThreadMarker::from(self));
-        // WebKit still works on the call that asks for the window.
-        main_soon(move || {
-            back.with(|agents| {
-                let view = agents.open().into_iter().find(|view| view.tab() == tab);
-                if let Some(view) = view {
-                    view.load(&url);
-                }
-            });
-        });
-    }
-
-    /// Notes for the agent that a page showed a panel, which nobody sees.
-    pub(super) fn panel_wanted(&self, kind: &str, message: &NSString, answer: &str) {
-        self.ivars().log.add(kind, &format!("{message} ({answer})"));
     }
 
     /// The answer to a server that asks who it talks to: only a development server's certificate the user accepted

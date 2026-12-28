@@ -2,7 +2,7 @@
 
 use ide_core::settings::{Key, Settings};
 use ide_mcp::harness::Harness;
-use ide_mcp::settings::{BROWSER, CODE, OUTSIDE, TOOLS, switched};
+use ide_mcp::settings::{BROWSER, CODE, OUTSIDE, RUNNING, TOOLS, switched};
 use ide_ui_common::build;
 use ide_ui_common::paint;
 use ide_ui_common::util::ns;
@@ -18,7 +18,7 @@ use crate::model::app_tools::{anyone_served, standing_text};
 use crate::state::State;
 
 /// The switches' settings in the order of their tags; the agents outside the app follow.
-const KEYS: [&Key<bool>; 3] = [&TOOLS, &CODE, &BROWSER];
+const KEYS: [&Key<bool>; 4] = [&TOOLS, &CODE, &BROWSER, &RUNNING];
 
 pub(super) struct Views {
     /// One for each of [`KEYS`].
@@ -46,7 +46,11 @@ pub(super) fn sections(target: &AgentsSettings) -> (Vec<Retained<NSView>>, Views
         ),
         (
             t("Browser verwenden").to_owned(),
-            t("Ein eigener Browser-Tab je Agent, ohne deine Anmeldungen."),
+            t("Ein eigener Browser je Agent, ohne deine Anmeldungen."),
+        ),
+        (
+            t("Tests und Debugger verwenden").to_owned(),
+            t("Tests starten, Haltepunkte setzen, schrittweise ausführen und Werte ansehen."),
         ),
     ];
     let tools: Vec<_> = (0..KEYS.len()).map(switch).collect();
@@ -56,11 +60,11 @@ pub(super) fn sections(target: &AgentsSettings) -> (Vec<Retained<NSView>>, Views
         .map(|((title, detail), switch)| Row::new(mtm, title, switch).detail(mtm, detail))
         .collect();
     let about = tf(
-        "Damit lesen Agenten Threads und Terminals in {}, starten andere Agenten und nutzen Browser und Sprachserver. Bevor sie etwas bewirken, fragt {} nach.",
+        "Damit lesen Agenten Threads und Terminals in {}, starten andere Agenten und nutzen Browser, Sprachserver und Debugger. Bevor sie etwas bewirken, fragt {} nach.",
         &[name, name],
     );
     let window = tf(
-        "Browser und Sprachserver brauchen das geöffnete {}, alles andere geht auch ohne.",
+        "Browser, Sprachserver, Tests und Debugger brauchen das geöffnete {}, alles andere geht auch ohne.",
         &[name],
     );
     let mut views = form::section(mtm, &tf("Werkzeuge von {}", &[name]), &format!("{about} {window}"));

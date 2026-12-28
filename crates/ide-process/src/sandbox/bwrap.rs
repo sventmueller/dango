@@ -20,7 +20,7 @@ use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use super::{Network, Profile, SERVER_FALLBACK_PREFIX, user_temp_dir};
+use super::{Network, Profile, SERVER_FALLBACK_PREFIX, SERVER_FOLDERS, user_temp_dir};
 
 /// Where distributions install bubblewrap, looked at when the `PATH` has none.
 pub const BWRAP: &str = "/usr/bin/bwrap";
@@ -141,8 +141,8 @@ impl Profile {
             }
         }
         if let Some(data) = &self.server {
-            for folder in [data.join("server"), data.join("server-network")] {
-                args.cover(&folder)?;
+            for folder in SERVER_FOLDERS {
+                args.cover(&data.join(folder))?;
             }
             let runtime = std::env::var_os("XDG_RUNTIME_DIR").map(PathBuf::from);
             for parent in std::iter::once(user_temp_dir()).chain(runtime) {

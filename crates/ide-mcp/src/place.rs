@@ -57,6 +57,7 @@ mod tests {
             offered: Offered {
                 code: true,
                 browser: false,
+                running: true,
             },
         };
         place.write(&folder).unwrap();

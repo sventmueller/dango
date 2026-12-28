@@ -9,7 +9,7 @@
 //! folder windows add to it. What the main thread wants to know of the disk it asks through `disk` (E513), such as
 //! which of the recent folders in a menu are still there (`recent`). What a view reads again and again on another thread
 //! goes through `reading`, which drops answers for a source left meanwhile (E524). Updates that may wait while the user gives input
-//! queue in `defer`, and `unattended` says whether anyone answers questions.
+//! queue in `defer`, those who wait for a state of an object in `waiting`, and `unattended` says whether anyone answers questions.
 //!
 //! A system callback that panics gives its fallback instead of unwinding into the system's frames:
 //!
@@ -52,6 +52,7 @@ pub mod ui_size;
 pub mod unattended;
 pub mod unsaved;
 pub mod util;
+pub mod waiting;
 pub mod workbench;
 pub mod workspace_host;
 

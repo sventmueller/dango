@@ -131,8 +131,10 @@ fn mismatch() {
     let answered = helpers::answer_alert_when_shown(None, NSAlertFirstButtonReturn);
     ide_ui_editor::probe::open_with_encoding(&view, Charset::Utf16Le);
     let seen = Rc::clone(&answered);
+    let app = NSApplication::sharedApplication(view.mtm());
     wait_until(
-        move || seen.get(),
+        // While the warning still runs modal, the editor's window takes no action.
+        move || seen.get() && app.modalWindow().is_none(),
         move |warned| {
             let Some(view) = editor_view() else {
                 return give_up(SCENARIO, "the Latin-1 file opens in an editor");

@@ -2,10 +2,11 @@
 //! document itself only while it still holds the snapshot's text (E323, E330).
 
 use std::fmt;
+use std::ops::Range;
 
 use super::{Document, Revision};
 use crate::edit::{ByteEdit, Change, EditError, fine_edits_between};
-use crate::text::Text;
+use crate::text::{PositionError, Text};
 
 /// The edits that make a formatter's text of one revision of a document, as `Document::reformat` would make them.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -37,6 +38,15 @@ impl Reformat {
     /// The revision whose text the edits change.
     pub fn revision(&self) -> Revision {
         self.revision
+    }
+
+    /// The edits as UTF-16 ranges of `text`, the text they were planned on, each with what takes its place.
+    pub fn utf16_edits(&self, text: &Text) -> Result<Vec<(Range<usize>, String)>, PositionError> {
+        let edits = self.edits.iter().map(|edit| {
+            let range = text.byte_to_utf16(edit.range.start)?..text.byte_to_utf16(edit.range.end)?;
+            Ok((range, edit.text.clone()))
+        });
+        edits.collect()
     }
 
     /// Whether the formatter left the text as it was.
@@ -116,6 +126,22 @@ mod tests {
         assert_eq!(document.apply_reformat(plan), Err(ReformatError::Changed));
         assert_eq!(document.text().to_string(), "a=12\n");
         assert_eq!(document.revision(), revision);
+    }
+
+    #[test]
+    fn a_plans_edits_count_in_utf16_and_make_the_formatted_text() {
+        let old = Text::new("// 😀\nlet a=1; // 😀\nlet b = 2;\n");
+        let new = "// 😀\nlet a = 1; // 😀\nlet b = 2;\n";
+        let plan = Reformat::plan(&old, Document::untitled("").revision(), new);
+        let mut units: Vec<u16> = old.to_string().encode_utf16().collect();
+        for (range, text) in crate::back_to_front(plan.utf16_edits(&old).unwrap()) {
+            units.splice(range, text.encode_utf16());
+        }
+        assert_eq!(String::from_utf16(&units).unwrap(), new);
+        assert!(
+            plan.utf16_edits(&Text::new("x")).is_err(),
+            "a text it was not planned on"
+        );
     }
 
     #[test]

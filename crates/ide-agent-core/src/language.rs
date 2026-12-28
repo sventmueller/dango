@@ -1,5 +1,6 @@
 //! The language servers as an agent's tools ask them, without the agent: where a symbol is defined, used and called,
-//! the project's symbols, the problems of a file, renaming a symbol, and the code actions at a line. The app answers
+//! what a file and a type hold, the project's symbols, the problems of a file, renaming a symbol, moving and formatting
+//! a file, and the code actions at a line. The app answers
 //! each request once, on a thread of its own, and checks before it changes a file that the text the server answered for
 //! is still the file's text.
 
@@ -63,6 +64,30 @@ pub struct Symbol {
     pub dependency: bool,
 }
 
+/// A supertype or subtype of the type asked about.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Type {
+    pub name: String,
+    /// What it is, as [`Symbol::kind`] says.
+    pub kind: String,
+    /// Where it is defined.
+    pub place: Location,
+}
+
+/// A symbol of one file's outline.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Entry {
+    pub name: String,
+    /// What it is, as [`Symbol::kind`] says.
+    pub kind: String,
+    /// More about it, such as its signature, where it is known.
+    pub detail: Option<String>,
+    /// The lines it spans, counted from 1.
+    pub lines: (u32, u32),
+    /// How many symbols contain it.
+    pub depth: usize,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CodeAction {
     /// The id `apply_code_action` takes; it holds until the next listing of the same tools.
@@ -84,6 +109,10 @@ pub struct Changed {
     pub ran: Option<String>,
     /// A server command the action named only once resolved, which did not run since nobody approved it.
     pub skipped: Option<String>,
+    /// The files of `files` that hold the change only in an open editor so far, not yet on disk.
+    pub unsaved: Vec<PathBuf>,
+    /// What went otherwise than one would expect, for the agent to read.
+    pub notes: Vec<String>,
 }
 
 /// Why a request has no answer.
@@ -170,6 +199,43 @@ pub trait LanguageTools: Send + Sync {
         reply(Err(LanguageError::NoServer));
     }
 
+    /// What the servers say about the symbol `at` names, as Markdown, such as its type and documentation; `None` where
+    /// they say nothing.
+    fn hover(&self, _at: At, _cancel: &Cancellation, reply: Reply<Option<String>>) {
+        reply(Err(LanguageError::NoServer));
+    }
+
+    /// What implements the interface, trait or method `at` names.
+    fn implementations(&self, _at: At, _cancel: &Cancellation, reply: Reply<Vec<Location>>) {
+        reply(Err(LanguageError::NoServer));
+    }
+
+    /// Where the type of the value `at` names is defined.
+    fn type_definition(&self, _at: At, _cancel: &Cancellation, reply: Reply<Vec<Location>>) {
+        reply(Err(LanguageError::NoServer));
+    }
+
+    /// The direct supertypes of the type `at` names, or its subtypes if `subtypes`.
+    fn types(&self, _at: At, _subtypes: bool, _cancel: &Cancellation, reply: Reply<Vec<Type>>) {
+        reply(Err(LanguageError::NoServer));
+    }
+
+    /// The symbols of the file `path`, by its real path, each after the one that contains it.
+    fn outline(&self, _path: PathBuf, _cancel: &Cancellation, reply: Reply<Vec<Entry>>) {
+        reply(Err(LanguageError::NoServer));
+    }
+
+    /// Formats the file `path`, by its real path, with the formatter the user's settings pick for it.
+    fn format(&self, _path: PathBuf, _cancel: &Cancellation, reply: Reply<Changed>) {
+        reply(Err(LanguageError::NoServer));
+    }
+
+    /// Moves the file or folder `from` to `to`, which must be free, with the changes the servers want for it, such as
+    /// imports that name it; both by their real paths.
+    fn move_file(&self, _from: PathBuf, _to: PathBuf, _cancel: &Cancellation, reply: Reply<Changed>) {
+        reply(Err(LanguageError::NoServer));
+    }
+
     /// The symbols whose names match `query`, the project's own before those of its dependencies.
     fn symbols(&self, _query: String, _cancel: &Cancellation, reply: Reply<Vec<Symbol>>) {
         reply(Err(LanguageError::NoServer));
@@ -251,7 +317,7 @@ mod tests {
     }
 
     #[test]
-    fn tools_without_calls_symbols_or_problems_say_that_no_server_answers() {
+    fn tools_that_know_only_the_first_requests_say_that_no_server_answers() {
         fn heard<T: Send + 'static>(ask: impl FnOnce(Reply<T>)) -> Option<LanguageError> {
             let (sender, heard) = std::sync::mpsc::channel();
             ask(Box::new(move |answer| sender.send(answer.err()).unwrap()));
@@ -265,7 +331,15 @@ mod tests {
             occurrence: 1,
         };
         let none = Some(LanguageError::NoServer);
-        assert_eq!(heard(|reply| Bare.calls(at, false, &cancel, reply)), none);
+        assert_eq!(heard(|reply| Bare.calls(at.clone(), false, &cancel, reply)), none);
+        assert_eq!(heard(|reply| Bare.hover(at.clone(), &cancel, reply)), none);
+        assert_eq!(heard(|reply| Bare.implementations(at.clone(), &cancel, reply)), none);
+        assert_eq!(heard(|reply| Bare.type_definition(at.clone(), &cancel, reply)), none);
+        assert_eq!(heard(|reply| Bare.types(at, true, &cancel, reply)), none);
+        assert_eq!(heard(|reply| Bare.outline("/p/a.rs".into(), &cancel, reply)), none);
+        assert_eq!(heard(|reply| Bare.format("/p/a.rs".into(), &cancel, reply)), none);
+        let moved = heard(|reply| Bare.move_file("/p/a.rs".into(), "/p/b.rs".into(), &cancel, reply));
+        assert_eq!(moved, none);
         assert_eq!(heard(|reply| Bare.symbols("x".into(), &cancel, reply)), none);
         assert_eq!(heard(|reply| Bare.problems(None, &cancel, reply)), none);
     }

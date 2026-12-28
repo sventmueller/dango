@@ -2057,6 +2057,7 @@ dependencies = [
  "ide-factory",
  "ide-factory-client",
  "ide-git",
+ "ide-git-files",
  "ide-grant",
  "ide-health",
  "ide-keymap",

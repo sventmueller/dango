@@ -1,4 +1,8 @@
-- Agenter kan nu använda själva Dango: de startar andra agenter, arbetar med en egen webbläsarflik och språkservrarna och läser terminaler och CI. Dango frågar dig före allt som har en verkan. Du kan stänga av det i inställningarna.
-- ”Lämna över till” ger en tråd med dess samtal vidare till en annan agent, till exempel när en har nått sin gräns.
-- Claude, Codex, OpenCode och Antigravity kan också använda verktygen från andra terminaler. Dango frågar dig en gång innan det registrerar sig hos dem.
-- Dango startar inte längre om en tråd medan kommandon fortfarande körs i bakgrunden.
+- Agenter får ut mycket mer av sin webbläsare: de fyller i formulär, drar, skickar upp och hämtar filer, svarar på dialogrutor, läser nätverksförfrågningar och tittar på sidor i andra storlekar. I en arbetsyta på distans öppnar de `localhost` på den maskinen.
+- Agenter kör dina tester och använder felsökaren, i paneler där du kan följa med. Dango frågar dig en gång per projekt.
+- Med språkservrarna slår agenter upp typer, implementationer och dokumentation, formaterar filer och flyttar dem tillsammans med deras importer.
+- Agenter kan skicka en notis till dig, skriva i terminaler, styra arbetsordrar och sätta upp automatiseringar på servrar utan en Mac.
+- Dango frågar igen om en fil ändras mellan ditt godkännande och en agents commit, och visar vart en agents push faktiskt går.
+- En agent på en upptagen Mac tappar inte längre kontrollen över de agenter den har startat.
+- Agenter kan åter slå upp definitioner och användningar och byta namn på symboler; tidigare sa Dango till dem att det inte fanns någon språkserver.
+- När du drar en flik som låg i bakgrunden följer dess eget innehåll med igen, inte grannflikens.

@@ -291,11 +291,7 @@ fn applying_an_action_with_a_server_command_asks_on_its_own() {
 #[test]
 fn a_rename_reports_each_file_and_a_stale_one_applies_nothing() {
     let fake = Arc::new(Fake {
-        changed: Some(Ok(Changed {
-            files: Vec::new(),
-            ran: None,
-            skipped: None,
-        })),
+        changed: Some(Ok(Changed::default())),
         ..Fake::default()
     });
     let project = project("rename", Some(fake));
@@ -311,8 +307,8 @@ fn a_rename_reports_each_file_and_a_stale_one_applies_nothing() {
         workspace: project.workspace.clone().with_language(Arc::new(Fake {
             changed: Some(Ok(Changed {
                 files: vec![(root.join("src/lib.rs"), 2), (root.join("src/main.rs"), 1)],
-                ran: None,
                 skipped: Some("server.cleanup".into()),
+                ..Changed::default()
             })),
             ..Fake::default()
         })),

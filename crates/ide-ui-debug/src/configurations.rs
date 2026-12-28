@@ -79,6 +79,11 @@ impl Configurations {
         self.stage.get() != Stage::Unread
     }
 
+    /// Whether the newest read is over.
+    pub(crate) fn is_read(&self) -> bool {
+        self.stage.get() == Stage::Read
+    }
+
     /// A read starts, in place of one under way, whose waiting start then waits for this one; its round.
     pub(crate) fn begin(&self) -> u64 {
         self.stage.set(match self.stage.get() {

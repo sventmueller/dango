@@ -20,7 +20,7 @@ use ide_ui_common::workspace_host::{AsWorkspace, Trust, Workspace, WorkspaceId};
 use ide_wire::{Content, Event, capability};
 use serde_json::Value;
 
-use super::{asking, browsing, code};
+use super::{asking, browsing, code, editing, running};
 use crate::window::AppContext;
 
 /// How many of the last errands can be taken back.
@@ -103,6 +103,15 @@ impl Call {
 
     pub(super) fn number(&self, name: &str) -> Option<u64> {
         self.arguments[name].as_u64()
+    }
+
+    pub(super) fn flag(&self, name: &str) -> Option<bool> {
+        self.arguments[name].as_bool()
+    }
+
+    pub(super) fn texts(&self, name: &str) -> Vec<String> {
+        let texts = self.arguments[name].as_array().into_iter().flatten();
+        texts.filter_map(|text| Some(text.as_str()?.to_owned())).collect()
     }
 
     pub(super) fn done(self, text: impl Into<String>) {
@@ -268,12 +277,9 @@ fn carry(cx: &AppContext, bin: Option<&Path>, client: &Arc<Client>, (errand, rep
 
 fn run(cx: &Rc<AppContext>, call: Call, job: &Job) {
     match call.tool.group {
-        Group::CodeChanges if job.is_remote() => call.fail(
-            "The user's Mac holds a read-only copy of this project, so its language servers cannot change it. Edit the \
-             files with your own tools; `references` lists every place.",
-        ),
         Group::Code | Group::CodeChanges => code::run(cx, call, job),
         Group::Browser => browsing::run(cx, call, job),
+        Group::Running => running::run(cx, call, job),
         _ => show(cx, call, job),
     }
 }
@@ -284,6 +290,15 @@ pub(super) fn path(job: &Job, named: &str) -> PathBuf {
     let map = ide_remote::registry::path_map(&job.project).filter(|_| named.is_absolute());
     map.and_then(|map| map.to_here(named))
         .unwrap_or_else(|| job.cwd.join(named))
+}
+
+/// `path` of this Mac as `job`'s agent names it: from where it works, else as its machine has it.
+pub(super) fn named(job: &Job, path: &Path) -> String {
+    if let Ok(below) = path.strip_prefix(&job.cwd) {
+        return below.display().to_string();
+    }
+    let there = ide_remote::registry::path_map(&job.project).and_then(|map| map.to_there(path));
+    there.as_deref().unwrap_or(path).display().to_string()
 }
 
 fn show(cx: &Rc<AppContext>, call: Call, job: &Job) {
@@ -306,6 +321,7 @@ fn show(cx: &Rc<AppContext>, call: Call, job: &Job) {
             }
             _ => call.fail("The file has no uncommitted changes in this project."),
         },
+        "editor_state" => editing::state(cx, call, job),
         _ => call.fail("The app does not know this tool."),
     }
 }

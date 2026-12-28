@@ -194,4 +194,10 @@ pub(crate) const ADDED: &[(&str, &str, Tie)] = &[
     ("PortableConfig", "app_tools", Tie::Skippable),
     ("AppTools", "folder", Tie::Skippable),
     ("AppTools", "thread", Tie::Skippable),
+    // An older server refuses the question, and then no file is uploaded.
+    ("enum Call", "upload", Tie::Skippable),
+    ("upload", "agent", Tie::Skippable),
+    ("upload", "origin", Tie::Skippable),
+    ("upload", "files", Tie::Skippable),
+    ("upload", "errand", Tie::Skippable),
 ];

@@ -143,13 +143,14 @@ Pred vsakim pozivom Dango shrani kontrolno točko, kot commit pod `refs/ide-chec
 
 Agenti vaših niti ob zagonu dobijo Dangova lastna orodja prek lokalnega strežnika MCP z imenom `dango`; njihove konfiguracijske datoteke ostanejo, kakršne so. Z njimi agent
 
-- bere druge niti, terminale, zagone CI in delovne naloge ter vam pokaže datoteko ali diff;
+- bere druge niti, tudi starejše in to, kar so spremenile, terminale, zagone CI, delovne naloge in to, kar je ostalo od vaših naročnin, vidi, kaj imate odprto in izbrano, vam pokaže datoteko ali diff in vam pošlje obvestilo;
 - zažene druge agente v lastnih zavihkih, največ tri hkrati, jih spremlja in ustavi. Tako zagnan agent dela v načinu, ki je najbližji načinu agenta, ki ga je zagnal, in sam ne more zagnati drugih. **Ustavi vse** v podoknu Agenti jih ustavi vse skupaj;
-- z jezikovnimi strežniki, ki jih je namestil Dango, poišče definicije, uporabe, klicatelje, simbole in težave ter preimenuje v celotnem projektu in zažene pravega, če noben ne teče;
-- odpira strani v lastnem zavihku brskalnika, jih bere, klika, tipka, dela posnetke in bere konzolo. Zavihek nima nobene od vaših prijav;
-- odpira terminale, naredi commit in push ter znova zažene jobe CI.
+- z jezikovnimi strežniki, ki jih je namestil Dango, poišče definicije, uporabe, klicatelje, tipe, implementacije, dokumentacijo in težave ter zažene pravega, če noben ne teče, preimenuje v celotnem projektu, oblikuje in premika datoteke skupaj z njihovimi uvozi;
+- zaganja vaše teste na plošči Testi in uporablja razhroščevalnik: prekinitvene točke, posamezne korake, spremenljivke in izraze, v seji, ki jo spremljate;
+- uporablja lasten brskalnik z največ osmimi zavihki in brez vaših prijav: bere strani, klika, vleče, tipka, izpolnjuje obrazce, odgovarja na pogovorna okna, nalaga in prenaša datoteke, izvaja JavaScript, bere konzolo in omrežne zahteve, odgovarja na zahteve namesto strežnika ter prikaže stran v drugi velikosti, temno ali kot brskalnik na iPhonu. Dela posnetke strani, celotne ali enega elementa, in shranjuje PDF-je. Agent v oddaljenem delovnem prostoru tam odpre `localhost` svojega računalnika;
+- odpira terminale, vanje tipka in jih zapira, naredi commit in push, znova zažene jobe CI, usmerja delovne naloge in na strežnikih brez Maca nastavlja avtomatizacije.
 
-Branje v agentovem lastnem projektu ne vpraša ničesar. Zagon agentov, branje drugega projekta in vsako spletno mesto zunaj tega Maca vprašajo enkrat na projekt, strani, vdelane z drugih spletnih mest, pa ostanejo prazne, dokler njihovega mesta ne dovolite; terminali, commiti, pushi in CI vprašajo vsakič. Nobeno orodje ne odgovarja na zahteve za dovoljenje, ne sprejema delovnih nalogov, ne zaupa mapi in ne spreminja varnostnih nastavitev. Kar ste dovolili, lahko prekličete v **Nastavitve › Agenti**, kjer lahko orodja tudi izklopite, brskalnik in jezikovne strežnike posebej.
+Branje v agentovem lastnem projektu ne vpraša ničesar. Zagon agentov, zaganjanje testov in programov, branje drugega projekta in vsako spletno mesto zunaj tega Maca vprašajo enkrat na projekt, strani, vdelane z drugih spletnih mest, pa ostanejo prazne, dokler njihovega mesta ne dovolite; terminali, commiti, pushi, CI, delovni nalogi, avtomatizacije in vsako nalaganje na spletno mesto vprašajo vsakič. Naložiti je mogoče le datoteke projekta ali iz lastne mape brskalnika, in nobene, ki je videti kot ključ ali geslo. Nobeno orodje ne odgovarja na zahteve za dovoljenje, ne sprejema delovnih nalogov, ne zaupa mapi in ne spreminja varnostnih nastavitev. Kar ste dovolili, lahko prekličete v **Nastavitve › Agenti**, kjer lahko orodja tudi izklopite, brskalnik, jezikovne strežnike ter teste z razhroščevalnikom posebej.
 
 Claude, Codex, OpenCode in Antigravity lahko ta orodja uporabljajo tudi iz katerega koli drugega terminala: Dango enkrat vpraša, ali naj se pri njih registrira z njihovim lastnim ukazom `mcp add`, in vsak ima na isti strani svoje stikalo.
 
@@ -408,7 +409,7 @@ Claude hrani svoje seje pod `~/.claude/projects`; Dango jih prebere, da nadaljuj
 - **Brez App Sandbox** za samo aplikacijo, ker bi ga podedovali terminali, Git, jezikovni strežniki in agenti; mapi morate zaupati, preden se zažene karkoli, kar nastavi. Antigravity in OpenCode nimata peskovnika, ki bi ga Dango lahko vklopil.
 - **Oddaljeni delovni prostori** ne ponujajo niti Software Factory niti lastnega agenta, worktreejev za niti ali predogleda statičnih strani v živo.
 - **Software Factory** teče le v tem Macu, njeni worktreeji pa so v mapi s podatki aplikacije.
-- **Orodja za agente** delujejo naprej, ko je Dango zaprt, tudi v oddaljenih delovnih prostorih; vprašanje za vas takrat čaka v niti. Odprto aplikacijo potrebujejo le brskalnik, prikaz datotek in jezikovni strežniki. V oddaljenih delovnih prostorih jezikovni strežniki ničesar ne spreminjajo, delovni nalogi pa orodij ne dobijo.
+- **Orodja za agente** delujejo naprej, ko je Dango zaprt, tudi v oddaljenih delovnih prostorih; vprašanje za vas takrat čaka v niti. Odprto aplikacijo potrebujejo le brskalnik, prikaz datotek, jezikovni strežniki, testi in razhroščevalnik. Delovni nalogi orodij ne dobijo.
 - **Aplikacije za iPhone** še ni v App Storu, potrebuje buden Mac, v katerem teče Dango, in nima pripomočka ter ne omogoča tipkanja v terminal tipko za tipko.
 - **Claudovi podatki o porabi in razčlenitev konteksta** temeljijo na delih njegovega protokola, označenih kot poskusni, in so skriti, kadar manjkajo.
 - **Previjanje pogovora nazaj** deluje za Claude, Codex in OpenCode; pri drugih agentih se previje nazaj le koda.

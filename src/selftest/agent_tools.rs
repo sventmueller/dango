@@ -4,6 +4,8 @@
 //! command in a terminal the user refuses does not run; its browser uses a page of this Mac in a tab behind the one in
 //! front, and a site the user refuses does not open. At last it hands its own task over to another agent.
 
+pub(super) mod steps;
+
 use std::cell::Cell;
 use std::io::{BufRead, BufReader, Write};
 use std::net::{TcpListener, TcpStream};
@@ -29,7 +31,7 @@ use crate::window::Panel;
 
 const NAME: &str = "agent-tools";
 /// The options of the server's cards, which offer to allow for good only where that is possible.
-const ALWAYS: usize = 1;
+pub(crate) const ALWAYS: usize = 1;
 const DENY: usize = 2;
 const DENY_WITHOUT_ALWAYS: usize = 1;
 
@@ -57,17 +59,25 @@ done
 
 /// The scenario's folder with the tab of the agent that calls.
 #[derive(Clone)]
-struct Stage {
-    root: PathBuf,
+pub(crate) struct Stage {
+    /// The scenario it belongs to.
+    name: &'static str,
+    pub(super) root: PathBuf,
     key: AgentKey,
-    thread: String,
+    pub(super) thread: String,
     /// The thread the agent started, as it was told its id.
     led: String,
 }
 
 pub(crate) fn run() {
-    helpers::open_project(NAME, NAME, &[("notes.txt", "notes\n")], |controller| {
-        let root = helpers::root(NAME);
+    begin(NAME, &[], looks_around);
+}
+
+/// Opens a project with `more` files for scenario `name` whose agent, a stand-in, can call the tools; `then` goes on with it.
+pub(crate) fn begin(name: &'static str, more: &[(&str, &str)], then: fn(Stage)) {
+    let files = [&[("notes.txt", "notes\n")], more].concat();
+    helpers::open_project(name, name, &files, move |controller| {
+        let root = helpers::root(name);
         // A `claude` inside the workspace never runs, so the stand-in lives beside it.
         let folder = ide_core::paths::home().join("stand-ins");
         let program = folder.join("claude");
@@ -76,7 +86,7 @@ pub(crate) fn run() {
             .and_then(|()| std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o755)))
             .is_err()
         {
-            return give_up(NAME, "the stand-in is executable");
+            return give_up(name, "the stand-in is executable");
         }
         ide_ui_agent::probe::set_test_claude(program);
         let installed = crate::mcp::folder().join(ide_mcp::PROGRAM);
@@ -86,9 +96,10 @@ pub(crate) fn run() {
                 check("the tools' program lies where agents start it", installed, "");
                 let Some(tab) = ide_ui_agent::open_agent(&ide_ui_agent::state(), &*controller, Agent::Claude, None)
                 else {
-                    return give_up(NAME, "a Claude tab opens");
+                    return give_up(name, "a Claude tab opens");
                 };
                 let stage = Stage {
+                    name,
                     root,
                     key: tab.key,
                     thread: tab.thread_id().as_str().to_owned(),
@@ -102,9 +113,9 @@ pub(crate) fn run() {
                     },
                     move |live| {
                         if !live {
-                            return give_up(NAME, "the stand-in starts");
+                            return give_up(name, "the stand-in starts");
                         }
-                        looks_around(stage);
+                        then(stage);
                     },
                 );
             },
@@ -112,8 +123,12 @@ pub(crate) fn run() {
     });
 }
 
+/// How long a tool may take: a language server indexes the project first, on a busy Mac far longer than on a calm one.
+const ANSWER: std::time::Duration = std::time::Duration::from_secs(120);
+
 /// Calls the tool `name` as the agent of `stage` does, off the main thread; `then` hears its outcome.
-fn call(stage: &Stage, name: &'static str, arguments: Value, then: impl FnOnce(bool, String) + 'static) {
+pub(crate) fn call(stage: &Stage, name: &'static str, arguments: Value, then: impl FnOnce(bool, String) + 'static) {
+    let scenario = stage.name;
     let told: Arc<Mutex<Option<Outcome>>> = Arc::default();
     let answer = Arc::clone(&told);
     let client = Client::new(&crate::mcp::folder(), &stage.thread, &stage.root);
@@ -122,13 +137,14 @@ fn call(stage: &Stage, name: &'static str, arguments: Value, then: impl FnOnce(b
         *answer.lock_ignoring_poison() = Some(outcome);
     });
     if started.is_err() {
-        return give_up(NAME, "a thread calls the tools");
+        return give_up(scenario, "a thread calls the tools");
     }
-    helpers::wait_for(
+    helpers::wait_for_within(
+        ANSWER,
         move || told.lock_ignoring_poison().take(),
         move |outcome| {
             let Some(outcome) = outcome else {
-                return super::give_up_saying(NAME, "a tool answers", name.to_owned());
+                return super::give_up_saying(scenario, "a tool answers", name.to_owned());
             };
             let text = outcome.parts.iter().map(|part| match part {
                 Part::Text(text) => text.clone(),
@@ -212,13 +228,13 @@ fn goes_through(stage: Stage) {
 }
 
 /// The name the questions give the agent.
-fn asker(stage: &Stage) -> String {
+pub(crate) fn asker(stage: &Stage) -> String {
     tab_of(stage.key).map(|tab| tab.title()).unwrap_or_default()
 }
 
 /// Answers the card that asks `title` in the agent's thread with its option `option` once it is drawn, after a picture
 /// named `name`; the cell tells whether it did.
-fn answers(stage: &Stage, title: String, option: usize, name: &'static str) -> Rc<Cell<bool>> {
+pub(crate) fn answers(stage: &Stage, title: String, option: usize, name: &'static str) -> Rc<Cell<bool>> {
     let answered = Rc::new(Cell::new(false));
     let (seen, stage) = (Rc::clone(&answered), stage.clone());
     helpers::wait_for(

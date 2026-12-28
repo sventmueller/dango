@@ -18,6 +18,10 @@ pub struct ToolServer {
     pub unasked: Vec<String>,
     /// The tools the agent's own mode decides about, as it does about its file edits.
     pub asked: Vec<String>,
+    /// The variable, with its value, that proves whose program it is where a server that several sessions share starts
+    /// it. The server sets it as the session starts, so it never crosses the wire.
+    #[serde(skip)]
+    pub proof: Option<(String, String)>,
 }
 
 impl ToolServer {
@@ -40,6 +44,8 @@ impl ToolServer {
 
     pub(crate) fn hand_to_codex(&self, launch: &mut ide_codex::Launch) {
         let quoted = |text: &str| serde_json::Value::from(text).to_string();
+        // Only the shared server gets the overrides with the thread; else they are arguments, which anyone can read.
+        let proof = self.proof.as_ref().filter(|_| launch.joins_shared());
         let args: Vec<String> = self.args.iter().map(|arg| quoted(arg)).collect();
         let mut set = |key: &str, value: String| {
             launch.config.push((format!("mcp_servers.{}.{key}", self.name), value));
@@ -48,6 +54,9 @@ impl ToolServer {
         set("args", format!("[{}]", args.join(", ")));
         set("tool_timeout_sec", LONGEST_CALL.as_secs().to_string());
         set("default_tools_approval_mode", quoted("approve"));
+        if let Some((name, value)) = proof {
+            set(&format!("env.{name}"), quoted(value));
+        }
         for tool in &self.asked {
             set(&format!("tools.{tool}.approval_mode"), quoted("prompt"));
         }
@@ -79,6 +88,7 @@ pub(crate) mod tests {
             args: vec!["--thread".into(), "t\"1".into()],
             unasked: vec!["workspaces".into()],
             asked: vec!["rename_symbol".into()],
+            proof: Some(("PROOF".into(), "s3cret".into())),
         }
     }
 
@@ -104,5 +114,25 @@ pub(crate) mod tests {
         ] {
             assert!(args.iter().any(|arg| arg == expected), "{expected} in {args:?}");
         }
+        assert!(
+            args.iter().all(|arg| !arg.contains("s3cret")),
+            "no argument tells the proof"
+        );
+    }
+
+    #[test]
+    fn only_codexs_shared_server_gets_the_proof() {
+        let config = |shared: bool| {
+            let mut launch = ide_codex::Launch::new("/bin/codex", Vec::new(), "/work");
+            launch.trusted = true;
+            launch.shared = shared;
+            server().hand_to_codex(&mut launch);
+            launch.config
+        };
+        let proof = ("mcp_servers.app.env.PROOF".to_owned(), r#""s3cret""#.to_owned());
+        assert!(config(true).contains(&proof));
+        assert!(!config(false).contains(&proof));
+        let crossed = serde_json::to_string(&server()).expect("serializes");
+        assert!(!crossed.contains("s3cret"), "{crossed}");
     }
 }

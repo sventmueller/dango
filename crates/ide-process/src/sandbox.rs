@@ -532,13 +532,17 @@ impl Confined {
 /// the data folder's path is too long for a socket.
 pub const SERVER_FALLBACK_PREFIX: &str = "ide-server-";
 
-/// Keeps a sandboxed command away from the app's server: its socket, which would run anything outside the sandbox, and
+/// What lies in the data folder a sandboxed command stays away from: the sockets of the server and of the agents' tools,
+/// and the keys of the server's paired devices.
+const SERVER_FOLDERS: [&str; 3] = ["server", "mcp", "server-network"];
+
+/// Keeps a sandboxed command away from the app's server: its sockets, which would run anything outside the sandbox, and
 /// the keys of its paired devices, which would let it pose as one over the network.
 fn server_rules(data: &Path) -> String {
-    let folders = [data.join("server"), data.join("server-network")];
+    let folders = SERVER_FOLDERS.map(|folder| data.join(folder));
     let shut: Vec<String> = folders.iter().map(|folder| subpath(folder)).collect();
     let fallback = format!("^{}/{SERVER_FALLBACK_PREFIX}", regex(&resolved(&user_temp_dir())));
-    let socket = format!("^{}/", regex(&folders[0]));
+    let socket = format!("^{}/(server|mcp)/", regex(data));
     format!(
         "(deny file-read* file-write* {})\n(deny network* (remote unix-socket (path-regex #\"{socket}\")) \
          (remote unix-socket (path-regex #\"{fallback}\")))\n",

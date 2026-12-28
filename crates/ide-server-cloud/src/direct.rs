@@ -79,6 +79,12 @@ pub fn push_target(hub: &dyn Host, folder: &std::path::Path) -> Result<String, E
     ide_agent_host::git::push_target(&super::git::repo(hub, &place)?)
 }
 
+/// A text that changes with what a commit in the trusted project in `folder` takes.
+pub fn contents_mark(hub: &dyn Host, folder: &std::path::Path) -> Result<String, Explained> {
+    let place = ide_server_tabs::place::Place::unlisted(folder.to_path_buf(), true);
+    ide_agent_host::git::contents_mark(&super::git::repo(hub, &place)?)
+}
+
 /// Carries out `action` for `actor`, an agent of this machine, wherever the iPhone's commands run.
 pub fn carry_out_for(hub: &dyn Host, action: &ide_companion::Action, actor: Actor) -> Handled {
     let identity = hub.companion().identity();

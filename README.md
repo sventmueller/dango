@@ -154,13 +154,14 @@ Several such tasks run one after the other. Without one, `copy` and `setup` unde
 
 The agents of your threads get Dango's own tools as they start, through a local MCP server called `dango`; their configuration files stay as they are. With them an agent
 
-- reads other threads, terminals, CI runs and work orders, and shows you a file or a diff;
+- reads other threads, also earlier ones and what they changed, terminals, CI runs, work orders and what is left of your subscriptions, sees what you have open and selected, shows you a file or a diff and sends you a notification;
 - starts other agents in tabs of their own, at most three at once, follows them and stops them. One started this way works in the mode closest to that of the agent that started it and cannot start others. **Stop All** in the Agents panel stops them together;
-- finds definitions, uses, callers, symbols and problems and renames across the project with the language servers Dango installed, starting the right one if none runs;
-- opens pages in a browser tab of its own, reads them, clicks, types, takes pictures and reads the console. The tab has none of your logins;
-- opens terminals, commits, pushes and runs CI jobs again.
+- finds definitions, uses, callers, types, implementations, documentation and problems with the language servers Dango installed, starting the right one if none runs, renames across the project, formats, and moves files with their imports;
+- runs your tests in the Tests panel and uses the debugger: breakpoints, single steps, variables and expressions, in a session you watch;
+- uses a browser of its own with up to eight tabs and none of your logins: it reads pages, clicks, drags, types, fills forms, answers dialogs, uploads and downloads files, runs JavaScript, reads the console and the network requests, answers requests in the server's place, and shows a page in another size, dark or as an iPhone's browser. It takes pictures of the page, all of it or one element, and saves PDFs. An agent in a remote workspace opens the `localhost` of its own machine there;
+- opens terminals, types into them and closes them, commits, pushes, runs CI jobs again, steers work orders and, on servers without a Mac, sets up automations.
 
-Reading in the agent's own project asks nothing. Starting agents, reading another project and each website beyond this Mac ask once per project, and pages embedded from other sites stay empty until their site is allowed; terminals, commits, pushes and CI ask every time. No tool answers permission requests, accepts work orders, trusts a folder or changes security settings. What you allowed can be taken back in **Settings › Agents**, where the tools can also be turned off, the browser and the language servers separately.
+Reading in the agent's own project asks nothing. Starting agents, running tests and programs, reading another project and each website beyond this Mac ask once per project, and pages embedded from other sites stay empty until their site is allowed; terminals, commits, pushes, CI, work orders, automations and each upload to a website ask every time. Uploads take only files of the project or of the browser's own folder, and none that look like keys or passwords. No tool answers permission requests, accepts work orders, trusts a folder or changes security settings. What you allowed can be taken back in **Settings › Agents**, where the tools can also be turned off, the browser, the language servers, and tests with the debugger separately.
 
 Claude, Codex, OpenCode and Antigravity can use the tools from any other terminal too: Dango asks once whether to register itself with them, through their own `mcp add` command, and each has its switch on the same page.
 
@@ -429,7 +430,7 @@ Claude keeps its own sessions under `~/.claude/projects`; Dango reads them to re
 - **No App Sandbox** for the app itself, since terminals, git, language servers and agents would inherit it; a folder must be trusted before anything it configures runs. Antigravity and OpenCode have no sandbox Dango can switch on.
 - **Remote workspaces** offer neither the Software Factory, the own agent, worktrees for threads nor the live preview of static pages.
 - **The Software Factory** runs on this Mac only, and its worktrees live in the app's data folder.
-- **Tools for agents** go on while Dango is closed, also in remote workspaces; a question to you then waits in the thread. Only the browser, showing files and the language servers need the open app. In remote workspaces the language servers change nothing, and work orders get no tools.
+- **Tools for agents** go on while Dango is closed, also in remote workspaces; a question to you then waits in the thread. Only the browser, showing files, the language servers, tests and the debugger need the open app. Work orders get no tools.
 - **The iPhone app** is not in the App Store yet, needs the Mac awake with Dango running, and has no widget and no typing key by key into a terminal.
 - **Claude's usage figures and context breakdown** rely on parts of its protocol marked experimental and are hidden when they are missing.
 - **Rewinding the conversation** works for Claude, Codex and OpenCode; for the other agents only the code is rewound.

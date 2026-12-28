@@ -1,4 +1,8 @@
-- Les agents peuvent désormais utiliser Dango lui-même : ils lancent d’autres agents, travaillent avec leur propre onglet de navigateur et les serveurs de langage, et lisent les terminaux et la CI. Dango vous demande avant toute action qui a un effet. Vous pouvez désactiver cela dans les réglages.
-- « Transmettre à » passe un fil avec sa conversation à un autre agent, par exemple quand l’un a atteint sa limite.
-- Claude, Codex, OpenCode et Antigravity peuvent aussi utiliser ces outils depuis d’autres terminaux. Dango vous le demande une fois avant de s’enregistrer auprès d’eux.
-- Dango ne redémarre plus un fil tant que des commandes s’y exécutent encore en arrière-plan.
+- Les agents tirent bien davantage de leur navigateur : ils remplissent des formulaires, font glisser des éléments, envoient et téléchargent des fichiers, répondent aux boîtes de dialogue, lisent les requêtes réseau et affichent les pages à d’autres tailles. Dans un espace de travail distant, ils ouvrent le `localhost` de cette machine.
+- Les agents lancent vos tests et utilisent le débogueur, dans des panneaux où vous pouvez les suivre. Dango vous le demande une fois par projet.
+- Avec les serveurs de langage, les agents consultent les types, les implémentations et la documentation, formatent des fichiers et les déplacent avec leurs imports.
+- Les agents peuvent vous envoyer une notification, saisir du texte dans les terminaux, piloter les ordres de travail et mettre en place des automatisations sur des serveurs sans Mac.
+- Dango vous redemande votre accord si un fichier change entre votre approbation et le commit d’un agent, et indique où part réellement le push d’un agent.
+- Un agent sur un Mac très sollicité ne perd plus le contrôle des agents qu’il a lancés.
+- Les agents peuvent à nouveau consulter les définitions et les utilisations et renommer des symboles ; Dango leur indiquait jusqu’ici qu’il n’y avait aucun serveur de langage.
+- Quand vous faites glisser un onglet qui était en arrière-plan, c’est de nouveau son propre contenu qui le suit, et non celui de l’onglet voisin.

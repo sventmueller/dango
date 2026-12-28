@@ -239,6 +239,7 @@ ide-document.workspace = true
 ide-factory.workspace = true
 ide-factory-client.workspace = true
 ide-git = { workspace = true, features = ["orders"] }
+ide-git-files.workspace = true
 ide-leitstand.workspace = true
 ide-lsp.workspace = true
 base64.workspace = true
