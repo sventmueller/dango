@@ -96,29 +96,22 @@ pub(super) fn heading(mtm: MainThreadMarker, text: &str) -> Retained<NSTextField
     heading
 }
 
-/// The steps that start work, two by two in the order of the "+" menu; a new agent tab is the page's primary action.
+/// The steps that start work, two by two in the order of the "+" menu.
 fn starts(controller: &WindowController) -> Retained<NSStackView> {
     let mtm = controller.mtm();
     let section = stack(mtm, NSUserInterfaceLayoutOrientation::Vertical, space::M);
     section.addArrangedSubview(&heading(mtm, t("Loslegen")));
-    let primary = sel!(ideWelcomeNewAgent:);
     let buttons = [
         (t("Neue Datei"), "doc.badge.plus", sel!(ideNewFile:)),
         (t("Neues Terminal"), "terminal", sel!(ideNewTerminal:)),
         (t("Neuer Browser-Tab"), "globe", sel!(ideNewBrowser:)),
-        (t("Neuer AI-Thread"), "sparkles", primary),
+        (t("Neuer AI-Thread"), "sparkles", sel!(ideWelcomeNewAgent:)),
         (t("Neuer Auftrag …"), "list.bullet.clipboard", sel!(ideWelcomeNewOrder:)),
         (t("Schnell öffnen …"), "magnifyingglass", sel!(ideQuickOpen:)),
     ]
     .into_iter()
     .enumerate()
-    .map(|(index, (title, symbol, action))| {
-        let button = start_button(controller, index, title, symbol, action);
-        if action == primary {
-            button.setKeyEquivalent(&ns("\r"));
-        }
-        button
-    })
+    .map(|(index, (title, symbol, action))| start_button(controller, index, title, symbol, action))
     .collect::<Vec<_>>();
     let grid = NSGridView::gridViewWithNumberOfColumns_rows(2, 0, mtm);
     ui_size::keep(&*grid, ui_size::Aspect::Layout, |grid| {
