@@ -180,6 +180,17 @@ pub(crate) fn issues(client: &Client) -> Result<Vec<Item>> {
     Ok(issues)
 }
 
+/// The open issues with their text, as many as one page holds.
+pub(crate) fn open_issues(client: &Client) -> Result<Vec<Issue>> {
+    let url = format!(
+        "{}/issues?state=open&type=issues&sort=recentupdate&limit={PAGE}",
+        repo(client)
+    );
+    let mut issues = github::read_issues_page(client, &url)?;
+    issues.truncate(PAGE);
+    Ok(issues)
+}
+
 /// The open issues with `label`, oldest first.
 pub(crate) fn labelled_issues(client: &Client, label: &str) -> Result<Vec<Issue>> {
     let url = format!(

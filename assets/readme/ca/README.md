@@ -32,6 +32,7 @@ El Dango reuneix el codi, els agents que el canvien i tot el que els envolta en 
   - [Traspassar un fil](#traspassar-un-fil)
   - [Comptes](#comptes)
 - [Software Factory](#software-factory)
+- [Automatització](#automatització)
 - [App per a l’iPhone](#app-per-a-liphone)
   - [Instal·lar l’app a l’iPhone](#installar-lapp-a-liphone)
 - [Editor](#editor)
@@ -61,8 +62,9 @@ El Dango reuneix el codi, els agents que el canvien i tot el que els envolta en 
 - **Tots els agents en una línia de temps.** Claude amb la seva pròpia ordre `claude`, Codex, Antigravity i OpenCode amb l’Agent Client Protocol, més des del registre ACP, i un agent integrat a l’app per a Anthropic, OpenAI, Google Gemini, OpenRouter, Ollama i LM Studio. Respostes, crides a eines, sol·licituds de permís, plans, tasques, subagents i tasques en segon pla tenen el mateix aspecte, sigui quin sigui l’agent.
 - **Revisar i retrocedir.** Abans de cada prompt, el Dango desa un punt de control. El que ha canviat un agent es pot revisar i retrocedir per missatge, i un fil pot treballar en el seu propi worktree de Git i lliurar la feina fusionant o amb cherry-pick.
 - **Agents que fan servir el Dango.** Cada agent rep les eines del Dango sense configurar res: engega altres agents i els segueix, consulta els servidors de llenguatge, mira la teva pàgina en una pestanya de navegador pròpia i llegeix terminals i logs de CI. Tot el que té algun efecte t’ho pregunta primer. Un fil que arriba al límit continua amb un altre agent.
-- **Espais de treball, locals i remots.** Cada projecte és un espai de treball a la barra lateral de la finestra; un clic hi canvia, i els altres continuen funcionant. Un espai de treball també pot ser en un servidor: el Dango s’hi connecta amb el teu propi `ssh`, hi executa terminals, Git i agents, i en manté una còpia de només lectura al Mac. Fitxers, terminals, pàgines web, fils d’IA, diffs i previsualitzacions són pestanyes de macOS, i una pestanya es divideix en àrees. La barra lateral conté Espais de treball, Fitxers, Cerca, Agents, Software Factory, Git, Proves, Depura, Contenidors i CI.
+- **Espais de treball, locals i remots.** Cada projecte és un espai de treball a la barra lateral de la finestra; un clic hi canvia, i els altres continuen funcionant. Un espai de treball també pot ser en un servidor: el Dango s’hi connecta amb el teu propi `ssh`, hi executa terminals, Git i agents, i en manté una còpia de només lectura al Mac. Fitxers, terminals, pàgines web, fils d’IA, diffs i previsualitzacions són pestanyes de macOS, i una pestanya es divideix en àrees. La barra lateral conté Espais de treball, Fitxers, Cerca, Agents, Software Factory, Automatització, Git, Proves, Depura, Contenidors i CI.
 - **La Software Factory.** Una ordre de treball és un objectiu amb criteris que es poden comprovar. Agents amb rols fixos la planifiquen, la construeixen i la revisen en el seu propi worktree; tu n’aproves el pla i n’acceptes el resultat, i no es fusiona res sense tu.
+- **L’automatització.** El prompt d’un agent, un script o una ordre de treball a les hores que fixis, en aquest Mac o en un servidor, també amb el Dango tancat. Les issues de GitHub i GitLab només es duen a terme després que un mantenidor hi hagi donat el vistiplau.
 - **L’app per a l’iPhone.** Els teus espais de treball, fils d’agents, ordres de treball, Git, CI, terminals i fitxers al telèfon, a través del teu propi iCloud: respon la pregunta d’un agent, envia un prompt, mira què ha canviat o parla amb l’app al cotxe. Encara no és a l’App Store; consulta [Instal·lar l’app a l’iPhone](#installar-lapp-a-liphone).
 - **Un editor de codi de debò.** Colors de sintaxi, diversos punts d’inserció, plegat, `.editorconfig`, servidors de llenguatge per a 21 llenguatges amb compleció, anar a la definició, referències, canvi de nom, correccions ràpides i jerarquies, i prediccions mentre escrius de GitHub Copilot o d’un model local.
 - **Depurador, Git i CI integrats.** Punts d’interrupció i execució pas a pas per a Rust, C, C++, Swift, Go, JavaScript, TypeScript i Python; preparar fragments solts, branques, stashes, conflictes i un graf de commits; execucions, jobs i logs de GitHub Actions i GitLab CI.
@@ -148,7 +150,7 @@ Els agents dels teus fils reben les eines pròpies del Dango en engegar-se, a tr
 - troba definicions, usos, cridadors, tipus, implementacions, documentació i problemes amb els servidors de llenguatge que ha instal·lat el Dango, engegant el que cal si no n’hi ha cap en marxa, canvia noms a tot el projecte, formata i mou fitxers juntament amb les seves importacions;
 - executa les teves proves al tauler Proves i fa servir el depurador: punts d’interrupció, execució pas a pas, variables i expressions, en una sessió que tu veus;
 - fa servir un navegador propi amb fins a vuit pestanyes i cap dels teus inicis de sessió: llegeix pàgines, hi fa clic, arrossega, escriu, emplena formularis, respon als diàlegs, puja i baixa fitxers, executa JavaScript, llegeix la consola i les sol·licituds de xarxa, respon les sol·licituds en lloc del servidor i mostra una pàgina en una altra mida, en mode fosc o com el navegador d’un iPhone. Fa imatges de la pàgina, sencera o d’un sol element, i desa PDF. Un agent en un espai de treball remot hi obre el `localhost` de la seva pròpia màquina;
-- obre terminals, hi escriu i els tanca, fa commits i push, torna a executar jobs de CI, dirigeix les ordres de treball i, en servidors sense Mac, configura automatitzacions.
+- obre terminals, hi escriu i els tanca, fa commits i push, torna a executar jobs de CI, dirigeix les ordres de treball i configura automatitzacions.
 
 Llegir al projecte propi de l’agent no pregunta res. Engegar agents, executar proves i programes, llegir un altre projecte i cada lloc web fora d’aquest Mac es pregunten una vegada per projecte, i les pàgines incrustades d’altres llocs es queden buides fins que se’n permet el lloc; els terminals, els commits, els push, la CI, les ordres de treball, les automatitzacions i cada pujada a un lloc web es pregunten cada vegada. Només es poden pujar fitxers del projecte o de la carpeta pròpia del navegador, i cap que sembli contenir claus o contrasenyes. Cap eina no respon sol·licituds de permís, no accepta ordres de treball, no confia en una carpeta ni canvia la configuració de seguretat. El que has permès es pot retirar a **Configuració › Agents**, on també es poden desactivar les eines, el navegador, els servidors de llenguatge i les proves amb el depurador per separat.
 
@@ -164,9 +166,24 @@ Claude, Codex, OpenCode i Antigravity també poden fer servir les eines des de q
 
 ## Software Factory
 
-La Software Factory (⌘9) executa ordres de treball: un objectiu amb criteris que es poden comprovar, escrit a mà o pres d’un issue amb **Converteix en ordre de treball** al tauler de CI. **Arxiu › Nova ordre de treball…** obre un esborrany, que admet fitxers, imatges i text, revisats abans per buscar-hi secrets. Amb planificació, un planificador escriu l’especificació, et pot fer preguntes o dividir l’objectiu en dues a vuit subordres, i tu l’aproves; directament, el constructor comença tot seguit. Agents amb rols fixos, planificador, constructor, revisor i ajudant, treballen en el seu propi worktree de Git, i les comprovacions del projecte i el revisor s’executen abans que vegis el resultat.
+La Software Factory (⌘9) executa ordres de treball: un objectiu amb criteris que es poden comprovar, escrit a mà o pres d’un issue amb **Converteix en ordre de treball** al tauler de CI. **Arxiu › Nova ordre de treball…** obre un esborrany, que admet fitxers, imatges i text, revisats abans per buscar-hi secrets. Amb planificació, un planificador escriu l’especificació, et pot fer preguntes o dividir l’objectiu en dues a vuit subordres, i tu l’aproves; directament, el constructor comença tot seguit. Una ordre simple és la via lleugera per a coses petites: un sol agent sense planificador ni revisor, criteris només si vols, i després les comprovacions del projecte i la teva acceptació. Agents amb rols fixos, planificador, constructor, revisor i ajudant, treballen en el seu propi worktree de Git, i les comprovacions del projecte i el revisor s’executen abans que vegis el resultat.
 
 La pestanya de l’ordre de treball mostra el que s’executa ara, el diff amb acceptar i descartar per fragment, i l’informe de proves. Tu acceptes el resultat, i només llavors es fusiona; si ho demanes, la factory envia la branca, obre una pull request o merge request i comenta l’issue, després que gitleaks no hi hagi trobat cap secret. La primera ordre de treball d’un projecte configura la factory amb una execució de prova, i només una de verda escriu `.dango/factory.toml`. **Configuració › Software Factory** estableix el pressupost per ordre de treball, quantes se n’executen alhora i si les pausades es reprenen després d’un reinici.
+
+## Automatització
+
+El tauler Automatització llista el que s’executa sol al projecte, cada entrada amb un interruptor, la pròxima hora i com va anar l’última vegada. En seleccionar‑ne una s’obre una pestanya on la configures, l’executes ara i llegeixes les seves últimes 30 execucions. Una automatització és una d’aquestes quatre coses:
+
+- **un prompt** per a un agent en una pestanya pròpia, en el mode de permisos que triïs;
+- **un script** amb l’entorn del teu shell d’inici de sessió;
+- **una ordre de treball** de la Software Factory, simple o amb planificador i revisor; no se’n crea cap mentre l’anterior encara estigui oberta;
+- **issues amb vistiplau** de GitHub, GitLab, Forgejo o Gitea, fins al nombre per execució que fixis, cadascuna com a ordre simple.
+
+S’executa cada tants minuts, en dies de la setmana, un cop al mes o una sola vegada. L’executa Dango Server, en aquest Mac o al servidor d’un espai de treball remot, de manera que el Dango pot estar tancat; un Mac que estava en repòs a l’hora prevista recupera l’execució una vegada en reactivar‑se. Cada execució té una durada màxima, una automatització que falla tres vegades seguides es desactiva, i **Posa‑ho tot en pausa** atura totes les planificacions del servidor.
+
+El que et necessita és a dalt del tauler, sota **T’està esperant**: preguntes, canvis per acceptar, errors i troballes. Un agent que no ha trobat res a comunicar es queda callat.
+
+**Una issue només es duu a terme després que un mantenidor hi hagi donat el vistiplau.** O el dones tu al tauler després de llegir‑ne el text, o bé, si ho permets per al projecte, el dona una etiqueta a GitHub i GitLab. El Dango comprova llavors qui ha posat l’etiqueta, que aquesta persona sigui ara mantenidor o superior i que el títol i el text no hagin canviat des de llavors; si alguna d’aquestes coses no es pot saber, la issue espera el teu clic. Els comentaris no es llegeixen mai, i res no va al repositori abans que ho acceptis. Els scripts i els prompts s’executen amb els teus permisos i sense sandbox; per treballar amb text d’altres persones, fes servir una ordre de treball.
 
 ## App per a l’iPhone
 
@@ -407,9 +424,9 @@ Claude desa les seves pròpies sessions a `~/.claude/projects`; el Dango les lle
 ## Limitacions conegudes
 
 - **Sense App Sandbox** per a l’app mateixa, ja que terminals, Git, servidors de llenguatge i agents l’heretarien; una carpeta ha de ser de confiança abans que s’executi res del que configura. Antigravity i OpenCode no tenen cap sandbox que el Dango pugui activar.
-- **Els espais de treball remots** no ofereixen ni la Software Factory, ni l’agent propi, ni worktrees per als fils, ni la previsualització en directe de pàgines estàtiques.
+- **Els espais de treball remots** no ofereixen ni l’agent propi, ni worktrees per als fils, ni la previsualització en directe de pàgines estàtiques.
 - **Les eines per als agents** continuen funcionant amb el Dango tancat, també en espais de treball remots; una pregunta per a tu espera llavors al fil. Només el navegador, mostrar fitxers, els servidors de llenguatge, les proves i el depurador necessiten l’app oberta. Les ordres de treball no reben eines.
-- **La Software Factory** només s’executa en aquest Mac, i els seus worktrees es troben a la carpeta de dades de l’app.
+- **La Software Factory** necessita bubblewrap (`bwrap`) en un servidor Linux, i els seus worktrees es troben a la carpeta de dades de l’app.
 - **L’app per a l’iPhone** encara no és a l’App Store, necessita el Mac despert amb el Dango en execució, i no té widget ni permet escriure tecla a tecla en un terminal.
 - **Les xifres d’ús i el desglossament del context de Claude** depenen de parts del seu protocol marcades com a experimentals, i s’amaguen quan falten.
 - **Retrocedir la conversa** funciona amb Claude, Codex i OpenCode; amb els altres agents només retrocedeix el codi.

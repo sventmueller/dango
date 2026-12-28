@@ -32,6 +32,7 @@ A Dango a kódot, az azt módosító ügynököket és mindent, ami körülött�
   - [Egy szál átadása](#egy-szál-átadása)
   - [Fiókok](#fiókok)
 - [Software Factory](#software-factory)
+- [Automatizálás](#automatizálás)
 - [iPhone-app](#iphone-app)
   - [Az app telepítése az iPhone-ra](#az-app-telepítése-az-iphone-ra)
 - [Szerkesztő](#szerkesztő)
@@ -61,8 +62,9 @@ A Dango a kódot, az azt módosító ügynököket és mindent, ami körülött�
 - **Minden ügynök egy idővonalon.** A Claude a saját `claude` parancsán keresztül, a Codex, az Antigravity és az OpenCode az Agent Client Protocolon keresztül, további ügynökök az ACP-jegyzékből, valamint egy az appba épített ügynök az Anthropichoz, az OpenAI-hoz, a Google Geminihez, az OpenRouterhez, az Ollamához és az LM Studióhoz. A válaszok, eszközhívások, engedélykérések, tervek, teendők, alügynökök és háttérfeladatok ugyanúgy néznek ki, bármelyik ügynök fut is.
 - **Átnézés és visszatekerés.** A Dango minden prompt előtt visszaállítási pontot ment. Amit egy ügynök módosított, az üzenetenként átnézhető és visszatekerhető, egy szál pedig dolgozhat saját Git-worktree-ben, és összefésüléssel vagy cherry-pickkel adhatja át a munkáját.
 - **Ügynökök, amelyek használják a Dangót.** Minden ügynök beállítás nélkül megkapja a Dango eszközeit: más ügynököket indít és követ, lekérdezi a nyelvi szervereket, saját böngészőlapon megnézi az Ön oldalát, és olvassa a terminálokat és a CI-naplókat. Aminek hatása van, ahhoz előbb engedélyt kér Öntől. A korlátját elérő szál egy másik ügynökkel folytatódik.
-- **Munkaterületek, helyben és távolról.** Minden projekt egy munkaterület az ablak oldalsávjában; egy kattintással vált, a többi pedig tovább fut. Egy munkaterület szerveren is lehet: a Dango a saját `ssh`-jával csatlakozik, ott futtatja a terminálokat, a Gitet és az ügynököket, a Macen pedig írásvédett másolatot tart. A fájlok, terminálok, böngészőoldalak, AI-szálak, különbségnézetek és előnézetek macOS-lapok, egy lap pedig ablaktáblákra osztható. Az oldalsávon a Munkaterületek, Fájlok, Keresés, Ügynökök, Software Factory, Git, Tesztek, Hibakeresés, Konténerek és CI található.
+- **Munkaterületek, helyben és távolról.** Minden projekt egy munkaterület az ablak oldalsávjában; egy kattintással vált, a többi pedig tovább fut. Egy munkaterület szerveren is lehet: a Dango a saját `ssh`-jával csatlakozik, ott futtatja a terminálokat, a Gitet és az ügynököket, a Macen pedig írásvédett másolatot tart. A fájlok, terminálok, böngészőoldalak, AI-szálak, különbségnézetek és előnézetek macOS-lapok, egy lap pedig ablaktáblákra osztható. Az oldalsávon a Munkaterületek, Fájlok, Keresés, Ügynökök, Software Factory, Automatizálás, Git, Tesztek, Hibakeresés, Konténerek és CI található.
 - **A Software Factory.** A munkarendelés egy cél ellenőrizhető kritériumokkal. Rögzített szerepű ügynökök tervezik meg, építik fel és ellenőrzik egy saját worktree-ben; Ön jóváhagyja a tervet és elfogadja az eredményt, Ön nélkül pedig semmi sem kerül összefésülésre.
+- **Automatizálás.** Egy ügynöknek szóló prompt, egy szkript vagy egy munkarendelés az Ön által megadott időpontokban, ezen a Macen vagy egy szerveren, akkor is, ha a Dango be van zárva. A GitHub és a GitLab issue-i csak azután valósulnak meg, hogy egy maintainer zöld utat adott nekik.
 - **Az iPhone-app.** A munkaterületei, ügynökszálai, munkarendelései, a Git, a CI, a terminálok és a fájlok a telefonon, a saját iCloudján keresztül: válaszoljon egy ügynök kérdésére, küldjön promptot, nézze meg, mit módosított, vagy beszéljen az appal az autóban. Még nincs az App Store-ban; lásd: [Az app telepítése az iPhone-ra](#az-app-telepítése-az-iphone-ra).
 - **Valódi kódszerkesztő.** Szintaxisszínezés, több kurzor, összecsukás, `.editorconfig`, nyelvi szerverek 21 nyelvhez kiegészítéssel, ugrással a definícióra, hivatkozásokkal, átnevezéssel, gyorsjavításokkal és hierarchiákkal, valamint szerkesztési előrejelzések a GitHub Copilottól vagy egy helyi modelltől.
 - **Beépített hibakereső, Git és CI.** Töréspontok és léptetés Rust, C, C++, Swift, Go, JavaScript, TypeScript és Python nyelvhez; egyes blokkok előkészítése, ágak, stashek, ütközések és commitgráf; futások, jobok és naplók a GitHub Actionsből és a GitLab CI-ból.
@@ -148,7 +150,7 @@ A szálai ügynökei induláskor megkapják a Dango saját eszközeit egy `dango
 - a Dango által telepített nyelvi szerverekkel definíciókat, használatokat, hívókat, típusokat, implementációkat, dokumentációt és problémákat keres (ha egy sem fut, elindítja a megfelelőt), projektszinten átnevez, formáz, és a fájlokat az importjaikkal együtt mozgatja át;
 - lefuttatja a teszteket a Tesztek panelen, és használja a hibakeresőt: töréspontok, léptetés, változók és kifejezések egy olyan munkamenetben, amelyet Ön is követ;
 - saját böngészőt használ legfeljebb nyolc lappal, az Ön bejelentkezései nélkül: oldalakat olvas, kattint, húz, gépel, űrlapokat tölt ki, párbeszédablakokra válaszol, fájlokat tölt fel és le, JavaScriptet futtat, olvassa a konzolt és a hálózati kéréseket, a szerver helyett válaszol a kérésekre, és egy oldalt más méretben, sötét módban vagy egy iPhone böngészőjeként jelenít meg. Képeket készít az oldalról, az egészről vagy egyetlen eleméről, és PDF-eket ment. Távoli munkaterületen az ügynök a saját gépe `localhost` címét nyitja meg benne;
-- terminálokat nyit, gépel beléjük és bezárja őket, commitol, pushol, újra futtat CI-jobokat, irányítja a munkarendeléseket, és a Mac nélküli szervereken automatizálásokat állít be.
+- terminálokat nyit, gépel beléjük és bezárja őket, commitol, pushol, újra futtat CI-jobokat, irányítja a munkarendeléseket, és automatizálásokat állít be.
 
 Az ügynök saját projektjében az olvasás semmit sem kérdez. Az ügynökök indítása, a tesztek és programok futtatása, egy másik projekt olvasása és minden ezen a Macen kívüli webhely projektenként egyszer kérdez rá, a más webhelyekről beágyazott oldalak pedig üresek maradnak, amíg a webhelyüket nem engedélyezi; a terminálok, commitok, pushok, a CI, a munkarendelések, az automatizálások és minden egyes feltöltés egy webhelyre minden alkalommal rákérdeznek. A feltöltés csak a projekt vagy a böngésző saját mappájának fájljait fogadja el, és egyet sem, amely kulcsnak vagy jelszónak látszik. Egyetlen eszköz sem válaszol engedélykérésekre, nem fogad el munkarendelést, nem nyilvánít megbízhatóvá mappát, és nem módosít biztonsági beállítást. Amit engedélyezett, a **Beállítások › Ügynökök** lapon visszavonható, és ugyanitt az eszközök ki is kapcsolhatók, a böngésző, a nyelvi szerverek, valamint a tesztek a hibakeresővel együtt külön-külön.
 
@@ -164,9 +166,24 @@ A **Beállítások › Ügynökök › Több fiók használata** fiókmenüt ad 
 
 ## Software Factory
 
-A Software Factory (⌘9) munkarendeléseket hajt végre: egy célt ellenőrizhető kritériumokkal, kézzel megírva vagy egy issue-ból átvéve a CI-panel **Átvétel munkarendelésként** parancsával. A **Fájl › Új munkarendelés…** piszkozatot nyit, amely fájlokat, képeket és szöveget fogad, előbb titkok szempontjából ellenőrizve. Tervezéssel egy tervező megírja a specifikációt, kérdéseket tehet fel Önnek, vagy a célt két–nyolc alrendelésre bonthatja, Ön pedig jóváhagyja; közvetlenül az építő azonnal elkezdi. A rögzített szerepű ügynökök – tervező, építő, ellenőr és segítő – saját Git-worktree-ben dolgoznak, és a projekt ellenőrzései és az ellenőr lefutnak, mielőtt Ön látná az eredményt.
+A Software Factory (⌘9) munkarendeléseket hajt végre: egy célt ellenőrizhető kritériumokkal, kézzel megírva vagy egy issue-ból átvéve a CI-panel **Átvétel munkarendelésként** parancsával. A **Fájl › Új munkarendelés…** piszkozatot nyit, amely fájlokat, képeket és szöveget fogad, előbb titkok szempontjából ellenőrizve. Tervezéssel egy tervező megírja a specifikációt, kérdéseket tehet fel Önnek, vagy a célt két–nyolc alrendelésre bonthatja, Ön pedig jóváhagyja; közvetlenül az építő azonnal elkezdi. Az egyszerű munkarendelés a könnyű út az apróságokhoz: egy ügynök tervező és ellenőr nélkül, kritériumok csak ha szeretné, majd a projekt ellenőrzései és az Ön elfogadása. A rögzített szerepű ügynökök – tervező, építő, ellenőr és segítő – saját Git-worktree-ben dolgoznak, és a projekt ellenőrzései és az ellenőr lefutnak, mielőtt Ön látná az eredményt.
 
 A munkarendelés lapja mutatja, mi fut éppen, a különbségeket blokkonkénti elfogadással és elvetéssel, valamint a tesztjelentést. Az eredményt Ön fogadja el, és csak ezután kerül összefésülésre; kérésre a gyár pusholja az ágat, pull vagy merge requestet nyit, és megjegyzést fűz az issue-hoz, miután a gitleaks nem talált titkot. Egy projekt első munkarendelése próbafuttatással állítja be a gyárat, és csak a sikeres írja meg a `.dango/factory.toml` fájlt. A **Beállítások › Software Factory** megadja a munkarendelésenkénti keretet, azt, hogy egyszerre hány fut, és hogy a szüneteltetettek folytatódnak-e újraindítás után.
+
+## Automatizálás
+
+Az Automatizálás panel felsorolja, mi fut magától a projektben, mindegyiket egy kapcsolóval, a következő időpontjával és azzal, hogyan sikerült legutóbb. Ha kiválaszt egyet, megnyílik egy lap, ahol beállíthatja, azonnal lefuttathatja, és elolvashatja az utolsó 30 futását. Egy automatizálás négyféle lehet:
+
+- **prompt** egy ügynöknek, saját lapon, az Ön által választott engedélymódban;
+- **szkript** a bejelentkezési shell környezetével;
+- a Software Factory **munkarendelése**, egyszerű vagy tervezővel és ellenőrrel; amíg az előző nyitva van, nem jön létre új;
+- a GitHub, a GitLab, a Forgejo vagy a Gitea **zöld utat kapott issue-i**, futásonként legfeljebb a megadott számban, mindegyik egyszerű munkarendelésként.
+
+Megadott percenként, a hét napjain, havonta egyszer vagy egyetlen alkalommal fut. A Dango Server futtatja, ezen a Macen vagy egy távoli munkaterület szerverén, így maga a Dango be lehet zárva; az a Mac, amely átaludt egy időpontot, ébredéskor egyszer pótolja. Egy futásnak van leghosszabb időtartama, az egymás után háromszor sikertelen automatizálás kikapcsolja magát, az **Összes szüneteltetése** pedig a szerver minden ütemezését visszatartja.
+
+Ami Önre vár, a panel tetején áll az **Önre vár** alatt: kérdések, elfogadandó módosítások, hibák és megállapítások. Az az ügynök, amelyik nem talált jelentenivalót, csendben marad.
+
+**Egy issue csak azután valósul meg, hogy egy maintainer zöld utat adott neki.** Vagy Ön ad zöld utat a panelen, miután elolvasta a szövegét, vagy, ha ezt a projektben engedélyezi, egy címke teszi meg a GitHubon és a GitLabon. A Dango ilyenkor ellenőrzi, ki tette ki a címkét, hogy ez a személy most legalább maintainer, és hogy a cím és a szöveg azóta nem változott; ha ezek bármelyike nem állapítható meg, az issue az Ön kattintására vár. A megjegyzéseket soha nem olvassa el, és semmi nem kerül a tárolóba, mielőtt Ön el nem fogadta. A szkriptek és promptok az Ön jogosultságaival, homokozó nélkül futnak; mások szövegén végzett munkához válasszon munkarendelést.
 
 ## iPhone-app
 
@@ -407,8 +424,8 @@ A Claude a saját munkameneteit a `~/.claude/projects` alatt tárolja; a Dango b
 ## Ismert korlátok
 
 - **Nincs App Sandbox** magához az apphoz, mivel a terminálok, a Git, a nyelvi szerverek és az ügynökök örökölnék; egy mappában meg kell bízni, mielőtt bármi lefutna, amit beállít. Az Antigravity és az OpenCode nem rendelkezik olyan homokozóval, amelyet a Dango bekapcsolhatna.
-- **A távoli munkaterületek** nem kínálják sem a Software Factoryt, sem a beépített ügynököt, sem a szálak worktree-jeit, sem a statikus oldalak élő előnézetét.
-- **A Software Factory** csak ezen a Macen fut, worktree-jei pedig az app adatmappájában vannak.
+- **A távoli munkaterületek** nem kínálják sem a beépített ügynököt, sem a szálak worktree-jeit, sem a statikus oldalak élő előnézetét.
+- **A Software Factory**-nak Linux-szerveren bubblewrap (`bwrap`) kell, worktree-jei pedig az app adatmappájában vannak.
 - **Az ügynököknek szánt eszközök** a Dango bezárt állapotában is működnek, távoli munkaterületeken is; az Önnek szóló kérdés ilyenkor a szálban várakozik. Csak a böngészőnek, a fájlok megjelenítésének, a nyelvi szervereknek, a teszteknek és a hibakeresőnek van szükségük a megnyitott appra. A munkarendelések nem kapnak eszközöket.
 - **Az iPhone-app** még nincs az App Store-ban, ébren lévő Macet igényel, amelyen fut a Dango, és nincs hozzá widget, sem billentyűnkénti gépelés a terminálba.
 - **A Claude használati adatai és kontextuslebontása** a protokolljának kísérletiként jelölt részeire támaszkodnak, és rejtve maradnak, ha ezek hiányoznak.

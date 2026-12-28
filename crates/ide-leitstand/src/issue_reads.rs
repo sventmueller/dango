@@ -6,6 +6,8 @@ use std::path::PathBuf;
 
 use ide_factory::OrderId;
 
+use super::releases::Judged;
+
 /// Where intake stands for each folder, while the app runs.
 #[derive(Default)]
 pub(super) struct Intake {
@@ -22,6 +24,9 @@ pub(super) struct FolderIntake {
     pub(super) failure: Option<String>,
     /// The orders whose issue is being read again.
     pub(super) checking: BTreeSet<OrderId>,
+    /// The issues whose orders are on their way, which the record of taken ones on disk may not name yet.
+    pub(super) claimed: BTreeSet<String>,
+    pub(super) judged: Judged,
 }
 
 /// How long the reads are held back by a rate limit that does not say until when, in seconds.
@@ -33,6 +38,11 @@ impl FolderIntake {
         let may = !self.reading && now >= self.not_before;
         self.reading |= may;
         may
+    }
+
+    /// Whether a rate limit holds the folder's reads back at `now`.
+    pub(super) fn held(&self, now: i64) -> bool {
+        now < self.not_before
     }
 
     /// Whether the issue of `order` may be read again at `now`; if so, its read counts as on its way.

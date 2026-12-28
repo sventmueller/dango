@@ -230,3 +230,16 @@ fn the_defaults_carry_the_gate_sandbox() {
     form.set_gate_sandbox(GateSandbox::Off);
     assert_eq!(form.defaults().gate_sandbox(), GateSandbox::Off);
 }
+
+#[test]
+fn a_label_releases_issues_only_where_the_file_says_so() {
+    let text = "[intake]\nlabel = \"factory\"\nauthors = [\"octo\"]\n";
+    let mut file = ProjectFile::new(Some(text.into()), false, UserDefaults::default());
+    assert_eq!(file.choice(ProjectValue::LabelReleases), (0, Origin::Default));
+    assert!(file.intake_words().contains("factory"));
+    file.set_choice(ProjectValue::LabelReleases, 1).unwrap();
+    assert_eq!(file.label_releases(), (true, Origin::File));
+    assert!(file.text().contains("label_releases = true"), "{}", file.text());
+    file.reset(ProjectValue::LabelReleases).unwrap();
+    assert_eq!(file.text(), text);
+}

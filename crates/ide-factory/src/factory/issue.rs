@@ -28,7 +28,8 @@ impl Factory {
         };
         let criteria = updated_criteria(order.criteria(), &origin.body, &body);
         let changed = criteria != order.criteria();
-        let taken = IssueOrigin::freeze(&origin.url, origin.number, origin.author.as_deref(), &body);
+        let taken =
+            IssueOrigin::freeze(&origin.url, origin.number, origin.author.as_deref(), &body).titled(&origin.title);
         self.ledger.emit(cx, id, Event::IssueTaken { origin: taken });
         if changed {
             self.ledger.emit(cx, id, Event::CriteriaChanged { criteria });

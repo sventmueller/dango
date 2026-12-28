@@ -32,6 +32,7 @@ Dango bringt den Code, die Agenten, die ihn ändern, und alles drumherum in ein 
   - [Einen Thread weitergeben](#einen-thread-weitergeben)
   - [Konten](#konten)
 - [Software Factory](#software-factory)
+- [Automation](#automation)
 - [iPhone-App](#iphone-app)
   - [Die App auf dein iPhone bringen](#die-app-auf-dein-iphone-bringen)
 - [Editor](#editor)
@@ -61,8 +62,9 @@ Dango bringt den Code, die Agenten, die ihn ändern, und alles drumherum in ein 
 - **Jeder Agent in einer Zeitleiste.** Claude über seinen eigenen Befehl `claude`, Codex, Antigravity und OpenCode über das Agent Client Protocol, weitere aus dem ACP-Register und ein in die App eingebauter Agent für Anthropic, OpenAI, Google Gemini, OpenRouter, Ollama und LM Studio. Antworten, Werkzeugaufrufe, Freigabe-Anfragen, Pläne, To-dos, Subagenten und Hintergrundaufgaben sehen gleich aus, welcher Agent auch läuft.
 - **Prüfen und zurückspulen.** Vor jedem Prompt legt Dango einen Sicherungspunkt an. Was ein Agent geändert hat, lässt sich je Nachricht prüfen und zurückspulen, und ein Thread kann in einem eigenen Git-Worktree arbeiten und seine Arbeit per Merge oder Cherry-Pick übergeben.
 - **Agenten, die Dango nutzen.** Jeder Agent bekommt ohne Einrichtung die Werkzeuge von Dango: Er startet und verfolgt andere Agenten, fragt die Sprachserver, sieht sich deine Seite in einem eigenen Browser-Tab an und liest Terminals und CI-Logs. Alles, was etwas bewirkt, fragt dich vorher. Ein Thread an seinem Limit macht mit einem anderen Agenten weiter.
-- **Arbeitsbereiche, lokal und entfernt.** Jedes Projekt ist ein Arbeitsbereich in der Seitenleiste des Fensters; ein Klick wechselt, und die anderen laufen weiter. Ein Arbeitsbereich kann auch auf einem Server liegen: Dango verbindet sich mit deinem eigenen `ssh`, führt Terminals, Git und Agenten dort aus und hält eine schreibgeschützte Kopie auf dem Mac. Dateien, Terminals, Browserseiten, AI-Threads, Diffs und Vorschauen sind macOS-Tabs, und ein Tab teilt sich in Bereiche. Die Seitenleiste enthält Arbeitsbereiche, Dateien, Suche, Agenten, Software Factory, Git, Tests, Debuggen, Container und CI.
+- **Arbeitsbereiche, lokal und entfernt.** Jedes Projekt ist ein Arbeitsbereich in der Seitenleiste des Fensters; ein Klick wechselt, und die anderen laufen weiter. Ein Arbeitsbereich kann auch auf einem Server liegen: Dango verbindet sich mit deinem eigenen `ssh`, führt Terminals, Git und Agenten dort aus und hält eine schreibgeschützte Kopie auf dem Mac. Dateien, Terminals, Browserseiten, AI-Threads, Diffs und Vorschauen sind macOS-Tabs, und ein Tab teilt sich in Bereiche. Die Seitenleiste enthält Arbeitsbereiche, Dateien, Suche, Agenten, Software Factory, Automation, Git, Tests, Debuggen, Container und CI.
 - **Die Software Factory.** Ein Auftrag ist ein Ziel mit Kriterien, die sich prüfen lassen. Agenten in festen Rollen planen, bauen und prüfen ihn in einem eigenen Worktree; du gibst den Plan frei und nimmst das Ergebnis ab, und nichts wird ohne dich gemergt.
+- **Automation.** Ein Prompt an einen Agenten, ein Skript oder ein Auftrag zu den Zeiten, die du festlegst, auf diesem Mac oder auf einem Server, auch wenn Dango beendet ist. Issues von GitHub und GitLab werden erst umgesetzt, wenn ein Maintainer sie freigegeben hat.
 - **Die iPhone-App.** Deine Arbeitsbereiche, Agenten-Threads, Aufträge, Git, CI, Terminals und Dateien auf dem Telefon, über dein eigenes iCloud: Beantworte die Frage eines Agenten, schick einen Prompt, sieh dir an, was er geändert hat, oder sprich im Auto mit der App. Im App Store ist sie noch nicht; siehe [Die App auf dein iPhone bringen](#die-app-auf-dein-iphone-bringen).
 - **Ein echter Code-Editor.** Syntaxfarben, mehrere Einfügemarken, Faltung, `.editorconfig`, Sprachserver für 21 Sprachen mit Vervollständigung, Gehe zu Definition, Referenzen, Umbenennen, Schnellkorrekturen und Hierarchien, dazu Vorhersagen beim Tippen von GitHub Copilot oder einem lokalen Modell.
 - **Debugger, Git und CI eingebaut.** Haltepunkte und Schrittbetrieb für Rust, C, C++, Swift, Go, JavaScript, TypeScript und Python; einzelne Abschnitte vormerken, Branches, Stashes, Konflikte und ein Commit-Graph; Läufe, Jobs und Logs aus GitHub Actions und GitLab CI.
@@ -148,7 +150,7 @@ Die Agenten deiner Threads bekommen beim Start die eigenen Werkzeuge von Dango, 
 - Definitionen, Verwendungen, Aufrufer, Typen, Implementierungen, Dokumentation und Probleme finden, mit den Sprachservern, die Dango installiert hat (läuft keiner, startet der passende), projektweit umbenennen, formatieren und Dateien samt ihrer Importe verschieben;
 - deine Tests im Panel „Tests“ ausführen und den Debugger nutzen: Haltepunkte, Einzelschritte, Variablen und Ausdrücke, in einer Sitzung, der du zusiehst;
 - einen eigenen Browser mit bis zu acht Tabs und ohne deine Anmeldungen nutzen: Er liest Seiten, klickt, zieht, tippt, füllt Formulare aus, beantwortet Dialoge, lädt Dateien hoch und herunter, führt JavaScript aus, liest die Konsole und die Netzwerkanfragen, beantwortet Anfragen an Stelle des Servers und zeigt eine Seite in anderer Größe, dunkel oder wie der Browser eines iPhones. Er nimmt Bilder der Seite auf, ganz oder von einem einzelnen Element, und sichert PDFs. Ein Agent in einem entfernten Arbeitsbereich öffnet dort das `localhost` seiner eigenen Maschine;
-- Terminals öffnen, in sie tippen und sie schließen, committen, pushen, CI-Jobs erneut ausführen, Aufträge steuern und auf Servern ohne Mac Automationen einrichten.
+- Terminals öffnen, in sie tippen und sie schließen, committen, pushen, CI-Jobs erneut ausführen, Aufträge steuern und Automationen einrichten.
 
 Lesen im eigenen Projekt des Agenten fragt nichts. Das Starten von Agenten, das Ausführen von Tests und Programmen, das Lesen eines anderen Projekts und jede Website außerhalb dieses Macs fragen einmal je Projekt, und eingebettete Seiten anderer Websites bleiben leer, bis ihre Website erlaubt ist; Terminals, Commits, Pushes, CI, Aufträge, Automationen und jeder Upload auf eine Website fragen jedes Mal. Hochgeladen werden nur Dateien des Projekts oder aus dem eigenen Ordner des Browsers, und keine, die nach Schlüsseln oder Passwörtern aussehen. Kein Werkzeug beantwortet Freigabe-Anfragen, nimmt Aufträge ab, vertraut einem Ordner oder ändert Sicherheitseinstellungen. Was du erlaubt hast, kannst du unter **Einstellungen › Agenten** zurücknehmen, wo sich auch die Werkzeuge abschalten lassen, Browser, Sprachserver sowie Tests mit Debugger getrennt.
 
@@ -164,9 +166,24 @@ Claude, Codex, OpenCode und Antigravity können die Werkzeuge auch aus jedem and
 
 ## Software Factory
 
-Die Software Factory (⌘9) führt Aufträge aus: ein Ziel mit Kriterien, die sich prüfen lassen, von Hand geschrieben oder mit **Als Auftrag übernehmen** im CI-Panel aus einem Issue übernommen. **Ablage › Neuer Auftrag …** öffnet einen Entwurf, der Dateien, Bilder und Text aufnimmt, die zuerst auf Secrets geprüft werden. Mit Planung schreibt ein Planer die Spezifikation, stellt dir vielleicht Fragen oder teilt das Ziel in zwei bis acht Teilaufträge, und du gibst sie frei; direkt fängt der Builder sofort an. Agenten in festen Rollen, Planer, Builder, Prüfer und Helfer, arbeiten in einem eigenen Git-Worktree, und die Prüfungen des Projekts und der Prüfer laufen, bevor du das Ergebnis siehst.
+Die Software Factory (⌘9) führt Aufträge aus: ein Ziel mit Kriterien, die sich prüfen lassen, von Hand geschrieben oder mit **Als Auftrag übernehmen** im CI-Panel aus einem Issue übernommen. **Ablage › Neuer Auftrag …** öffnet einen Entwurf, der Dateien, Bilder und Text aufnimmt, die zuerst auf Secrets geprüft werden. Mit Planung schreibt ein Planer die Spezifikation, stellt dir vielleicht Fragen oder teilt das Ziel in zwei bis acht Teilaufträge, und du gibst sie frei; direkt fängt der Builder sofort an. Ein Einzelauftrag ist der leichte Weg für Kleines: ein Agent ohne Planer und Prüfer, Kriterien nur, wenn du magst, danach die Prüfungen des Projekts und deine Abnahme. Agenten in festen Rollen, Planer, Builder, Prüfer und Helfer, arbeiten in einem eigenen Git-Worktree, und die Prüfungen des Projekts und der Prüfer laufen, bevor du das Ergebnis siehst.
 
 Der Tab des Auftrags zeigt, was gerade läuft, den Diff mit Übernehmen und Verwerfen je Abschnitt und den Prüfbericht. Du nimmst das Ergebnis ab, und erst dann wird es gemergt; auf Wunsch pusht die Factory den Branch, öffnet einen Pull Request oder Merge Request und kommentiert das Issue, nachdem gitleaks kein Secret gefunden hat. Der erste Auftrag in einem Projekt richtet die Factory mit einem Probelauf ein, und nur ein grüner schreibt `.dango/factory.toml`. **Einstellungen › Software Factory** legt das Budget je Auftrag fest, wie viele gleichzeitig laufen und ob angehaltene nach einem Neustart weiterlaufen.
+
+## Automation
+
+Das Panel „Automation“ zeigt, was im Projekt von selbst läuft, jeweils mit Schalter, nächstem Termin und Ergebnis des letzten Laufs. Ein Klick öffnet einen Tab, in dem du die Automation einrichtest, sofort ausführst und ihre letzten 30 Läufe nachliest. Eine Automation ist eines von vier Dingen:
+
+- **ein Prompt** an einen Agenten in einem eigenen Tab, in dem Freigabemodus, den du wählst;
+- **ein Skript** mit der Umgebung deiner Login-Shell;
+- **ein Auftrag** der Software Factory, als Einzelauftrag oder mit Planer und Prüfer; solange der vorige offen ist, entsteht kein weiterer;
+- **freigegebene Issues** von GitHub, GitLab, Forgejo oder Gitea, je Lauf bis zu der Zahl, die du festlegst, jedes als Einzelauftrag.
+
+Sie läuft alle paar Minuten, an Wochentagen, einmal im Monat oder ein einziges Mal. Ausgeführt wird sie von Dango Server, auf diesem Mac oder auf dem Server eines entfernten Arbeitsbereichs; Dango selbst darf dabei beendet sein. Hat der Mac einen Termin verschlafen, holt er ihn beim Aufwachen einmal nach. Jeder Lauf hat eine Höchstdauer, eine Automation schaltet sich nach drei Fehlläufen in Folge selbst aus, und **Alle pausieren** hält alle Termine des Servers an.
+
+Was dich braucht, steht oben im Panel unter **Wartet auf dich**: Rückfragen, Änderungen zur Abnahme, Fehler und Befunde. Ein Agent, der nichts zu melden hat, bleibt still.
+
+**Ein Issue wird erst umgesetzt, wenn ein Maintainer es freigegeben hat.** Entweder gibst du es im Panel frei, nachdem du seinen Text gelesen hast, oder ein Label auf GitHub oder GitLab gilt als Freigabe, wenn du das für das Projekt erlaubst. Dango prüft dann, wer das Label gesetzt hat, ob diese Person jetzt Maintainer oder höher ist und ob Titel und Text seitdem unverändert sind; lässt sich eines davon nicht feststellen, wartet das Issue auf deinen Klick. Kommentare werden nie gelesen, und nichts geht an das Repository, bevor du es abgenommen hast. Skripte und Prompts laufen mit deinen Rechten und ohne Sandbox; für Arbeit an fremdem Text nimm einen Auftrag.
 
 ## iPhone-App
 
@@ -407,8 +424,8 @@ Claude hält seine eigenen Sitzungen unter `~/.claude/projects`; Dango liest sie
 ## Bekannte Grenzen
 
 - **Keine App Sandbox** für die App selbst, weil Terminals, Git, Sprachserver und Agenten sie erben würden; was ein Ordner einrichtet, läuft erst, wenn du dem Ordner vertraust. Antigravity und OpenCode haben keine Sandbox, die Dango einschalten kann.
-- **Entfernte Arbeitsbereiche** bieten weder die Software Factory noch den eigenen Agenten, Worktrees für Threads oder die Live-Vorschau statischer Seiten.
-- **Die Software Factory** läuft nur auf diesem Mac, und ihre Worktrees liegen im Datenordner der App.
+- **Entfernte Arbeitsbereiche** bieten weder den eigenen Agenten noch Worktrees für Threads oder die Live-Vorschau statischer Seiten.
+- **Die Software Factory** braucht auf einem Linux-Server bubblewrap (`bwrap`), und ihre Worktrees liegen im Datenordner der App.
 - **Werkzeuge für Agenten** arbeiten weiter, wenn Dango geschlossen ist, auch in entfernten Arbeitsbereichen; eine Frage an dich wartet dann im Thread. Nur der Browser, das Zeigen von Dateien, die Sprachserver, Tests und der Debugger brauchen die offene App. Aufträge bekommen keine Werkzeuge.
 - **Die iPhone-App** ist noch nicht im App Store, braucht den Mac wach und mit laufendem Dango und hat kein Widget und keine Eingabe Taste für Taste in ein Terminal.
 - **Nutzungszahlen und Kontext-Aufschlüsselung von Claude** beruhen auf Teilen seines Protokolls, die als experimentell gekennzeichnet sind, und fehlen, wenn diese fehlen.

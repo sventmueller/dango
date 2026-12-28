@@ -20,6 +20,7 @@ mod agent_accounts;
 mod agent_tab;
 mod app;
 mod app_host;
+mod automation;
 mod browser;
 mod ci_panel;
 mod ci_rules;

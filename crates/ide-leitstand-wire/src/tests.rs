@@ -136,3 +136,39 @@ fn a_call_is_named_without_what_it_carries() {
     assert_eq!(Call::Panel(root).name(), "Panel");
     assert_eq!(Call::Running.name(), "Running");
 }
+
+#[test]
+fn an_automation_s_work_and_its_answers_cross_in_their_written_form() {
+    for text in [
+        r#"{"method":"automation_work","params":{"folder":"/w","automation":"a-1","work":{"work":"order","title":"Tidy","goal":"Go.","flow":"single"},"once":"c"}}"#,
+        r#"{"method":"automation_work","params":{"folder":"/w","automation":"a-1","work":{"work":"issues","most":3},"once":"c"}}"#,
+        r#"{"method":"order_states","params":{"folder":"/w","orders":["o-1"]}}"#,
+        r#"{"method":"waiting_issues","params":{"folder":"/w","all":true}}"#,
+        r#"{"method":"release_issue","params":{"folder":"/w","url":"https://x/issues/3","hash":"h","once":"c"}}"#,
+        r#"{"method":"recurring","params":{"folder":"/w"}}"#,
+    ] {
+        let call: Call = serde_json::from_str(text).unwrap();
+        assert_eq!(serde_json::to_string(&call).unwrap(), text);
+    }
+    for text in [
+        r#"{"made":"orders","orders":[{"id":"o-1","title":"Tidy"}]}"#,
+        r#"{"made":"nothing","why":{"reason":"still_open","order":"o-1","title":"Tidy"}}"#,
+        r#"{"made":"nothing","why":{"reason":"refused","problems":[{"problem":"missing_goal"}]}}"#,
+    ] {
+        let made: Made = serde_json::from_str(text).unwrap();
+        assert_eq!(serde_json::to_string(&made).unwrap(), text);
+    }
+    for text in [
+        r#"{"outcome":"released","release":{"by":"sam","at":7,"how":"click","hash":"h"}}"#,
+        r#"{"outcome":"refused","why":{"reason":"below_maintainer","by":"sam"}}"#,
+    ] {
+        let outcome: ReleaseOutcome = serde_json::from_str(text).unwrap();
+        assert_eq!(serde_json::to_string(&outcome).unwrap(), text);
+    }
+    let line = r#"{"title":"Tidy","interval":{"every":"days","days":14},"on":false}"#;
+    let read: RecurringLine = serde_json::from_str(line).unwrap();
+    assert_eq!(serde_json::to_string(&read).unwrap(), line);
+    let state = r#"{"id":"o-1","title":"Tidy","standing":"acceptance","reason":"r"}"#;
+    let read: OrderState = serde_json::from_str(state).unwrap();
+    assert_eq!(serde_json::to_string(&read).unwrap(), state);
+}

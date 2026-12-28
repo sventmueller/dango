@@ -265,6 +265,8 @@ pub enum ProjectValue {
     /// More lint, CI and build configuration whose change counts as relevant.
     Config,
     GateSandbox,
+    /// Whether a maintainer's label releases an issue.
+    LabelReleases,
 }
 
 impl ProjectValue {
@@ -283,6 +285,7 @@ impl ProjectValue {
             ProjectValue::Tests,
             ProjectValue::Config,
             ProjectValue::GateSandbox,
+            ProjectValue::LabelReleases,
         ]);
         all
     }
@@ -312,6 +315,7 @@ impl ProjectValue {
             ProjectValue::Tests => vec!["relevant", "tests"],
             ProjectValue::Config => vec!["relevant", "config"],
             ProjectValue::GateSandbox => vec!["gates", "sandbox"],
+            ProjectValue::LabelReleases => vec!["intake", "label_releases"],
         }
     }
 
@@ -329,6 +333,7 @@ impl ProjectValue {
             ProjectValue::Tests => t("Tests:").into(),
             ProjectValue::Config => t("Konfiguration:").into(),
             ProjectValue::GateSandbox => t("Sandbox der Prüfbefehle:").into(),
+            ProjectValue::LabelReleases => t("Label gilt als Freigabe:").into(),
         }
     }
 
@@ -396,6 +401,7 @@ pub fn choices(value: ProjectValue) -> Vec<&'static str> {
     match value {
         ProjectValue::ReviewerRule => reviewer_rules().to_vec(),
         ProjectValue::GateSandbox => GateSandbox::ALL.into_iter().map(gate_sandbox_words).collect(),
+        ProjectValue::LabelReleases => issues::choices().to_vec(),
         _ => Vec::new(),
     }
 }
@@ -620,7 +626,7 @@ impl ProjectFile {
     pub fn field_text(&self, value: ProjectValue) -> String {
         match value {
             ProjectValue::Role(role) => self.role(role).0.join(", "),
-            ProjectValue::ReviewerRule | ProjectValue::GateSandbox => choices(value)
+            ProjectValue::ReviewerRule | ProjectValue::GateSandbox | ProjectValue::LabelReleases => choices(value)
                 .get(self.choice(value).0)
                 .copied()
                 .unwrap_or_default()
@@ -796,6 +802,10 @@ impl ProjectFile {
                 let (level, origin) = self.gate_sandbox();
                 (GateSandbox::ALL.iter().position(|l| *l == level).unwrap_or(0), origin)
             }
+            ProjectValue::LabelReleases => {
+                let (on, origin) = self.label_releases();
+                (usize::from(on), origin)
+            }
             _ => {
                 let (preferred, origin) = self.reviewer_preferred();
                 (usize::from(preferred), origin)
@@ -810,6 +820,7 @@ impl ProjectFile {
                 .iter()
                 .position(|l| *l == self.defaults.gate_sandbox())
                 .unwrap_or(0),
+            ProjectValue::LabelReleases => 0,
             _ => usize::from(self.default_reviewer_preferred()),
         }
     }
@@ -821,6 +832,7 @@ impl ProjectFile {
                 Some(level) => self.set_gate_sandbox(*level),
                 None => Ok(()),
             },
+            ProjectValue::LabelReleases => self.set_label_releases(index == 1),
             _ => self.set_reviewer_preferred(index == 1),
         }
     }
@@ -936,5 +948,6 @@ pub(super) fn explain_edit(error: EditError) -> Explained {
     }
 }
 
+mod issues;
 #[cfg(test)]
 mod tests;

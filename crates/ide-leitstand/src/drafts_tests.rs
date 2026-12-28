@@ -5,7 +5,7 @@ use crate::model::draft::{Draft, DraftFile};
 use ide_factory::OrderId;
 use ide_factory::options::OptionProblem;
 
-use super::{freeze, keep, read, remove, write};
+use super::{freeze, keep, read, released, remove, write};
 
 fn scratch(name: &str) -> ide_core::testing::Scratch {
     let dir = ide_core::testing::scratch(&format!("leitstand-drafts-{name}"));
@@ -146,4 +146,29 @@ fn a_text_file_with_a_secret_or_left_unchecked_keeps_the_order_from_starting() {
         .err()
         .unwrap_or_default();
     assert!(matches!(missing.as_slice(), [OptionProblem::MissingAttachment { .. }]));
+}
+
+#[test]
+fn starting_a_draft_from_an_issue_needs_the_role_only_where_it_replaces_the_approval() {
+    use ide_ci::{Account, Standing};
+    let origin = ide_factory::intake::IssueOrigin::freeze("https://x/issues/4", 4, Some("octo"), "Text.");
+    let draft = Draft::prefilled("d-1", 1, &crate::model::draft::Prefill::new("Bug", origin));
+    let account = |standing| Account {
+        name: Some("sam".into()),
+        standing,
+    };
+    let by = |draft: Draft| {
+        let order = draft.order(&crate::model::draft::DraftContext::default(), Vec::new());
+        order.issue.and_then(|issue| issue.release().and_then(|r| r.by.clone()))
+    };
+    for (standing, needed, want) in [
+        (Standing::Maintainer, true, Ok(Some("sam"))),
+        (Standing::Unknown, true, Ok(Some("sam"))),
+        (Standing::Below, true, Err(())),
+        (Standing::Below, false, Ok(None)),
+    ] {
+        let got = released(draft.clone(), needed, &account(standing), 9);
+        let got = got.map(by).map_err(|why| assert!(why.0.contains("sam"), "{why}"));
+        assert_eq!(got, want.map(|name| name.map(str::to_string)), "{standing:?} {needed}");
+    }
 }

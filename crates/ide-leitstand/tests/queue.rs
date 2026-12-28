@@ -8,6 +8,7 @@
     reason = "test support: a failure is the test's report"
 )]
 
+#[expect(dead_code, reason = "nothing in this test asks as a client does")]
 mod app;
 
 use std::collections::BTreeMap;

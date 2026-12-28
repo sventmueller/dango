@@ -15,7 +15,7 @@ use ide_ui_common::util::{activate, fixed_size, label, ns};
 
 /// A list `height` tall with the columns `columns`, titles and widths, the last one taking the room left, showing
 /// `rows` of `owner`. The second view is the list's box, which goes into the page.
-pub(crate) fn table<T: ClassType + 'static>(
+pub fn table<T: ClassType + 'static>(
     mtm: MainThreadMarker,
     owner: &T,
     rows: TableRows<T>,
@@ -56,7 +56,7 @@ pub(crate) fn table<T: ClassType + 'static>(
 
 /// Rows of `owner`, `count` of them, whose cells show the `text` of a row and a column, the column's identifier its
 /// index.
-pub(crate) fn text_rows<T: 'static>(
+pub fn text_rows<T: 'static>(
     count: impl Fn(&T, &NSTableView) -> usize + 'static,
     text: impl Fn(&T, &NSTableView, usize, usize) -> Option<String> + 'static,
 ) -> TableRows<T> {
@@ -68,14 +68,14 @@ pub(crate) fn text_rows<T: 'static>(
 
 /// A list's cell showing `text` in the middle of its row's height, cut in the middle when it does not fit, at the
 /// interface size.
-pub(crate) fn cell(mtm: MainThreadMarker, text: &str) -> Retained<NSView> {
+pub fn cell(mtm: MainThreadMarker, text: &str) -> Retained<NSView> {
     let cell = plain_cell(mtm, text);
     ide_ui_common::scale::follow(&cell);
     cell
 }
 
 /// [`cell`] at the default size, as the widths of a list's columns are given.
-pub(crate) fn plain_cell(mtm: MainThreadMarker, text: &str) -> Retained<NSView> {
+pub fn plain_cell(mtm: MainThreadMarker, text: &str) -> Retained<NSView> {
     let cell = NSTableCellView::new(mtm);
     let field = label(mtm, text);
     field.setLineBreakMode(NSLineBreakMode::ByTruncatingMiddle);

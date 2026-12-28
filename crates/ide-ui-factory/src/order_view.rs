@@ -66,7 +66,12 @@ impl OrderTab {
         now(mtm, body, detail);
         section(mtm, body, t("Ziel"));
         body.addArrangedSubview(&ui::text(mtm, detail.goal(), WIDTH));
-        criteria(mtm, body, detail);
+        if let Some(released) = detail.released() {
+            body.addArrangedSubview(&ui::note(mtm, released, WIDTH));
+        }
+        if !detail.criteria().is_empty() {
+            criteria(mtm, body, detail);
+        }
         divide(mtm, body);
         let ages = timeline(mtm, body, detail);
         divide(mtm, body);
@@ -222,9 +227,16 @@ fn lines(mtm: MainThreadMarker, body: &NSStackView, items: &[String], shown: Sho
     }
 }
 
-/// Each criterion with the shape of the reviewer's last judgement and its reason below.
+/// Each criterion with the shape of the reviewer's last judgement and its reason below; the words alone where no
+/// reviewer judges them.
 fn criteria(mtm: MainThreadMarker, body: &NSStackView, detail: &Detail) {
     section(mtm, body, t("Kriterien"));
+    if !detail.is_reviewed() {
+        for criterion in detail.report().criteria() {
+            body.addArrangedSubview(&ui::text(mtm, criterion.text(), WIDTH));
+        }
+        return;
+    }
     for criterion in detail.report().criteria() {
         let tint = match criterion.mark() {
             Mark::Met => paint::green(),
@@ -319,11 +331,16 @@ fn report(tab: &OrderTab, body: &NSStackView, detail: &Detail) {
 fn sections(tab: &OrderTab, body: &NSStackView, detail: &Detail) {
     let mtm = tab.mtm();
     section(mtm, body, t("Abschnitte des Diffs"));
-    body.addArrangedSubview(&ui::note(
-        mtm,
-        t("Ein abgewählter Abschnitt wird bei der Abnahme verworfen; aus dem Rest entsteht ein neuer Stand, den Prüfschritte und Prüfer erneut prüfen."),
-        WIDTH,
-    ));
+    let explained = if detail.is_reviewed() {
+        t(
+            "Ein abgewählter Abschnitt wird bei der Abnahme verworfen; aus dem Rest entsteht ein neuer Stand, den Prüfschritte und Prüfer erneut prüfen.",
+        )
+    } else {
+        t(
+            "Ein abgewählter Abschnitt wird bei der Abnahme verworfen; aus dem Rest entsteht ein neuer Stand, den die Prüfschritte erneut prüfen.",
+        )
+    };
+    body.addArrangedSubview(&ui::note(mtm, explained, WIDTH));
     let review = tab.review();
     body.addArrangedSubview(review);
     ide_ui_common::util::activate([review.widthAnchor().constraintEqualToAnchor(&body.widthAnchor())]);

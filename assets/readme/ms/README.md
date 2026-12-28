@@ -32,6 +32,7 @@ Dango meletakkan kod, ejen yang mengubahnya dan segala-galanya di sekelilingnya 
   - [Menyerahkan thread](#menyerahkan-thread)
   - [Akaun](#akaun)
 - [Software Factory](#software-factory)
+- [Automasi](#automasi)
 - [Apl iPhone](#apl-iphone)
   - [Memasang apl pada iPhone anda](#memasang-apl-pada-iphone-anda)
 - [Editor](#editor)
@@ -61,8 +62,9 @@ Dango meletakkan kod, ejen yang mengubahnya dan segala-galanya di sekelilingnya 
 - **Setiap ejen dalam satu garis masa.** Claude melalui perintah `claude` miliknya sendiri, Codex, Antigravity dan OpenCode melalui Agent Client Protocol, lebih banyak lagi daripada registry ACP, dan ejen yang terbina dalam apl untuk Anthropic, OpenAI, Google Gemini, OpenRouter, Ollama dan LM Studio. Jawapan, panggilan alat, permintaan keizinan, pelan, senarai tugasan, subejen dan tugas latar belakang kelihatan sama, tidak kira ejen mana yang berjalan.
 - **Semak dan putar balik.** Sebelum setiap prompt, Dango menyimpan titik semak. Apa yang diubah oleh ejen boleh disemak dan diputar balik bagi setiap mesej, dan thread boleh bekerja dalam worktree Git tersendiri dan menyerahkan kerjanya melalui gabung atau cherry-pick.
 - **Ejen yang menggunakan Dango.** Setiap ejen mendapat alat Dango tanpa persediaan: ia memulakan dan mengikuti ejen lain, bertanya kepada pelayan bahasa, melihat halaman anda dalam tab pelayarnya sendiri dan membaca terminal serta log CI. Apa sahaja yang memberi kesan akan ditanya kepada anda dahulu. Thread yang mencapai hadnya diteruskan dengan ejen lain.
-- **Ruang kerja, setempat dan jauh.** Setiap projek ialah ruang kerja dalam bar sisi tetingkap; satu klik menukarnya, dan yang lain terus berjalan. Ruang kerja juga boleh berada pada pelayan: Dango bersambung dengan `ssh` anda sendiri, menjalankan terminal, Git dan ejen di sana dan menyimpan salinan baca sahaja pada Mac. Fail, terminal, halaman pelayar, thread AI, paparan perbezaan dan pratonton ialah tab macOS, dan tab boleh dipisahkan kepada beberapa kawasan. Bar sisi memuatkan Ruang Kerja, Fail, Carian, Ejen, Software Factory, Git, Ujian, Nyahpepijat, Container dan CI.
+- **Ruang kerja, setempat dan jauh.** Setiap projek ialah ruang kerja dalam bar sisi tetingkap; satu klik menukarnya, dan yang lain terus berjalan. Ruang kerja juga boleh berada pada pelayan: Dango bersambung dengan `ssh` anda sendiri, menjalankan terminal, Git dan ejen di sana dan menyimpan salinan baca sahaja pada Mac. Fail, terminal, halaman pelayar, thread AI, paparan perbezaan dan pratonton ialah tab macOS, dan tab boleh dipisahkan kepada beberapa kawasan. Bar sisi memuatkan Ruang Kerja, Fail, Carian, Ejen, Software Factory, Automasi, Git, Ujian, Nyahpepijat, Container dan CI.
 - **Software Factory.** Pesanan kerja ialah matlamat dengan kriteria yang boleh anda semak. Ejen dalam peranan tetap merancang, membina dan menyemaknya dalam worktree tersendiri; anda meluluskan pelan dan menerima hasilnya, dan tiada apa-apa digabungkan tanpa anda.
+- **Automasi.** Prompt untuk ejen, skrip atau pesanan kerja pada masa yang anda tetapkan, pada Mac ini atau pada pelayan, juga semasa Dango ditutup. Issue daripada GitHub dan GitLab hanya dilaksanakan selepas maintainer merestuinya.
 - **Apl iPhone.** Ruang kerja, thread ejen, pesanan kerja, Git, CI, terminal dan fail anda pada telefon, melalui iCloud anda sendiri: jawab soalan ejen, hantar prompt, lihat apa yang diubahnya, atau bercakap dengan apl di dalam kereta. Ia belum ada di App Store; lihat [Memasang apl pada iPhone anda](#memasang-apl-pada-iphone-anda).
 - **Editor kod sebenar.** Warna sintaks, beberapa kursor, lipatan, `.editorconfig`, pelayan bahasa untuk 21 bahasa dengan pelengkapan, pergi ke definisi, rujukan, nama semula, pembetulan pantas dan hierarki, serta ramalan semasa menaip daripada GitHub Copilot atau model setempat.
 - **Penyahpepijat, Git dan CI terbina dalam.** Titik henti dan langkah demi langkah untuk Rust, C, C++, Swift, Go, JavaScript, TypeScript dan Python; stage hunk tunggal, branch, stash, konflik dan graf commit; larian, job dan log daripada GitHub Actions dan GitLab CI.
@@ -148,7 +150,7 @@ Ejen dalam thread anda mendapat alat Dango sendiri semasa dimulakan, melalui pel
 - mencari takrifan, penggunaan, pemanggil, jenis, pelaksanaan, dokumentasi dan masalah dengan pelayan bahasa yang dipasang oleh Dango, dan memulakan pelayan yang sesuai jika tiada yang berjalan, menamakan semula di seluruh projek, memformat, dan memindahkan fail bersama importnya;
 - menjalankan ujian anda dalam panel Ujian dan menggunakan penyahpepijat: titik henti, langkah demi langkah, pemboleh ubah dan ungkapan, dalam sesi yang anda perhatikan;
 - menggunakan pelayarnya sendiri dengan sehingga lapan tab dan tanpa satu pun daftar masuk anda: ia membaca halaman, mengklik, menyeret, menaip, mengisi borang, menjawab dialog, memuat naik dan memuat turun fail, menjalankan JavaScript, membaca konsol dan permintaan rangkaian, menjawab permintaan bagi pihak pelayan, serta memaparkan halaman dalam saiz lain, gelap atau sebagai pelayar iPhone. Ia mengambil gambar halaman, keseluruhannya atau satu elemen, dan menyimpan PDF. Ejen dalam ruang kerja jauh membuka `localhost` mesinnya sendiri di situ;
-- membuka terminal, menaip di dalamnya dan menutupnya, membuat commit, push, menjalankan semula job CI, mengemudi pesanan kerja dan, pada pelayan tanpa Mac, menyediakan automasi.
+- membuka terminal, menaip di dalamnya dan menutupnya, membuat commit, push, menjalankan semula job CI, mengemudi pesanan kerja dan menyediakan automasi.
 
 Membaca dalam projek ejen itu sendiri tidak bertanya apa-apa. Memulakan ejen, menjalankan ujian dan atur cara, membaca projek lain dan setiap laman web di luar Mac ini ditanya sekali bagi setiap projek, dan halaman yang dibenamkan daripada laman lain kekal kosong sehingga lamannya dibenarkan; terminal, commit, push, CI, pesanan kerja, automasi dan setiap muat naik ke laman web ditanya setiap kali. Muat naik hanya menerima fail daripada projek atau daripada folder pelayar itu sendiri, dan tidak satu pun yang kelihatan seperti kunci atau kata laluan. Tiada alat yang menjawab permintaan keizinan, menerima pesanan kerja, mempercayai folder atau mengubah seting keselamatan. Apa yang anda benarkan boleh ditarik balik dalam **Seting › Ejen**, tempat alat itu juga boleh dimatikan, pelayar, pelayan bahasa, serta ujian bersama penyahpepijat secara berasingan.
 
@@ -164,9 +166,24 @@ Claude, Codex, OpenCode dan Antigravity juga boleh menggunakan alat itu dari man
 
 ## Software Factory
 
-Software Factory (⌘9) melaksanakan pesanan kerja: matlamat dengan kriteria yang boleh anda semak, ditulis sendiri atau diambil daripada issue dengan **Ambil sebagai Pesanan Kerja** dalam panel CI. **Fail › Pesanan Kerja Baharu…** membuka draf, yang menerima fail, gambar dan teks, disemak untuk rahsia terlebih dahulu. Dengan perancangan, perancang menulis spesifikasi, boleh bertanya soalan kepada anda atau memecahkan matlamat kepada dua hingga lapan subpesanan, dan anda meluluskannya; secara terus, pembina bermula serta-merta. Ejen dalam peranan tetap, iaitu perancang, pembina, penyemak dan pembantu, bekerja dalam worktree Git tersendiri, dan semakan projek serta penyemak berjalan sebelum anda melihat hasilnya.
+Software Factory (⌘9) melaksanakan pesanan kerja: matlamat dengan kriteria yang boleh anda semak, ditulis sendiri atau diambil daripada issue dengan **Ambil sebagai Pesanan Kerja** dalam panel CI. **Fail › Pesanan Kerja Baharu…** membuka draf, yang menerima fail, gambar dan teks, disemak untuk rahsia terlebih dahulu. Dengan perancangan, perancang menulis spesifikasi, boleh bertanya soalan kepada anda atau memecahkan matlamat kepada dua hingga lapan subpesanan, dan anda meluluskannya; secara terus, pembina bermula serta-merta. Pesanan kerja tunggal ialah cara ringan untuk perkara kecil: satu ejen tanpa perancang dan penyemak, kriteria hanya jika anda mahu, kemudian semakan projek dan penerimaan anda. Ejen dalam peranan tetap, iaitu perancang, pembina, penyemak dan pembantu, bekerja dalam worktree Git tersendiri, dan semakan projek serta penyemak berjalan sebelum anda melihat hasilnya.
 
 Tab pesanan kerja menunjukkan apa yang sedang berjalan, diff dengan terima dan buang bagi setiap hunk, dan laporan ujian. Anda menerima hasilnya, dan hanya selepas itu ia digabungkan; atas permintaan, kilang itu melakukan push branch, membuka pull request atau merge request dan mengulas pada issue, selepas gitleaks tidak menemui sebarang rahsia. Pesanan kerja pertama dalam sesebuah projek menyediakan kilang itu dengan larian percubaan, dan hanya larian yang hijau menulis `.dango/factory.toml`. **Seting › Software Factory** menetapkan bajet bagi setiap pesanan kerja, berapa banyak yang berjalan serentak, dan sama ada pesanan yang dijeda disambung semula selepas mula semula.
+
+## Automasi
+
+Panel Automasi menyenaraikan perkara yang berjalan sendiri dalam projek, setiap satu dengan suis, masa seterusnya dan hasil kali terakhir. Memilih salah satu membuka tab tempat anda menyediakannya, menjalankannya sekarang dan membaca 30 larian terakhirnya. Automasi ialah salah satu daripada empat perkara:
+
+- **prompt** kepada ejen dalam tab tersendiri, dalam mod keizinan yang anda pilih;
+- **skrip** dengan persekitaran shell log masuk anda;
+- **pesanan kerja** Software Factory, tunggal atau dengan perancang dan penyemak; tiada yang baharu dicipta selagi yang sebelumnya masih terbuka;
+- **issue yang direstui** daripada GitHub, GitLab, Forgejo atau Gitea, sehingga bilangan setiap larian yang anda tetapkan, setiap satu sebagai pesanan kerja tunggal.
+
+Ia berjalan setiap beberapa minit, pada hari tertentu dalam seminggu, sekali sebulan atau sekali sahaja. Dango Server menjalankannya, pada Mac ini atau pada pelayan ruang kerja jauh, jadi Dango sendiri boleh ditutup; masa yang terlepas kerana Mac tidur digantikan sekali apabila ia bangun. Setiap larian mempunyai tempoh paling lama, automasi yang gagal tiga kali berturut-turut mematikan dirinya, dan **Jeda Semua** menahan setiap jadual pada pelayan.
+
+Perkara yang memerlukan anda berada di bahagian atas panel di bawah **Menunggu anda**: soalan, perubahan untuk diterima, kegagalan dan dapatan. Ejen yang tidak menemui apa-apa untuk dilaporkan kekal senyap.
+
+**Issue hanya dilaksanakan selepas maintainer merestuinya.** Sama ada anda merestuinya sendiri dalam panel selepas membaca teksnya, atau, jika anda membenarkannya untuk projek itu, label melakukannya di GitHub dan GitLab. Dango kemudian menyemak siapa yang meletakkan label, bahawa orang itu kini berperanan maintainer atau lebih tinggi, dan bahawa tajuk serta teks tidak berubah sejak itu; jika mana-mana tidak dapat dipastikan, issue menunggu klik anda. Ulasan tidak pernah dibaca, dan tiada apa-apa masuk ke repositori sebelum anda menerimanya. Skrip dan prompt berjalan dengan hak anda dan tanpa sandbox; untuk kerja pada teks daripada orang lain, gunakan pesanan kerja.
 
 ## Apl iPhone
 
@@ -407,8 +424,8 @@ Claude menyimpan sesinya sendiri di bawah `~/.claude/projects`; Dango membacanya
 ## Had yang diketahui
 
 - **Tiada App Sandbox** untuk apl itu sendiri, kerana terminal, Git, pelayan bahasa dan ejen akan mewarisinya; folder mesti dipercayai sebelum apa-apa yang dikonfigurasikannya dijalankan. Antigravity dan OpenCode tiada sandbox yang boleh dihidupkan oleh Dango.
-- **Ruang kerja jauh** tidak menawarkan Software Factory, ejen terbina dalam, worktree untuk thread mahupun pratonton langsung halaman statik.
-- **Software Factory** hanya berjalan pada Mac ini, dan worktreenya berada dalam folder data apl.
+- **Ruang kerja jauh** tidak menawarkan ejen terbina dalam, worktree untuk thread mahupun pratonton langsung halaman statik.
+- **Software Factory** memerlukan bubblewrap (`bwrap`) pada pelayan Linux, dan worktreenya berada dalam folder data apl.
 - **Alat untuk ejen** terus berfungsi semasa Dango ditutup, juga dalam ruang kerja jauh; soalan untuk anda kemudian menunggu dalam thread. Hanya pelayar, paparan fail, pelayan bahasa, ujian dan penyahpepijat memerlukan app yang terbuka. Pesanan kerja tidak mendapat alat.
 - **Apl iPhone** belum ada di App Store, memerlukan Mac dalam keadaan jaga dengan Dango berjalan, dan tiada widget serta tiada penaipan kekunci demi kekunci ke dalam terminal.
 - **Angka penggunaan dan pecahan konteks Claude** bergantung pada bahagian protokolnya yang ditanda sebagai eksperimen, dan disembunyikan apabila bahagian itu tiada.

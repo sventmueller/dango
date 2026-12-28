@@ -1,4 +1,4 @@
-//! The side column of a draft's tab: the course with planning or without (E220) with the chain of agents and why
+//! The side column of a draft's tab: the course with planning, without or by a single agent (E220, E597) with the chain of agents and why
 //! planning cannot run where it cannot, the options in everyday words (E226), what keeps the draft back, "Starten" and
 //! "Verwerfen".
 
@@ -26,6 +26,7 @@ pub(super) struct Side {
     pub(super) column: Retained<NSStackView>,
     pub(super) planned: Retained<NSButton>,
     pub(super) direct: Retained<NSButton>,
+    pub(super) single: Retained<NSButton>,
     pub(super) why: Retained<NSTextField>,
     pub(super) chain: Retained<NSTextField>,
     pub(super) risk: Retained<NSPopUpButton>,
@@ -74,22 +75,45 @@ fn row(form: &Form, words: &str, control: &NSView) {
     }
 }
 
+/// What the text of issue `number` means for the order, whose start `releases` the issue or leaves its specification to
+/// be approved.
+fn issue_note(number: u64, releases: bool) -> String {
+    let number = number.to_string();
+    if releases {
+        return tf(
+            "Titel und Beschreibung stammen aus Issue #{}. Der Text geht als Fremdtext an den Agenten. Mit dem Start gibst du das Issue so, wie es hier steht, zur Umsetzung frei.",
+            &[&number],
+        );
+    }
+    tf(
+        "Titel und Beschreibung stammen aus Issue #{}. Der Text geht als Fremdtext an die Agenten, und die Spezifikation braucht immer die Freigabe.",
+        &[&number],
+    )
+}
+
 impl Side {
     pub(super) fn new(mtm: MainThreadMarker, me: &AnyObject, issue: Option<u64>) -> Side {
         let form = Form::new(mtm);
         let planned = radio(mtm, t("Mit Planung"), me, 0);
         let direct = radio(mtm, t("Direkt"), me, 1);
+        let single = radio(mtm, t("Einzelauftrag"), me, 2);
         let why = ui::note(mtm, "", NOTE);
         let chain = ui::note(mtm, "", NOTE);
         let course = ui::column(mtm, space::XS);
-        for view in [&*planned as &NSView, &why, &direct, &chain] {
+        for view in [&*planned as &NSView, &why, &direct, &single, &chain] {
             course.addArrangedSubview(view);
         }
         let explanation = ui::note(
             mtm,
-            t(
-                "Mit Planung schreibt ein Planer aus deiner Beschreibung Spezifikation und Kriterien, die du freigibst. Direkt baut der Builder nach deinen Kriterien.",
-            ),
+            &[
+                t(
+                    "Mit Planung schreibt ein Planer aus deiner Beschreibung Spezifikation und Kriterien, die du freigibst. Direkt baut der Builder nach deinen Kriterien.",
+                ),
+                t(
+                    "Ein Einzelauftrag geht an einen einzigen Agenten, ohne Planer und Prüfer; danach laufen die Prüfungen, und du nimmst ihn ab.",
+                ),
+            ]
+            .join("\n"),
             NOTE,
         );
         course.addArrangedSubview(&explanation);
@@ -119,14 +143,7 @@ impl Side {
             .setContentHuggingPriority_forOrientation(999.0, objc2_app_kit::NSLayoutConstraintOrientation::Vertical);
         column.addArrangedSubview(&form.grid);
         let issue = issue.map(|number| {
-            let note = ui::note(
-                mtm,
-                &tf(
-                    "Titel und Beschreibung stammen aus Issue #{}. Der Text geht als Fremdtext an die Agenten, und die Spezifikation braucht immer die Freigabe.",
-                    &[&number.to_string()],
-                ),
-                NARROWEST,
-            );
+            let note = ui::note(mtm, &issue_note(number, false), NARROWEST);
             column.addArrangedSubview(&note);
             note
         });
@@ -149,6 +166,7 @@ impl Side {
             column,
             planned,
             direct,
+            single,
             why,
             chain,
             risk,
@@ -202,6 +220,10 @@ impl Side {
         self.planned.setEnabled(cx.can_plan());
         self.planned.setState(ui::state(flow == Flow::Planned));
         self.direct.setState(ui::state(flow == Flow::Direct));
+        self.single.setState(ui::state(flow == Flow::Single));
+        if let (Some(note), Some(number)) = (&self.issue, draft.issue()) {
+            note.setStringValue(&ns(&issue_note(number, draft.releases(cx))));
+        }
         let why = cx.why_no_planning();
         self.why.setStringValue(&ns(why.as_deref().unwrap_or("")));
         self.why.setHidden(why.is_none());
@@ -217,7 +239,12 @@ impl Side {
         self.start.setEnabled(ok);
         // A disabled button drawn as the main action keeps its tint and leaves its title barely legible.
         ui::prominent(&self.start, ok);
-        self.start.setTitle(&ns(t("Starten")));
+        let title = if draft.releases(cx) {
+            t("Zur Umsetzung freigeben")
+        } else {
+            t("Starten")
+        };
+        self.start.setTitle(&ns(title));
     }
 
     /// The start runs: its files are being frozen.

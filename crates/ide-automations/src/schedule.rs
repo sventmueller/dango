@@ -59,6 +59,10 @@ pub enum Schedule {
         day: u8,
         at: Moment,
     },
+    /// A single time, in seconds since 1970.
+    Once {
+        time: u64,
+    },
     /// One of a newer version, which is never due here.
     #[serde(other)]
     Unknown,
@@ -70,6 +74,7 @@ impl Schedule {
             Schedule::Minutes { count } => (1..=u32::from(DAY_MINUTES) * 31).contains(count),
             Schedule::Day { at, days } => at.0 < DAY_MINUTES && days.iter().all(|day| Weekday::ALL.contains(day)),
             Schedule::Month { day, at } => at.0 < DAY_MINUTES && (1..=31).contains(day),
+            Schedule::Once { time } => *time > 0,
             Schedule::Unknown => false,
         }
     }
@@ -81,6 +86,9 @@ impl Schedule {
         }
         if let Schedule::Minutes { count } = self {
             return Some(after + u64::from(*count) * MINUTE);
+        }
+        if let Schedule::Once { time } = self {
+            return Some(*time).filter(|time| *time > after);
         }
         let now = local_tm(after)?;
         let time = |month: i32, day: i32, at: Moment| {
@@ -101,7 +109,7 @@ impl Schedule {
                 let last = days_in(now.tm_year + 1900, now.tm_mon + ahead);
                 time(ahead, i32::from(*day).min(last), *at)
             }),
-            Schedule::Minutes { .. } | Schedule::Unknown => None,
+            Schedule::Minutes { .. } | Schedule::Once { .. } | Schedule::Unknown => None,
         }
     }
 }
@@ -172,6 +180,8 @@ mod tests {
             days: Vec::new(),
         };
         assert_eq!(late.next(1000), None);
+        let once = Schedule::Once { time: 2000 };
+        assert_eq!((once.next(1000), once.next(2000)), (Some(2000), None));
         let newer: Schedule = serde_json::from_str(r#"{"every": "eclipse", "at": 3}"#).unwrap();
         assert_eq!((newer.next(1000), newer), (None, Schedule::Unknown));
     }

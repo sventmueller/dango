@@ -210,7 +210,7 @@ impl WorkspacesHost for Workspaces {
     }
 
     fn keeps(&self, cx: &AppContext, server: &str) -> bool {
-        servers::kept::offers(cx, server).is_some_and(ide_ui_settings::model::kept::Offers::any)
+        servers::kept::has_accounts(cx, server)
     }
 
     fn show_kept(&self, controller: &WindowController, server: &str) {

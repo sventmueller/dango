@@ -98,6 +98,12 @@ pub(crate) const KINDS: &[(&str, Read)] = &[
     ("automations_runs", |text| {
         content::<ide_automations::Run>(text, AUTOMATIONS)
     }),
+    ("automations_run_lists", |text| {
+        content::<ide_automations::wire::RunList>(text, AUTOMATIONS)
+    }),
+    ("automations_projects", |text| {
+        content::<ide_automations::wire::ProjectOrders>(text, AUTOMATIONS)
+    }),
     ("tools_errands", |text| content::<ide_mcp::wire::Errand>(text, TOOLS)),
     ("tools_verdicts", |text| content::<ide_mcp::wire::Verdict>(text, TOOLS)),
     ("tools_outcomes", |text| content::<ide_mcp::link::Outcome>(text, TOOLS)),

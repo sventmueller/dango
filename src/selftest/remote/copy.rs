@@ -69,6 +69,7 @@ fn offered(controller: &WindowController) {
         Panel::Tests,
         Panel::Containers,
         Panel::Ci,
+        Panel::Automation,
     ];
     check(
         "the files, search, agents, Git, the tools and the Software Factory are offered",

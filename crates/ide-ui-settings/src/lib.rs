@@ -19,7 +19,7 @@ mod ci;
 #[cfg(feature = "dictation")]
 mod dictation;
 mod editor;
-mod form;
+pub mod form;
 mod general;
 mod host;
 mod kept;
@@ -60,6 +60,7 @@ pub use host::{
 };
 pub use languages::ask_license;
 pub use look::{store_wish, wish};
+pub use server_network::day_and_time;
 pub use state::{OutsideAgents, State};
 pub use stored_rules::remember as remember_claude_rules;
 

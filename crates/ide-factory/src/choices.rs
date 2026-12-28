@@ -30,11 +30,19 @@ pub enum Flow {
     Planned,
     /// The user's criteria, straight to the builder; the reviewer still judges where one is ready.
     Direct,
+    /// One agent works, then the gates and the user judge: neither planner nor reviewer, and criteria only where the user
+    /// has some.
+    Single,
 }
 
 impl Flow {
     pub fn is_planned(&self) -> bool {
         *self == Flow::Planned
+    }
+
+    /// Whether another agent judges the work before the user does.
+    pub fn is_reviewed(self) -> bool {
+        self != Flow::Single
     }
 }
 
@@ -70,7 +78,7 @@ pub struct NewOrder {
     pub skip_spec_approval: bool,
     /// The issue the order comes from; its text is foreign text.
     #[serde(default)]
-    pub issue: Option<IssueOrigin>,
+    pub issue: Option<Box<IssueOrigin>>,
     /// A scout's proposal of a rule change, whose criteria the scout's specification brings.
     #[serde(default)]
     pub rule_proposal: bool,
@@ -80,6 +88,9 @@ pub struct NewOrder {
     /// The files the order brings along.
     #[serde(default)]
     pub attachments: Vec<Attachment>,
+    /// The automation that asked for it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub automation: Option<String>,
 }
 
 named_fields! {

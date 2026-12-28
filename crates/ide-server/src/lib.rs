@@ -58,10 +58,13 @@ pub use serve::serve;
 /// debug build's server keeps to the debug build's data.
 pub const BUNDLE_ID_VAR: &str = "IDE_SERVER_BUNDLE_ID";
 
-/// Has `hub` keep what a server without a Mac keeps itself: the agents' accounts in this machine's settings, and the
-/// automations beside `file`, the server's own state, which run from now on.
-pub fn serve_alone(hub: &std::sync::Arc<Hub>, file: &std::path::Path) {
+/// Has `hub` keep what a server without a Mac keeps itself, the agents' accounts in this machine's settings.
+pub fn serve_alone(hub: &Hub) {
     hub.accounts().keep_in(ide_core::settings::Settings::load_user());
+}
+
+/// Has `hub` keep its automations beside `file`, the server's own state, and run them from now on.
+pub fn keep_automations(hub: &std::sync::Arc<Hub>, file: &std::path::Path) {
     automations::start(hub, file.with_file_name("server-automations.json"));
 }
 

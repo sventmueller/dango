@@ -32,6 +32,7 @@ Dango brengt de code, de agents die hem veranderen en alles daaromheen samen in 
   - [Een thread overdragen](#een-thread-overdragen)
   - [Accounts](#accounts)
 - [Software Factory](#software-factory)
+- [Automatisering](#automatisering)
 - [iPhone-app](#iphone-app)
   - [De app op je iPhone zetten](#de-app-op-je-iphone-zetten)
 - [Editor](#editor)
@@ -61,8 +62,9 @@ Dango brengt de code, de agents die hem veranderen en alles daaromheen samen in 
 - **Elke agent in één tijdlijn.** Claude via zijn eigen commando `claude`, Codex, Antigravity en OpenCode via het Agent Client Protocol, meer uit het ACP-register, en een in de app ingebouwde agent voor Anthropic, OpenAI, Google Gemini, OpenRouter, Ollama en LM Studio. Antwoorden, toolaanroepen, toestemmingsverzoeken, plannen, to-do's, subagents en achtergrondtaken zien er hetzelfde uit, welke agent er ook draait.
 - **Nakijken en terugdraaien.** Vóór elke prompt bewaart Dango een checkpoint. Wat een agent heeft veranderd, kun je per bericht nakijken en terugdraaien, en een thread kan in een eigen Git-worktree werken en zijn werk overdragen via samenvoegen of cherry-pick.
 - **Agents die Dango gebruiken.** Elke agent krijgt de tools van Dango zonder configuratie: hij start en volgt andere agents, raadpleegt de taalservers, bekijkt je pagina in een eigen browsertabblad en leest terminals en CI-logs. Alles wat effect heeft, vraagt het je eerst. Een thread die zijn limiet heeft bereikt, gaat verder met een andere agent.
-- **Werkruimtes, lokaal en op afstand.** Elk project is een werkruimte in de navigatiekolom van het venster; één klik wisselt, en de andere blijven draaien. Een werkruimte kan ook op een server staan: Dango maakt verbinding met je eigen `ssh`, draait daar terminals, Git en agents en houdt een alleen-lezenkopie op de Mac. Bestanden, terminals, browserpagina's, AI-threads, diffs en voorvertoningen zijn macOS-tabbladen, en een tabblad kan in deelvensters worden gesplitst. De navigatiekolom bevat Werkruimtes, Bestanden, Zoeken, Agents, Software Factory, Git, Tests, Debug, Containers en CI.
+- **Werkruimtes, lokaal en op afstand.** Elk project is een werkruimte in de navigatiekolom van het venster; één klik wisselt, en de andere blijven draaien. Een werkruimte kan ook op een server staan: Dango maakt verbinding met je eigen `ssh`, draait daar terminals, Git en agents en houdt een alleen-lezenkopie op de Mac. Bestanden, terminals, browserpagina's, AI-threads, diffs en voorvertoningen zijn macOS-tabbladen, en een tabblad kan in deelvensters worden gesplitst. De navigatiekolom bevat Werkruimtes, Bestanden, Zoeken, Agents, Software Factory, Automatisering, Git, Tests, Debug, Containers en CI.
 - **De Software Factory.** Een werkorder is een doel met criteria die je kunt controleren. Agents in vaste rollen plannen, bouwen en beoordelen hem in een eigen worktree; jij keurt het plan goed en accepteert het resultaat, en niets wordt zonder jou samengevoegd.
+- **Automatisering.** De prompt van een agent, een script of een werkorder op de tijden die je instelt, op deze Mac of op een server, ook terwijl Dango gesloten is. Issues van GitHub en GitLab worden pas uitgevoerd nadat een maintainer ze heeft vrijgegeven.
 - **De iPhone-app.** Je werkruimtes, agent-threads, werkorders, Git, CI, terminals en bestanden op je telefoon, via je eigen iCloud: beantwoord de vraag van een agent, stuur een prompt, bekijk wat hij heeft veranderd, of praat met de app in de auto. Hij staat nog niet in de App Store; zie [De app op je iPhone zetten](#de-app-op-je-iphone-zetten).
 - **Een echte code-editor.** Syntaxkleuren, meerdere invoegpunten, invouwen, `.editorconfig`, taalservers voor 21 talen met aanvulling, ga naar definitie, verwijzingen, hernoemen, snelle oplossingen en hiërarchieën, en voorspellingen tijdens het typen van GitHub Copilot of een lokaal model.
 - **Debugger, Git en CI ingebouwd.** Breekpunten en stapsgewijs uitvoeren voor Rust, C, C++, Swift, Go, JavaScript, TypeScript en Python; losse hunks stagen, branches, stashes, conflicten en een commitgrafiek; runs, jobs en logs uit GitHub Actions en GitLab CI.
@@ -148,7 +150,7 @@ De agents van je threads krijgen bij het starten de eigen tools van Dango, via e
 - definities, gebruiken, aanroepers, typen, implementaties, documentatie en problemen vinden met de taalservers die Dango heeft geïnstalleerd, en de juiste starten als er geen draait, in het hele project hernoemen, formatteren en bestanden samen met hun imports verplaatsen;
 - je tests uitvoeren in het Tests-paneel en de debugger gebruiken: breakpoints, stap voor stap, variabelen en expressies, in een sessie waarin je meekijkt;
 - een eigen browser gebruiken met maximaal acht tabbladen en geen van je aanmeldingen: pagina’s lezen, klikken, slepen, typen, formulieren invullen, dialoogvensters beantwoorden, bestanden uploaden en downloaden, JavaScript uitvoeren, de console en de netwerkverzoeken lezen, verzoeken beantwoorden in plaats van de server, en een pagina in een ander formaat, donker of als de browser van een iPhone tonen. Hij maakt afbeeldingen van de pagina, in haar geheel of van één element, en bewaart pdf’s. Een agent in een werkruimte op afstand opent daar de `localhost` van zijn eigen machine;
-- terminals openen, erin typen en ze sluiten, committen, pushen, CI-jobs opnieuw uitvoeren, werkorders bijsturen en, op servers zonder Mac, automatiseringen instellen.
+- terminals openen, erin typen en ze sluiten, committen, pushen, CI-jobs opnieuw uitvoeren, werkorders bijsturen en automatiseringen instellen.
 
 Lezen in het eigen project van de agent vraagt niets. Agents starten, tests en programma’s uitvoeren, een ander project lezen en elke website buiten deze Mac vragen één keer per project, en ingesloten pagina’s van andere sites blijven leeg tot hun site is toegestaan; terminals, commits, pushes, CI, werkorders, automatiseringen en elke upload naar een website vragen het elke keer. Uploads nemen alleen bestanden uit het project of uit de eigen map van de browser aan, en geen die op sleutels of wachtwoorden lijken. Geen enkele tool beantwoordt toestemmingsverzoeken, accepteert werkorders, vertrouwt een map of wijzigt beveiligingsinstellingen. Wat je hebt toegestaan, kun je terugnemen in **Instellingen › Agents**, waar je de tools ook kunt uitschakelen, de browser, de taalservers en de tests met de debugger apart.
 
@@ -164,9 +166,24 @@ Claude, Codex, OpenCode en Antigravity kunnen de tools ook vanuit elke andere te
 
 ## Software Factory
 
-De Software Factory (⌘9) voert werkorders uit: een doel met criteria die je kunt controleren, met de hand geschreven of uit een issue overgenomen met **Neem over als werkorder** in het CI-paneel. **Archief › Nieuwe werkorder…** opent een concept, dat bestanden, afbeeldingen en tekst aanneemt, eerst gecontroleerd op geheimen. Met planning schrijft een planner de specificatie, kan hij je vragen stellen of het doel in twee tot acht deelorders opsplitsen, en keur jij hem goed; direct begint de builder meteen. Agents in vaste rollen, planner, builder, reviewer en helper, werken in een eigen Git-worktree, en de controles van het project en de reviewer draaien voordat jij het resultaat ziet.
+De Software Factory (⌘9) voert werkorders uit: een doel met criteria die je kunt controleren, met de hand geschreven of uit een issue overgenomen met **Neem over als werkorder** in het CI-paneel. **Archief › Nieuwe werkorder…** opent een concept, dat bestanden, afbeeldingen en tekst aanneemt, eerst gecontroleerd op geheimen. Met planning schrijft een planner de specificatie, kan hij je vragen stellen of het doel in twee tot acht deelorders opsplitsen, en keur jij hem goed; direct begint de builder meteen. Een eenvoudige werkorder is de lichte weg voor iets kleins: één agent zonder planner en reviewer, criteria alleen als je wilt, daarna de controles van het project en jouw acceptatie. Agents in vaste rollen, planner, builder, reviewer en helper, werken in een eigen Git-worktree, en de controles van het project en de reviewer draaien voordat jij het resultaat ziet.
 
 Het tabblad van de werkorder toont wat er nu draait, de diff met accepteren en weggooien per hunk, en het testrapport. Jij accepteert het resultaat, en pas dan wordt het samengevoegd; op verzoek pusht de factory de branch, opent een pull request of merge request en reageert op de issue, nadat gitleaks geen geheim heeft gevonden. De eerste werkorder in een project richt de factory in met een proefrun, en alleen een groene schrijft `.dango/factory.toml`. **Instellingen › Software Factory** stelt het budget per werkorder in, hoeveel er tegelijk draaien, en of gepauzeerde na een herstart verdergaan.
+
+## Automatisering
+
+Het paneel Automatisering toont wat er vanzelf draait in het project, elk met een schakelaar, het volgende tijdstip en hoe het de laatste keer ging. Selecteer je er een, dan opent een tabblad waarin je hem instelt, meteen uitvoert en zijn laatste 30 runs leest. Een automatisering is een van vier dingen:
+
+- **een prompt** aan een agent in een eigen tabblad, in de toestemmingsmodus die je kiest;
+- **een script** met de omgeving van je login-shell;
+- **een werkorder** van de Software Factory, eenvoudig of met planner en reviewer; er komt geen nieuwe zolang de vorige nog openstaat;
+- **vrijgegeven issues** van GitHub, GitLab, Forgejo of Gitea, tot het aantal per run dat je instelt, elk als een eenvoudige werkorder.
+
+Hij draait om de zoveel minuten, op dagen van de week, eens per maand of één enkele keer. Dango Server voert hem uit, op deze Mac of op de server van een werkruimte op afstand, zodat Dango zelf gesloten kan zijn; een Mac die door een tijdstip heen sluimerde, haalt het eenmaal in bij het ontwaken. Een run heeft een maximale duur, een automatisering die drie keer achter elkaar mislukt, schakelt zichzelf uit, en **Pauzeer alles** houdt elk schema van de server tegen.
+
+Wat jou nodig heeft, staat bovenaan het paneel onder **Wacht op jou**: vragen, wijzigingen om te accepteren, mislukkingen en bevindingen. Een agent die niets te melden vond, blijft stil.
+
+**Een issue wordt pas uitgevoerd nadat een maintainer die heeft vrijgegeven.** Jij geeft hem vrij in het paneel nadat je de tekst hebt gelezen, of, als je dat voor het project toestaat, een label doet dat op GitHub en GitLab. Dango controleert dan wie het label heeft gezet, dat die persoon nu maintainer of hoger is en dat titel en tekst sindsdien niet zijn gewijzigd; is een van die dingen niet vast te stellen, dan wacht de issue op jouw klik. Reacties worden nooit gelezen, en niets gaat naar de repository voordat jij het hebt geaccepteerd. Scripts en prompts draaien met jouw rechten en zonder sandbox; neem voor werk aan tekst van anderen een werkorder.
 
 ## iPhone-app
 
@@ -407,8 +424,8 @@ Claude bewaart zijn eigen sessies onder `~/.claude/projects`; Dango leest ze om 
 ## Bekende beperkingen
 
 - **Geen App Sandbox** voor de app zelf, omdat terminals, Git, taalservers en agents die zouden erven; een map moet vertrouwd zijn voordat iets wat hij instelt, draait. Antigravity en OpenCode hebben geen sandbox die Dango kan aanzetten.
-- **Werkruimtes op afstand** bieden geen Software Factory, geen ingebouwde agent, geen worktrees voor threads en geen live voorvertoning van statische pagina's.
-- **De Software Factory** draait alleen op deze Mac, en zijn worktrees staan in de gegevensmap van de app.
+- **Werkruimtes op afstand** bieden geen ingebouwde agent, geen worktrees voor threads en geen live voorvertoning van statische pagina's.
+- **De Software Factory** heeft op een Linux-server bubblewrap (`bwrap`) nodig, en zijn worktrees staan in de gegevensmap van de app.
 - **Tools voor agents** werken door terwijl Dango gesloten is, ook in werkruimtes op afstand; een vraag aan jou wacht dan in de thread. Alleen de browser, het tonen van bestanden, de taalservers, de tests en de debugger hebben de geopende app nodig. Werkorders krijgen geen tools.
 - **De iPhone-app** staat nog niet in de App Store, heeft de Mac wakker en met Dango actief nodig, en heeft geen widget en geen typen toets voor toets in een terminal.
 - **Gebruikscijfers en de uitsplitsing van de context van Claude** steunen op delen van zijn protocol die als experimenteel zijn gemarkeerd, en worden verborgen als die ontbreken.

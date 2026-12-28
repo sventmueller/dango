@@ -19,7 +19,6 @@ pub mod probe;
 mod rename;
 mod reorder;
 pub mod reports;
-mod row_view;
 pub mod swap;
 mod table;
 mod view;

@@ -1,0 +1,6 @@
+[
+{"started":1,"outcome":"running","tab":"t","need":"question"},
+{"started":1,"outcome":"running","need":"acceptance","orders":[{"id":"o","title":"text"}]},
+{"started":1,"ended":1,"outcome":"done","output":"text","need":"finding"},
+{"started":1,"ended":1,"outcome":"failed","output":"text","need":"failure"}
+]

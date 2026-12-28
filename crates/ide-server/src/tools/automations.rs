@@ -1,10 +1,10 @@
-//! The scripts and prompts a server without an app runs by a schedule: an agent lists those of its project, and the
+//! The scripts and prompts the server runs by a schedule: an agent lists those of its project, and the
 //! user agrees to each change with the whole text, the schedule and the mode before them.
 
 use std::sync::Arc;
 
 use ide_automations::wire::{Call as Asked, ListedAutomation};
-use ide_automations::{Automation, Moment, Outcome, Schedule, Weekday, Work};
+use ide_automations::{Automation, MOST_ISSUES, Moment, Outcome, Run, Schedule, Weekday, Work};
 use ide_mcp::link::Reason;
 use ide_mcp::reading::foreign;
 use ide_server_cloud::catalogue;
@@ -33,7 +33,7 @@ pub(super) struct Change {
 /// The server's own id of the workspace of `project`.
 fn workspace(hub: &Hub, project: &Project) -> Result<String, Reason> {
     if !hub.automations().are_kept() {
-        return Err("Only a server without an app keeps automations, and this machine has the app.".into());
+        return Err("The server could not read its automations; the user finds why in its log.".into());
     }
     (hub.tabs().list().workspaces.into_iter())
         .find(|entry| entry.folder == project.folder)
@@ -48,25 +48,40 @@ fn of_project(hub: &Hub, project: &Project) -> Result<Vec<ListedAutomation>, Rea
     Ok(all)
 }
 
+fn run_of(run: &Run) -> Value {
+    let outcome = match run.outcome {
+        Outcome::Running => "running",
+        Outcome::Done => "done",
+        Outcome::Failed => "failed",
+        Outcome::Skipped => "did not start",
+        Outcome::Unknown => "unknown",
+    };
+    json!({
+        "started": moment_of(run.started), "outcome": outcome, "output": run.output, "wants": run.need, "orders": run.orders,
+    })
+}
+
 pub(super) fn list(hub: &Hub, project: &Project) -> Result<String, Reason> {
     let listed: Vec<Value> = of_project(hub, project)?
         .into_iter()
-        .map(|ListedAutomation { automation, next, last }| {
-            let last = last.map(|run| {
-                let outcome = match run.outcome {
-                    Outcome::Running => "running",
-                    Outcome::Done => "done",
-                    Outcome::Failed => "failed",
-                    Outcome::Skipped => "did not start",
-                    Outcome::Unknown => "unknown",
-                };
-                json!({"started": moment_of(run.started), "outcome": outcome, "output": run.output})
-            });
-            json!({
-                "id": automation.id, "name": automation.name, "on": automation.on, "work": automation.work,
-                "schedule": automation.schedule, "next": next.map(moment_of), "last": last,
-            })
-        })
+        .map(
+            |ListedAutomation {
+                 automation,
+                 next,
+                 last,
+                 gave_up,
+                 needs,
+             }| {
+                let needs: Vec<Value> = needs.iter().map(run_of).collect();
+                let last = last.as_ref().map(run_of);
+                json!({
+                    "id": automation.id, "name": automation.name, "on": automation.on, "work": automation.work,
+                    "schedule": automation.schedule, "next": next.map(moment_of), "last": last,
+                    "most_minutes": automation.most_minutes, "switched_off_for_failing": gave_up,
+                    "waiting_for_the_user": needs,
+                })
+            },
+        )
         .collect();
     Ok(foreign("the automations", &pretty(&Value::Array(listed))))
 }
@@ -84,6 +99,19 @@ fn clock(at: &str) -> Option<Moment> {
     (hour < 24 && minute < 60).then(|| Moment::of(hour, minute))
 }
 
+/// The single time `date`, such as 2026-12-31, and `at` name, in the server's time.
+fn once(date: &str, at: Option<Moment>) -> Result<Schedule, Reason> {
+    let wrong = "`date` is a day such as 2026-12-31 and needs `at`.";
+    let at = at.ok_or(wrong)?;
+    let parts: Vec<i32> = date.trim().split('-').filter_map(|part| part.parse().ok()).collect();
+    let [year, month @ 1..=12, day @ 1..=31] = parts[..] else {
+        return Err(wrong.into());
+    };
+    let clock = (i32::from(at.hour()), i32::from(at.minute()));
+    let time = ide_core::clock::local_seconds((year - 1900, month - 1, day), clock).ok_or(wrong)?;
+    Ok(Schedule::Once { time })
+}
+
 /// The schedule `arguments` name; none where they name nothing of one.
 fn schedule(arguments: &Value) -> Result<Option<Schedule>, Reason> {
     let number = |name: &str| arguments[name].as_u64();
@@ -92,6 +120,13 @@ fn schedule(arguments: &Value) -> Result<Option<Schedule>, Reason> {
         Some(at) => Some(clock(at).ok_or("`at` is a time of day such as 07:30.")?),
         None => None,
     };
+    if let Some(date) = arguments["date"].as_str() {
+        return if minutes.is_none() && day.is_none() && days.is_null() {
+            once(date, at).map(Some)
+        } else {
+            Err("Name `date` and `at` alone for a single time.".into())
+        };
+    }
     let schedule = match (minutes, at, day) {
         (Some(count), None, None) if days.is_null() => Schedule::Minutes {
             count: u32::try_from(count).unwrap_or(u32::MAX),
@@ -142,6 +177,7 @@ fn schedule_words(schedule: &Schedule) -> String {
             tf("{} um {}", &[&named.join(", "), &clock(at)])
         }
         Schedule::Month { day, at } => tf("Monatlich am {}. um {}", &[&day.to_string(), &clock(at)]),
+        Schedule::Once { time } => tf("Einmal am {}", &[&moment_of(*time)]),
         Schedule::Unknown => t("Zeitplan einer neueren Version").to_owned(),
     }
 }
@@ -173,9 +209,50 @@ fn mode(agent: &Agent, wanted: Option<&str>, bounds: Bounds) -> Result<String, R
     }
 }
 
+/// The order or the intake of issues `call` names; none where it names neither.
+fn factory_work(arguments: &Value, kept: Option<&Work>) -> Result<Option<Work>, Reason> {
+    let (goal, issues) = (
+        arguments["order"].as_str().unwrap_or_default(),
+        arguments["issues"].as_u64(),
+    );
+    if let Some(most) = issues {
+        if !goal.trim().is_empty() {
+            return Err("Name either `order` or `issues`.".into());
+        }
+        let most = u32::try_from(most).unwrap_or(u32::MAX);
+        let work = Work::Issues { most };
+        return if work.is_valid() {
+            Ok(Some(work))
+        } else {
+            Err(format!("`issues` is 1 to {MOST_ISSUES}.").into())
+        };
+    }
+    let (text, criteria, full) = match kept {
+        Some(Work::Order { text, criteria, full }) => (text.as_str(), criteria.as_str(), *full),
+        _ if goal.trim().is_empty() => return Ok(None),
+        _ => ("", "", false),
+    };
+    let text = if goal.trim().is_empty() { text } else { goal };
+    Ok(Some(Work::Order {
+        text: text.to_owned(),
+        criteria: (arguments["criteria"].as_str()).unwrap_or(criteria).to_owned(),
+        full: arguments["full"].as_bool().unwrap_or(full),
+    }))
+}
+
 fn work(hub: &Hub, call: &Call, who: &Who, before: Option<&Automation>) -> Result<Work, Reason> {
     let named = |name: &str| Some(call.text(name)).filter(|text| !text.trim().is_empty());
     let kept = before.map(|before| &before.work);
+    let runs = named("script").is_some() || named("prompt").is_some();
+    if let Some(work) = factory_work(&call.arguments, kept.filter(|_| !runs))? {
+        return if runs {
+            Err("Name one of `script`, `prompt`, `order` and `issues`.".into())
+        } else if hub.factory().may_run() {
+            Ok(work)
+        } else {
+            Err("This server has no Software Factory, so it makes no orders.".into())
+        };
+    }
     let (agent, text, wanted) = match (named("script"), named("prompt"), kept) {
         (Some(_), Some(_), _) => return Err("Name either `script` or `prompt`.".into()),
         (Some(text), None, kept) => {
@@ -201,7 +278,9 @@ fn work(hub: &Hub, call: &Call, who: &Who, before: Option<&Automation>) -> Resul
             (agent, text, named("mode"))
         }
         (None, None, Some(kept)) => return Ok(kept.clone()),
-        (None, None, None) => return Err("A new automation needs a `script` or a `prompt`.".into()),
+        (None, None, None) => {
+            return Err("A new automation needs a `script`, a `prompt`, an `order` or `issues`.".into());
+        }
     };
     let found = catalogue::agent(agent).ok_or_else(|| format!("There is no agent `{agent}`."))?;
     Ok(Work::Prompt {
@@ -239,6 +318,9 @@ fn change(hub: &Hub, call: &Call, who: &Who, project: &Project) -> Result<Change
         on: (call.arguments.get("on").and_then(Value::as_bool))
             .or(kept.map(|kept| kept.on))
             .unwrap_or(true),
+        most_minutes: (call.arguments.get("most_minutes").and_then(Value::as_u64))
+            .map(|minutes| u32::try_from(minutes).unwrap_or(u32::MAX))
+            .or(kept.and_then(|kept| kept.most_minutes)),
     };
     Ok(Change { before, after })
 }
@@ -262,6 +344,12 @@ pub(super) fn agree(hub: &Hub, call: &Call, who: &Who, project: &Project) -> Res
                 mode.as_deref().unwrap_or(t("Zuletzt gewählter")),
             ],
         ),
+        Work::Order { full: false, .. } => t("Ein Einzelauftrag, den die Software Factory umsetzt.").to_owned(),
+        Work::Order { full: true, .. } => t("Ein Auftrag mit Planer und Prüfer in der Software Factory.").to_owned(),
+        Work::Issues { most } => tf(
+            "Bis zu {} von einem Maintainer freigegebene Issues je Lauf, je eines als Einzelauftrag.",
+            &[&most.to_string()],
+        ),
         Work::Unknown => return Err("A newer version made this automation; only the user can change it.".into()),
     };
     let when = if automation.on {
@@ -269,11 +357,15 @@ pub(super) fn agree(hub: &Hub, call: &Call, who: &Who, project: &Project) -> Res
     } else {
         t("Läuft nicht nach Zeitplan.").to_owned()
     };
-    let text = if call.tool.name == "remove_automation" {
+    let shown = match &automation.work {
+        Work::Order { text, criteria, .. } if !criteria.trim().is_empty() => format!("{text}\n\n{criteria}"),
+        work => work.text().to_owned(),
+    };
+    let text = if call.tool.name == "remove_automation" || shown.is_empty() {
         None
     } else {
         Some(whole(
-            automation.work.text(),
+            &shown,
             "Write the script into a file of the project and run that, or shorten the prompt.",
         )?)
     };
@@ -351,6 +443,27 @@ mod tests {
         ] {
             assert!(schedule(&wrong).is_err(), "{wrong}");
         }
+    }
+
+    #[test]
+    fn an_order_keeps_what_a_change_leaves_out() {
+        let kept = Work::Order {
+            text: "Update the packages".into(),
+            criteria: "Tests pass".into(),
+            full: false,
+        };
+        let changed = factory_work(&json!({"full": true}), Some(&kept));
+        let wanted = Work::Order {
+            text: "Update the packages".into(),
+            criteria: "Tests pass".into(),
+            full: true,
+        };
+        assert_eq!(changed, Ok(Some(wanted)));
+        let issues = factory_work(&json!({"issues": 3}), Some(&kept));
+        assert_eq!(issues, Ok(Some(Work::Issues { most: 3 })));
+        assert!(factory_work(&json!({"issues": 0}), None).is_err());
+        assert!(factory_work(&json!({"issues": 1, "order": "x"}), None).is_err());
+        assert_eq!(factory_work(&json!({}), None), Ok(None));
     }
 
     #[test]

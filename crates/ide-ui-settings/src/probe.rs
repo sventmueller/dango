@@ -418,7 +418,7 @@ fn with_kept<R>(server: &str, read: impl FnOnce(&crate::kept::KeptWindow) -> R) 
     Some(read(kept.built()))
 }
 
-/// The window with the automations and accounts of `server`.
+/// The window with the accounts of `server`.
 pub fn kept_window(server: &str) -> Option<Retained<NSWindow>> {
     with_kept(server, crate::kept::selftest_probe::window)?
 }
@@ -426,22 +426,4 @@ pub fn kept_window(server: &str) -> Option<Retained<NSWindow>> {
 /// Every text the window of `server` shows.
 pub fn kept_texts(server: &str) -> Vec<String> {
     with_kept(server, crate::kept::selftest_probe::texts).unwrap_or_default()
-}
-
-/// Opens the sheet of a new automation, as the button does.
-pub fn press_add_automation(server: &str) {
-    with_kept(server, crate::kept::selftest_probe::press_add);
-}
-
-/// Types `values`, a name and a script, into the open sheet and saves it with `save`; whether there is one.
-pub fn fill_automation(server: &str, values: (&str, &str), save: bool) -> bool {
-    with_kept(server, |kept| {
-        crate::kept::selftest_probe::fill_sheet(kept, values, save)
-    })
-    .unwrap_or(false)
-}
-
-/// Runs the automation `name` of `server` now, as its menu does; whether there is one.
-pub fn run_automation(server: &str, name: &str) -> bool {
-    with_kept(server, |kept| crate::kept::selftest_probe::run(kept, name)).unwrap_or(false)
 }

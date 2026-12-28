@@ -24,6 +24,10 @@ mod command;
 pub use answers::{Ordered, ReviewFiles, StartedSession, Working};
 pub use cached::Kept;
 pub use command::Command;
+pub use ide_leitstand_model::automation::{
+    AutomationWork, Made, MadeOrder, NoOrder, OrderStanding, OrderState, RecurringLine, ReleaseOutcome, ReleaseRefusal,
+    WaitingIssue, WaitingIssues,
+};
 
 named_field!(of_folder, folder);
 named_field!(of_model, model);
@@ -168,6 +172,41 @@ pub enum Call {
     WorkingIn(#[serde(with = "of_folder")] PathBuf),
     /// Answers the names of every running order.
     Running,
+    /// Makes the orders an automation asks for, which remember it; none while one of its orders is not finished.
+    /// Answers [`Made`]: the orders with their titles, or why there is none.
+    AutomationWork {
+        #[serde(rename = "folder")]
+        root: PathBuf,
+        automation: String,
+        work: AutomationWork,
+        once: String,
+    },
+    /// Where the orders stand; answers `Option<Vec<OrderState>>`, `None` while the folder has no factory. An order
+    /// that was deleted, or refused as it came in, is left out.
+    OrderStates {
+        #[serde(rename = "folder")]
+        root: PathBuf,
+        orders: Vec<OrderId>,
+    },
+    /// The open issues nobody released yet; answers [`WaitingIssues`]. Without a confirmed intake there are none
+    /// unless `all` asks for every open issue.
+    WaitingIssues {
+        #[serde(rename = "folder")]
+        root: PathBuf,
+        all: bool,
+    },
+    /// The user releases the issue at `url` for work, as they read it in the state `hash` names; answers
+    /// [`ReleaseOutcome`].
+    ReleaseIssue {
+        #[serde(rename = "folder")]
+        root: PathBuf,
+        url: String,
+        /// [`WaitingIssue::hash`].
+        hash: String,
+        once: String,
+    },
+    /// The recurring orders of the workflow file; answers `Vec<RecurringLine>`.
+    Recurring(#[serde(with = "of_folder")] PathBuf),
     /// What the user did in an AI tab on an order's session. Answers nothing.
     #[serde(rename = "session_tab")]
     Tab {
@@ -209,6 +248,8 @@ impl Call {
             | Call::Command { once, .. }
             | Call::StartDraft { once, .. }
             | Call::StopTurn { once, .. }
+            | Call::AutomationWork { once, .. }
+            | Call::ReleaseIssue { once, .. }
             | Call::StartUserSession { once, .. } => Some(once),
             Call::Attach(_)
             | Call::TrustChanged(_)
@@ -239,6 +280,9 @@ impl Call {
             | Call::Activity(_)
             | Call::WorkingIn(_)
             | Call::Running
+            | Call::OrderStates { .. }
+            | Call::WaitingIssues { .. }
+            | Call::Recurring(_)
             | Call::Tab { .. } => None,
         }
     }

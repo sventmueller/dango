@@ -328,6 +328,16 @@ impl Order {
         self.stage != Stage::One && self.options.flow == crate::options::Flow::Planned
     }
 
+    /// Whether another agent judges the work before the user does.
+    pub fn is_reviewed(&self) -> bool {
+        self.stage != Stage::One && self.options.flow.is_reviewed()
+    }
+
+    /// The release of its issue, which lets a single agent carry it out without G1.
+    pub fn issue_release(&self) -> Option<&crate::release::IssueRelease> {
+        self.options.issue.as_ref().and_then(|issue| issue.release())
+    }
+
     /// The role that writes its specification: the scout for a rule proposal, else the planner.
     pub fn spec_role(&self) -> Role {
         if self.options.rule_proposal {
@@ -479,9 +489,10 @@ impl Order {
     }
 
     /// Whether the builder's next prompt asks it to confirm the criteria or object to them: until it gave its word
-    /// on the criteria as they stand, or the user overruled its objection.
+    /// on the criteria as they stand, or the user overruled its objection; never for a single agent without criteria.
     pub fn contract_due(&self) -> bool {
-        self.agreed.as_deref() != Some(self.criteria.as_slice())
+        let none = self.criteria.is_empty() && !self.options.flow.is_reviewed();
+        !none && self.agreed.as_deref() != Some(self.criteria.as_slice())
     }
 
     /// The issue's description as it reads now, while it differs from what the order froze and the user has not

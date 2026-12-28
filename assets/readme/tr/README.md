@@ -32,6 +32,7 @@ Dango kodu, onu değiştiren ajanları ve çevrelerindeki her şeyi, her projeni
   - [Sohbeti devretme](#sohbeti-devretme)
   - [Hesaplar](#hesaplar)
 - [Software Factory](#software-factory)
+- [Otomasyon](#otomasyon)
 - [iPhone uygulaması](#iphone-uygulaması)
   - [Uygulamayı iPhone’unuza yükleme](#uygulamayı-iphoneunuza-yükleme)
 - [Düzenleyici](#düzenleyici)
@@ -61,8 +62,9 @@ Dango kodu, onu değiştiren ajanları ve çevrelerindeki her şeyi, her projeni
 - **Tüm ajanlar tek bir zaman çizelgesinde.** Kendi `claude` komutu üzerinden Claude, Agent Client Protocol üzerinden Codex, Antigravity ve OpenCode, ACP kayıt defterinden daha fazlası ve Anthropic, OpenAI, Google Gemini, OpenRouter, Ollama ve LM Studio için uygulamaya yerleşik bir ajan. Yanıtlar, araç çağrıları, izin istekleri, planlar, yapılacaklar, alt ajanlar ve arka plan görevleri hangi ajan çalışırsa çalışsın aynı görünür.
 - **Gözden geçirin ve geri sarın.** Dango her istemden önce bir kontrol noktası tutar. Bir ajanın değiştirdikleri ileti bazında gözden geçirilip geri sarılabilir; bir sohbet kendine ait bir Git worktree’sinde çalışıp işini birleştirme ya da cherry-pick ile teslim edebilir.
 - **Dango’yu kullanan ajanlar.** Her ajan Dango’nun araçlarını hiçbir kurulum gerekmeden alır: başka ajanları başlatıp izler, dil sunucularına sorar, sayfanıza kendine ait bir tarayıcı sekmesinde bakar, terminalleri ve CI günlüklerini okur. Etkisi olan her şey önce size sorulur. Sınırına ulaşan bir sohbet başka bir ajanla devam eder.
-- **Yerel ve uzak çalışma alanları.** Her proje, pencerenin kenar çubuğunda bir çalışma alanıdır; tek tıklama geçiş yapar, diğerleri çalışmaya devam eder. Bir çalışma alanı bir sunucuda da olabilir: Dango kendi `ssh`’nizle bağlanır, terminalleri, Git’i ve ajanları orada çalıştırır ve Mac’te salt okunur bir kopya tutar. Dosyalar, terminaller, tarayıcı sayfaları, AI sohbetleri, diff’ler ve önizlemeler macOS sekmeleridir ve bir sekme bölmelere ayrılabilir. Kenar çubuğunda Çalışma Alanları, Dosyalar, Arama, Ajanlar, Software Factory, Git, Testler, Hata Ayıkla, Container’lar ve CI bulunur.
+- **Yerel ve uzak çalışma alanları.** Her proje, pencerenin kenar çubuğunda bir çalışma alanıdır; tek tıklama geçiş yapar, diğerleri çalışmaya devam eder. Bir çalışma alanı bir sunucuda da olabilir: Dango kendi `ssh`’nizle bağlanır, terminalleri, Git’i ve ajanları orada çalıştırır ve Mac’te salt okunur bir kopya tutar. Dosyalar, terminaller, tarayıcı sayfaları, AI sohbetleri, diff’ler ve önizlemeler macOS sekmeleridir ve bir sekme bölmelere ayrılabilir. Kenar çubuğunda Çalışma Alanları, Dosyalar, Arama, Ajanlar, Software Factory, Otomasyon, Git, Testler, Hata Ayıkla, Container’lar ve CI bulunur.
 - **Software Factory.** Bir iş emri, denetleyebileceğiniz ölçütleri olan bir hedeftir. Sabit rollerdeki ajanlar onu kendine ait bir worktree’de planlar, yapar ve inceler; planı siz onaylar, sonucu siz kabul edersiniz ve siz olmadan hiçbir şey birleştirilmez.
+- **Otomasyon.** Belirlediğiniz zamanlarda, bu Mac’te ya da bir sunucuda, Dango kapalıyken de bir ajana istem, bir betik ya da bir iş emri. GitHub ve GitLab issue’ları yalnızca bir Maintainer onları serbest bıraktıktan sonra yapılır.
 - **iPhone uygulaması.** Çalışma alanlarınız, ajan sohbetleriniz, iş emirleriniz, Git, CI, terminaller ve dosyalar, kendi iCloud’unuz üzerinden telefonda: bir ajanın sorusunu yanıtlayın, bir istem gönderin, neyi değiştirdiğine bakın ya da arabada uygulamayla konuşun. Henüz App Store’da değil; bkz. [Uygulamayı iPhone’unuza yükleme](#uygulamayı-iphoneunuza-yükleme).
 - **Gerçek bir kod düzenleyici.** Sözdizimi renkleri, birden fazla imleç, katlama, `.editorconfig`, tamamlama, tanıma git, başvurular, yeniden adlandırma, hızlı düzeltmeler ve hiyerarşilerle 21 dil için dil sunucuları ve GitHub Copilot’tan ya da yerel bir modelden düzenleme tahminleri.
 - **Hata ayıklayıcı, Git ve CI yerleşik.** Rust, C, C++, Swift, Go, JavaScript, TypeScript ve Python için kesme noktaları ve adım adım ilerleme; tek tek parçaları hazırlama, dallar, stash’ler, çakışmalar ve bir commit grafiği; GitHub Actions ve GitLab CI’dan çalıştırmalar, işler ve günlükler.
@@ -125,7 +127,7 @@ Kenar çubuğunun en üstündeki Çalışma Alanları paneli bir pencerenin proj
 | Diğer ACP ajanları | yalnızca istediğinizde getirilen ACP kayıt defterinden | kayıt defteri girdisinin belirttiği her şey; sağlama toplamı olmayan girdiler ancak siz onayladıktan sonra kurulur |
 | Yerleşik ajan | uygulamaya yerleşik; dosyalar, arama, komutlar, tanılamalar ve web istekleri için araçlarla | Anthropic, OpenAI, Google Gemini ya da OpenRouter için Anahtar Zinciri’nde tutulan bir API anahtarı; anahtar olmadan bu Mac’te Ollama ya da LM Studio; OpenAI’ın ya da Anthropic’in API’sini konuşan herhangi bir sunucu |
 
-**Ayarlar › Ajanlar** bu Mac’te hangi ajanların bulunduğunu gösterir, diğerlerini ve güncellemelerini kurar ve ACP kayıt defterini açar. Dango’nun kurduğu ajanlar test edilmiş sürümlere sabitlenir ve yayımlanmış sağlama toplamlarıyla (npm integrity ya da SHA-256) doğrulanır; Dango sürümü belirtilmemiş hiçbir `npx` paketini çalıştırmaz.
+**Ayarlar › Ajanlar** bu Mac’te hangi ajanların bulunduğunu gösterir, diğerlerini ve güncellemelerini kurup kaldırır ve ACP kayıt defterini açar. Dango’nun kurduğu ajanlar test edilmiş sürümlere sabitlenir ve yayımlanmış sağlama toplamlarıyla (npm integrity ya da SHA-256) doğrulanır; Dango sürümü belirtilmemiş hiçbir `npx` paketini çalıştırmaz.
 
 ### Zaman çizelgesi
 
@@ -148,7 +150,7 @@ Sohbetlerinizin ajanları başlarken `dango` adlı yerel bir MCP sunucusu üzeri
 - Dango’nun kurduğu dil sunucularıyla tanımları, kullanımları, çağıranları, türleri, gerçekleştirimleri, belgeleri ve sorunları bulur; hiçbiri çalışmıyorsa doğru olanı başlatır, proje genelinde yeniden adlandırır, biçimlendirir ve dosyaları içe aktarmalarıyla birlikte taşır;
 - testlerinizi Testler panelinde çalıştırır ve hata ayıklayıcıyı kullanır: izlediğiniz bir oturumda kesme noktaları, tek adımlar, değişkenler ve ifadeler;
 - en fazla sekiz sekmeli, oturum açma bilgilerinizin hiçbirini taşımayan kendi tarayıcısını kullanır: sayfaları okur, tıklar, sürükler, yazar, formları doldurur, iletişim kutularını yanıtlar, dosya yükler ve indirir, JavaScript çalıştırır, konsolu ve ağ isteklerini okur, istekleri sunucunun yerine yanıtlar ve bir sayfayı başka bir boyutta, koyu modda ya da bir iPhone tarayıcısı gibi gösterir. Sayfanın tamamının ya da tek bir öğesinin görüntüsünü alır ve PDF kaydeder. Uzak çalışma alanındaki bir ajan, kendi makinesinin `localhost` adresini orada açar;
-- terminal açar, içlerine yazar ve onları kapatır, commit ve push yapar, CI işlerini yeniden çalıştırır, iş emirlerini yönlendirir ve Mac bulunmayan sunucularda otomasyonlar kurar.
+- terminal açar, içlerine yazar ve onları kapatır, commit ve push yapar, CI işlerini yeniden çalıştırır, iş emirlerini yönlendirir ve otomasyonlar kurar.
 
 Ajanın kendi projesinde okumak için hiçbir şey sorulmaz. Ajan başlatmak, testleri ve programları çalıştırmak, başka bir projeyi okumak ve bu Mac’in ötesindeki her web sitesi proje başına bir kez sorulur; başka sitelerden gömülen sayfalar, siteleri izin alana kadar boş kalır; terminaller, commit, push, CI, iş emirleri, otomasyonlar ve bir web sitesine yapılan her yükleme her seferinde sorulur. Yüklemelerde yalnızca projenin ya da tarayıcının kendi klasörünün dosyaları kabul edilir; anahtara ya da parolaya benzeyen hiçbir dosya kabul edilmez. Hiçbir araç izin isteklerini yanıtlamaz, iş emirlerini kabul etmez, bir klasöre güvenmez ya da güvenlik ayarlarını değiştirmez. Verdiğiniz izinler **Ayarlar › Ajanlar** içinde geri alınabilir; araçlar da orada kapatılabilir; tarayıcı, dil sunucuları ve hata ayıklayıcıyla birlikte testler ise ayrı ayrı kapatılabilir.
 
@@ -164,9 +166,24 @@ Bir sohbetin başlığındaki, Ajanlar panelinin bağlam menüsündeki ve sını
 
 ## Software Factory
 
-Software Factory (⌘9) iş emirlerini yürütür: elle yazılmış ya da CI panelindeki **İş Emri Olarak Al** ile bir issue’dan alınmış, denetleyebileceğiniz ölçütleri olan bir hedef. **Dosya › Yeni İş Emri…** dosyaları, resimleri ve önce sırlara karşı denetlenen metni kabul eden bir taslak açar. Planlamayla, bir planlayıcı belirtimi yazar, size sorular sorabilir ya da hedefi iki ile sekiz alt emre bölebilir ve siz onu onaylarsınız; doğrudan seçildiğinde builder hemen başlar. Sabit rollerdeki ajanlar, yani planlayıcı, builder, inceleyici ve yardımcı, kendilerine ait bir Git worktree’sinde çalışır; projenin denetimleri ve inceleyici siz sonucu görmeden önce çalışır.
+Software Factory (⌘9) iş emirlerini yürütür: elle yazılmış ya da CI panelindeki **İş Emri Olarak Al** ile bir issue’dan alınmış, denetleyebileceğiniz ölçütleri olan bir hedef. **Dosya › Yeni İş Emri…** dosyaları, resimleri ve önce sırlara karşı denetlenen metni kabul eden bir taslak açar. Planlamayla, bir planlayıcı belirtimi yazar, size sorular sorabilir ya da hedefi iki ile sekiz alt emre bölebilir ve siz onu onaylarsınız; doğrudan seçildiğinde builder hemen başlar. Basit iş emri, küçük işler için hafif yoldur: planlayıcısız ve inceleyicisiz tek bir ajan, ölçütler yalnızca isterseniz, ardından projenin denetimleri ve sizin kabulünüz. Sabit rollerdeki ajanlar, yani planlayıcı, builder, inceleyici ve yardımcı, kendilerine ait bir Git worktree’sinde çalışır; projenin denetimleri ve inceleyici siz sonucu görmeden önce çalışır.
 
 İş emrinin sekmesi şu anda neyin çalıştığını, parça başına kabul ve reddetme içeren diff’i ve test raporunu gösterir. Sonucu siz kabul edersiniz ve ancak o zaman birleştirilir; istenirse fabrika, gitleaks hiçbir sır bulmadıktan sonra dalı push eder, bir pull request ya da merge request açar ve issue’ya yorum yazar. Bir projedeki ilk iş emri fabrikayı bir deneme çalıştırmasıyla kurar ve `.dango/factory.toml` dosyasını yalnızca başarılı olan yazar. **Ayarlar › Software Factory** iş emri başına bütçeyi, aynı anda kaç tanesinin çalışacağını ve duraklatılanların yeniden başlatmadan sonra devam edip etmeyeceğini belirler.
+
+## Otomasyon
+
+Otomasyon paneli, projede kendiliğinden çalışan her şeyi listeler; her birinin bir anahtarı, bir sonraki zamanı ve son çalıştırmasının sonucu vardır. Birini seçtiğinizde onu ayarlayabileceğiniz, hemen çalıştırabileceğiniz ve son 30 çalıştırmasını okuyabileceğiniz bir sekme açılır. Bir otomasyon dört şeyden biridir:
+
+- seçtiğiniz izin modunda, kendi sekmesindeki bir ajana **bir istem**;
+- oturum açma kabuğunuzun ortamıyla **bir betik**;
+- Software Factory’nin **bir iş emri**, basit ya da planlayıcı ve inceleyiciyle; önceki hâlâ açıkken yenisi oluşturulmaz;
+- GitHub, GitLab, Forgejo ya da Gitea’daki **serbest bırakılmış issue’lar**, çalıştırma başına belirlediğiniz sayıya kadar, her biri basit iş emri olarak.
+
+Belirli dakika aralıklarıyla, haftanın belirli günlerinde, ayda bir ya da tek bir kez çalışır. Onu, bu Mac’te ya da uzak bir çalışma alanının sunucusunda Dango Server çalıştırır; bu yüzden Dango’nun kendisi kapalı olabilir. Planlanan bir zamanda uyuyan Mac, uyandığında onu bir kez telafi eder. Her çalıştırmanın en uzun süresi vardır, art arda üç kez başarısız olan otomasyon kendini kapatır ve **Tümünü Duraklat** sunucunun tüm zamanlamalarını bekletir.
+
+Sizi gerektirenler panelin en üstünde **Sizi bekliyor** altında durur: sorular, kabul edilecek değişiklikler, başarısızlıklar ve bulgular. Bildirecek bir şey bulamayan ajan sessiz kalır.
+
+**Bir issue yalnızca bir Maintainer onu serbest bıraktıktan sonra yapılır.** Ya metnini okuduktan sonra onu panelde siz serbest bırakırsınız ya da proje için izin verdiyseniz GitHub ve GitLab’da bir etiket bunu yapar. Dango o zaman etiketi kimin koyduğunu, bu kişinin şu anda Maintainer veya üstü olduğunu ve başlık ile metnin o zamandan beri değişmediğini denetler; bunlardan biri saptanamazsa issue sizin tıklamanızı bekler. Yorumlar asla okunmaz ve siz kabul etmeden depoya hiçbir şey gitmez. Betikler ve istemler sizin haklarınızla ve korumalı alan olmadan çalışır; başkalarından gelen metinlerle çalışmak için iş emri kullanın.
 
 ## iPhone uygulaması
 
@@ -407,8 +424,8 @@ Claude kendi oturumlarını `~/.claude/projects` altında tutar; Dango bir oturu
 ## Bilinen sınırlamalar
 
 - **Uygulamanın kendisi için App Sandbox yok,** çünkü terminaller, Git, dil sunucuları ve ajanlar onu devralırdı; bir klasörün yapılandırdığı herhangi bir şey çalışmadan önce o klasöre güvenilmesi gerekir. Antigravity ve OpenCode’un, Dango’nun açabileceği bir korumalı alanı yoktur.
-- **Uzak çalışma alanları** Software Factory’yi, yerleşik ajanı, sohbetler için worktree’leri ve statik sayfaların canlı önizlemesini sunmaz.
-- **Software Factory** yalnızca bu Mac’te çalışır ve worktree’leri uygulamanın veri klasöründe bulunur.
+- **Uzak çalışma alanları** yerleşik ajanı, sohbetler için worktree’leri ve statik sayfaların canlı önizlemesini sunmaz.
+- **Software Factory** bir Linux sunucusunda bubblewrap (`bwrap`) gerektirir ve worktree’leri uygulamanın veri klasöründe bulunur.
 - **Ajanlar için araçlar** Dango kapalıyken ve uzak çalışma alanlarında da çalışmaya devam eder; size sorulan soru o sırada sohbette bekler. Yalnızca tarayıcı, dosya gösterme, dil sunucuları, testler ve hata ayıklayıcı açık uygulamaya ihtiyaç duyar. İş emirleri araç almaz.
 - **iPhone uygulaması** henüz App Store’da değildir, Dango’nun çalıştığı uyanık bir Mac gerektirir ve widget’ı ya da bir terminale tuş tuş yazma olanağı yoktur.
 - **Claude’un kullanım rakamları ve bağlam dökümü,** protokolünün deneysel olarak işaretlenmiş kısımlarına dayanır ve bunlar yoksa gizlenir.

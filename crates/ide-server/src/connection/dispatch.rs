@@ -278,7 +278,10 @@ impl Connection {
             Ok(call) => call,
             Err(why) => return answer(Reply::Refused(why)),
         };
-        let reads = matches!(call, Call::List {} | Call::Output { .. });
+        let reads = matches!(
+            call,
+            Call::List {} | Call::Output { .. } | Call::Runs { .. } | Call::Project { .. }
+        );
         if !reads
             && let Err(why) = with_windows(
                 hub,

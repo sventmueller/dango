@@ -125,7 +125,7 @@ fn session(
             session.id = names::of_agent(hub, ids, agent, Some(tab));
             session.status = view::status(&agent.thread);
             session.agent = Some(agent.thread.agent().to_owned());
-            session.finished = session.finished.max(agent.finished);
+            session.finished = session.finished.max(finishes(agent));
             session.thread = Some(agent.thread.id().to_string());
             if let Some(command) = hub.companion().opened().command(number) {
                 session.command = Some(command);
@@ -152,6 +152,15 @@ fn session(
             session.id = names::of_kept_tab(hub, ids, tab);
             Some(session)
         }
+    }
+}
+
+/// How often `agent` finished work whose end a notice tells; the server tells of its automations itself.
+fn finishes(agent: &Agent) -> u64 {
+    if ide_agent_host::finish::asked_by_server(&agent.thread) {
+        0
+    } else {
+        agent.finished
     }
 }
 
@@ -202,7 +211,7 @@ fn orphans(hub: &dyn Host, running: &Running<'_>, ids: &Ids, kept: &[PathBuf]) -
             detail: ide_agent_host::notices::masked(ide_agent_host::notices::step(&agent.thread)),
             status: view::status(&agent.thread),
             agent: Some(agent.thread.agent().to_owned()),
-            finished: agent.finished,
+            finished: finishes(agent),
             thread: Some(agent.thread.id().to_string()),
             command: hub.companion().opened().command(agent.id),
             tab: None,

@@ -16,7 +16,8 @@
 //!   runs, starts manual jobs (GitHub: approves waiting deployments) and new runs, cancels, and lists open merge
 //!   requests and issues ([`Item`]), one issue or the open issues of a label with text and labels ([`Issue`]), with
 //!   paging, rate limits and typed [`Error`]s; [`log`] makes logs readable and
-//!   cuts out the failure for an agent. [`manual_workflows`] finds the workflow files a checkout may start by hand.
+//!   cuts out the failure for an agent. [`LabelEvidence`] tells who set an issue's label last, what they may do now and
+//!   whether title and text changed since (E600), [`Account`] what the token's own account may do. [`manual_workflows`] finds the workflow files a checkout may start by hand.
 //! - On the user's click only (E177), [`Client`] also opens a merge request (pull request) from a branch, comments on an
 //!   issue, finds either again by a marker in its text, and reads where a branch points on the service; a token
 //!   without the rights for it fails with [`Error::MissingScope`].
@@ -31,6 +32,7 @@ mod api;
 mod auth;
 mod client;
 mod error;
+mod evidence;
 mod folder;
 mod gitea;
 mod github;
@@ -52,6 +54,7 @@ pub use auth::{
 };
 pub use client::locate;
 pub use error::{Error, Result};
+pub use evidence::{Account, Changed, LabelEvidence, LabelSet, Standing};
 pub use folder::{FolderCi, Listed, LogTail, Unavailable};
 pub use forge::{Forge, HostRule, Kind, Place, RemoteUrl, candidates};
 pub use http::{Method, Network, Recorded, Request, Response, Transport, now};

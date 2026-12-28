@@ -41,7 +41,7 @@ pub struct OrderOptions {
     pub casting: std::collections::BTreeMap<Role, RankEntry>,
     pub skip_spec_approval: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub issue: Option<crate::issue_origin::IssueOrigin>,
+    pub issue: Option<Box<crate::issue_origin::IssueOrigin>>,
     /// A scout's proposal of a rule change: the scout writes the specification, which waits at G1 in every stage.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub rule_proposal: bool,
@@ -54,6 +54,9 @@ pub struct OrderOptions {
     /// The split it is a sub-order of.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub part: Option<Box<crate::split::PartOf>>,
+    /// The automation that asked for it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub automation: Option<String>,
 }
 
 impl OrderOptions {
@@ -75,6 +78,8 @@ pub enum SkipWhy {
     NoPathScope,
     /// No reviewer agent in stage 1.
     NoReviewerInStageOne,
+    /// A maintainer released the text of the issue the order carries out.
+    IssueReleased,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]

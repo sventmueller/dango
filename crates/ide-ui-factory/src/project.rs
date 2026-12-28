@@ -2,7 +2,7 @@
 //! beside the user's defaults. A field left empty takes the default, which it shows grey; a value the project sets
 //! has a bold title, and emptying the field takes its key out of the file with its comments and the rest kept. The
 //! roles' ranked lists with model and effort, the reviewer rule, limits, budgets, copying and setup, risk patterns,
-//! the files that count for the review and the gate sandbox are editable; the gate commands and the prompt templates
+//! the files that count for the review, the gate sandbox and whether a label releases an issue are editable; the gate commands and the prompt templates
 //! open in the editor, and the file's errors show in the user's words in the fixed head (E141, E190).
 
 use std::cell::{Cell, OnceCell, Ref, RefCell};
@@ -205,6 +205,11 @@ impl ProjectSheet {
             }
             rows.extend(values.into_iter().map(|value| self.value_row(mtm, &form, value)));
         }
+        let (heading, value, note) = issue_section();
+        form.heading(heading, false);
+        form.note(&self.ivars().file.borrow().intake_words());
+        rows.push(self.value_row(mtm, &form, value));
+        form.note(note);
         let template = self.files_part(mtm, &form, &mut rows);
         let body = ui::column(mtm, space::M);
         ui_size::follow_insets(&body, sides(space::M));
@@ -565,6 +570,17 @@ fn after_template(shown: bool, made: std::io::Result<()>) -> AfterTemplate {
     }
 }
 
+/// The heading, value and note of the section on orders from issues.
+fn issue_section() -> (&'static str, ProjectValue, &'static str) {
+    (
+        t("Aufträge aus Issues"),
+        ProjectValue::LabelReleases,
+        t(
+            "Mit „Ja“ gilt ein Issue als freigegeben, wenn jemand ab der Rolle Maintainer das Label gesetzt hat und sich Titel und Text seither nicht geändert haben. „Ja“ wirkt erst, wenn du es im Software-Factory-Tab bestätigt hast. Sonst gibst du jedes Issue selbst frei.",
+        ),
+    )
+}
+
 /// The room around a part of the sheet, `vertical` above and below it.
 fn sides(vertical: f64) -> NSEdgeInsets {
     build::insets(vertical, space::GROUP, vertical, space::GROUP)
@@ -600,7 +616,7 @@ mod selftest_probe;
 
 #[cfg(test)]
 mod tests {
-    use super::{AfterTemplate, ProjectValue, after_template, limit_groups, path_sections};
+    use super::{AfterTemplate, ProjectValue, after_template, issue_section, limit_groups, path_sections};
 
     /// Every value the dialog shows a row or the roles' editor for, in its order.
     fn shown() -> Vec<ProjectValue> {
@@ -611,6 +627,7 @@ mod tests {
         values.push(ProjectValue::ReviewerRule);
         values.extend(limit_groups().into_iter().flatten());
         values.extend(path_sections().into_iter().flat_map(|(_, _, values)| values));
+        values.push(issue_section().1);
         values.push(ProjectValue::GateSandbox);
         values
     }

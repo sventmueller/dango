@@ -170,6 +170,8 @@ pub struct Issue {
     pub(crate) author: Option<String>,
     pub(crate) url: String,
     pub(crate) created: Option<i64>,
+    pub(crate) updated: Option<i64>,
+    pub(crate) open: bool,
 }
 
 impl Issue {
@@ -204,6 +206,15 @@ impl Issue {
     /// When it was opened, in seconds since 1970.
     pub fn created(&self) -> Option<i64> {
         self.created
+    }
+
+    /// When it last changed, in seconds since 1970.
+    pub fn updated(&self) -> Option<i64> {
+        self.updated
+    }
+
+    pub fn is_open(&self) -> bool {
+        self.open
     }
 }
 

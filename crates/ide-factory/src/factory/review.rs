@@ -121,8 +121,10 @@ impl Factory {
             Err(why) => return self.ledger.not_run(cx, id, checks::PATH_SCOPE, unusable(&why)),
         };
         let same = order.review().acknowledged() && order.review().classification() == Some(&classification);
-        let late =
-            order.review().g1_skipped() && (classification.measured > order.expected_risk() || !outside.is_empty());
+        // A single agent's work goes to the user next anyway, who sees the raised risk there.
+        let late = order.options().flow.is_reviewed()
+            && order.review().g1_skipped()
+            && (classification.measured > order.expected_risk() || !outside.is_empty());
         let agent_config = classification.agent_config.clone();
         self.ledger.scratch(id).diff = Some((head, changes));
         self.ledger.emit(cx, id, Event::Classified { classification });
@@ -612,7 +614,9 @@ fn steps(rules: &Rules, order: &Order) -> Vec<GateStep> {
     let mut steps = vec![GateStep::PathScope, GateStep::Secrets];
     let count = rules.gates_for(order.risk()).len();
     steps.extend((0..count).map(GateStep::Command));
-    steps.push(GateStep::Reviewer);
+    if order.options().flow.is_reviewed() {
+        steps.push(GateStep::Reviewer);
+    }
     steps
 }
 

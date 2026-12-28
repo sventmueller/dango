@@ -99,6 +99,26 @@ impl Slot {
         }
     }
 
+    /// The factory's answer to `call`, read as `T`; none without a factory, one that does not answer within `wait` or
+    /// one that answers something else. Blocks, so never on the main thread.
+    pub(crate) fn ask<T: serde::de::DeserializeOwned>(
+        &self,
+        call: ide_leitstand::wire::Call,
+        wait: Duration,
+    ) -> Option<T> {
+        let (tell, heard) = mpsc::channel();
+        self.call(
+            call,
+            Box::new(move |answer| {
+                let _ = tell.send(answer);
+            }),
+        );
+        let answer = heard.recv_timeout(wait).ok()??;
+        (answer.read())
+            .inspect_err(|why| ide_core::diag::report("reading the factory's answer", why))
+            .ok()
+    }
+
     /// Hands the factory what client `client` asks of its session `id`; without one `answer` hears `None` at once.
     pub(crate) fn session(&self, client: u64, id: u64, call: OnSession, answer: Answer) {
         match self.get() {

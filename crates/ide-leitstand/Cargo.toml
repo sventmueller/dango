@@ -61,3 +61,7 @@ harness = false
 [[test]]
 name = "commands"
 harness = false
+
+[[test]]
+name = "automations"
+harness = false

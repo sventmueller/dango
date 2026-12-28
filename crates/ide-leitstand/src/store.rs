@@ -349,7 +349,7 @@ pub(super) fn write_atomically(file: &Path, text: &[u8]) -> io::Result<()> {
 }
 
 /// What `file` keeps, the default where there is none yet, or why it cannot be read: `InvalidData` when it is damaged.
-fn load<T: DeserializeOwned + Default>(file: &Path) -> io::Result<T> {
+pub(super) fn load<T: DeserializeOwned + Default>(file: &Path) -> io::Result<T> {
     match std::fs::read(file) {
         Ok(bytes) => serde_json::from_slice(&bytes).map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error)),
         Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(T::default()),
@@ -358,7 +358,7 @@ fn load<T: DeserializeOwned + Default>(file: &Path) -> io::Result<T> {
 }
 
 /// Moves `file` out of the way under a name of the time `wall` nothing has yet, and gives that name.
-fn set_aside(file: &Path, wall: u64) -> io::Result<String> {
+pub(super) fn set_aside(file: &Path, wall: u64) -> io::Result<String> {
     let stem = file.file_stem().unwrap_or_default().to_string_lossy().into_owned();
     let free = (0..=u32::MAX)
         .map(|n| match n {
@@ -411,7 +411,7 @@ fn load_or_set_aside<T: DeserializeOwned + Default>(file: &Path, wall: u64) -> R
     })
 }
 
-fn write<T: Serialize>(file: &Path, value: &T) -> io::Result<()> {
+pub(super) fn write<T: Serialize>(file: &Path, value: &T) -> io::Result<()> {
     write_atomically(file, &serde_json::to_vec_pretty(value)?)
 }
 

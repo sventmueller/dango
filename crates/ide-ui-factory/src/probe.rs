@@ -322,6 +322,8 @@ pub struct DraftSeen {
     pub can_plan: bool,
     /// Whether "Mit Planung" is chosen.
     pub planned: bool,
+    /// Whether "Einzelauftrag" is chosen.
+    pub single: bool,
     /// The chain of agents that will run the order.
     pub chain: String,
     /// Whether "Spezifikation ohne Freigabe" can be ticked.
@@ -361,6 +363,8 @@ pub enum DraftControl {
     Planned,
     /// "Direkt".
     Direct,
+    /// "Einzelauftrag".
+    Single,
     /// The risk choice at this index of the popup.
     Risk(usize),
     /// The box "Spezifikation ohne Freigabe".

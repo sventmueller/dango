@@ -11,6 +11,7 @@ mod levels;
 mod list;
 mod outline;
 mod tree;
+mod wide_row;
 
 use objc2::MainThreadMarker;
 use objc2::rc::Retained;
@@ -34,6 +35,7 @@ pub use levels::Levels;
 pub use list::*;
 pub use outline::{Nesting, PanelOutline};
 pub use tree::{Fold, KeyedTree, Toggled, TreeOwner, tree_rows};
+pub use wide_row::WideRow;
 
 /// How far a title's buttons keep from the sidebar's trailing edge, so that the last symbol ends where the panel's
 /// content does.

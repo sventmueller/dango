@@ -16,7 +16,7 @@ pub(crate) mod selftest_probe;
 mod swap;
 
 pub(crate) use companion::terminals;
-pub(crate) use listed::entry_of as listed_entry;
+pub(crate) use listed::{entry_of as listed_entry, listed_as};
 
 use std::cell::{Cell, RefCell};
 use std::path::PathBuf;

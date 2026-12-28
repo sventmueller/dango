@@ -1,7 +1,8 @@
 //! The end of the `leitstand` scenario (E219, E220, E176): "Neuer Auftrag" opens a draft in a tab, which keeps
 //! "Starten" off while it is empty and says why, shows why planning cannot run, offers no specification without approval
 //! where the project does not allow it, and leaves nothing behind once discarded. Taken from an issue, it starts with
-//! the issue's title and text, says that the text is the issue's and offers its open tasks as criteria.
+//! the issue's title and text, says that the text is the issue's and offers its open tasks as criteria, and its start as a
+//! single agent's order releases the issue (E597, E600).
 
 use ide_factory::intake::{IssueOrigin, task_list};
 use ide_ui_factory::model::draft::Prefill;
@@ -145,5 +146,26 @@ fn from_issue(controller: &Retained<WindowController>) {
         }),
         format!("{shown:?}"),
     );
+    single(controller);
+}
+
+/// The issue as a single agent's order, whose start releases the issue.
+fn single(controller: &Retained<WindowController>) {
+    let pressed = press(controller, DraftControl::Single);
+    let shown = seen(controller);
+    check(
+        "a single agent's order from an issue has no reviewer, and its start says that it releases the issue",
+        pressed
+            && shown.as_ref().is_some_and(|s| {
+                s.single
+                    && !s.planned
+                    && (s.chain.contains(t("ohne Prüfer")) || s.chain == t("Kein Builder ist bereit."))
+                    && s.labels.iter().any(|l| l == t("Zur Umsetzung freigeben"))
+            }),
+        format!("{shown:?}"),
+    );
+    if let Some(window) = controller.window() {
+        snapshot(&window, "leitstand-single-order");
+    }
     discard(controller, |_| finish(SCENARIO));
 }

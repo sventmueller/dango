@@ -1,18 +1,14 @@
-//! The window of a server on another machine with what it keeps for the user (E574, E575): its automations, each with
-//! its schedule, its next and last run and a switch, and the subscriptions its agents work with.
+//! The window of a server on another machine with the subscriptions its agents work with (E575).
 
 mod rows;
-mod sheet;
 
 use std::cell::{OnceCell, RefCell};
 use std::rc::Rc;
 use std::time::Duration;
 
-use ide_accounts::wire::{AccountList as Accounts, Call as AccountsCall};
-use ide_automations::wire::{AutomationList as Automations, Call as AutomationsCall, ListedAutomation};
+use ide_accounts::wire::{AccountList, Call};
 use ide_core::explain::Explained;
 use ide_ui_common::alert::{Alert, Role, first};
-use ide_ui_common::style;
 use ide_ui_common::util::{flipped, guarded, ns, pin_edges};
 use objc2::rc::{Retained, Weak};
 use objc2::runtime::{AnyObject, NSObject};
@@ -23,23 +19,20 @@ use splat_i18n::{t, tf};
 
 use crate::form;
 use crate::host::host;
-use crate::kept::sheet::AutomationSheet;
-use crate::model::kept::{Answer, Ask, Draft};
+use crate::model::kept::Answer;
 use crate::state::KeptShown;
 
-const HEIGHT: f64 = 620.0;
+const HEIGHT: f64 = 480.0;
 
-/// How often an open window reads the server's lists, whose runs begin and end by themselves.
+/// How often an open window reads the server's accounts, whose limits come and go by themselves.
 const AGAIN: Duration = Duration::from_secs(5);
 
 pub(crate) struct Ivars {
     server: String,
-    accounts: RefCell<Option<Accounts>>,
-    automations: RefCell<Option<Automations>>,
-    /// Why the server's lists could not be read last.
+    accounts: RefCell<Option<AccountList>>,
+    /// Why the server's accounts could not be read last.
     problem: RefCell<Option<String>>,
     views: OnceCell<Views>,
-    sheet: RefCell<Option<Retained<AutomationSheet>>>,
 }
 
 struct Views {
@@ -58,65 +51,6 @@ define_class!(
     unsafe impl NSObjectProtocol for KeptWindow {}
 
     impl KeptWindow {
-        #[unsafe(method(ideKeptAddAutomation:))]
-        fn add_automation_action(&self, _sender: Option<&AnyObject>) {
-            guarded((), || self.add_automation());
-        }
-
-        #[unsafe(method(ideKeptSwitch:))]
-        fn switch_action(&self, sender: Option<&AnyObject>) {
-            guarded((), || {
-                let place = ide_ui_common::build::place_of(sender);
-                let id = place.and_then(|place| self.entries().get(place).map(|entry| entry.automation.id.clone()));
-                if let Some(id) = id {
-                    let on = form::is_on(sender);
-                    self.change(Ask::Automations(AutomationsCall::Switch { id, on }));
-                }
-            });
-        }
-
-        #[unsafe(method(ideKeptRun:))]
-        fn run_action(&self, sender: Option<&AnyObject>) {
-            guarded((), || {
-                if let Some(id) = subject(sender) {
-                    self.change(Ask::Automations(AutomationsCall::Run { id, once: new_id() }));
-                }
-            });
-        }
-
-        #[unsafe(method(ideKeptOutput:))]
-        fn output_action(&self, sender: Option<&AnyObject>) {
-            guarded((), || {
-                if let Some(id) = subject(sender) {
-                    self.change(Ask::Automations(AutomationsCall::Output { id }));
-                }
-            });
-        }
-
-        #[unsafe(method(ideKeptEdit:))]
-        fn edit_action(&self, sender: Option<&AnyObject>) {
-            guarded((), || {
-                let entry = subject(sender).and_then(|id| self.entry(&id));
-                if let Some(draft) = entry.and_then(|entry| Draft::of(&entry.automation, self.first_agent())) {
-                    self.edit(draft, t("Automation bearbeiten"));
-                }
-            });
-        }
-
-        #[unsafe(method(ideKeptRemove:))]
-        fn remove_action(&self, sender: Option<&AnyObject>) {
-            guarded((), || {
-                if let Some(entry) = subject(sender).and_then(|id| self.entry(&id)) {
-                    let id = entry.automation.id;
-                    self.ask_to_remove(
-                        &entry.automation.name,
-                        t("Der Zeitplan und das Ergebnis des letzten Laufs gehen verloren. Was gerade läuft, läuft zu Ende."),
-                        Ask::Automations(AutomationsCall::Remove { id }),
-                    );
-                }
-            });
-        }
-
         #[unsafe(method(ideKeptAutomatic:))]
         fn automatic_action(&self, sender: Option<&AnyObject>) {
             guarded((), || self.switch_accounts(form::is_on(sender)));
@@ -126,7 +60,7 @@ define_class!(
         fn use_action(&self, sender: Option<&AnyObject>) {
             guarded((), || {
                 if let Some((agent, account, _)) = self.account(sender) {
-                    self.change(Ask::Accounts(AccountsCall::Activate { agent, account }));
+                    self.change(Call::Activate { agent, account });
                 }
             });
         }
@@ -136,7 +70,7 @@ define_class!(
             guarded((), || {
                 if let Some((agent, account, name)) = self.account(sender) {
                     self.ask_name(t("Konto umbenennen"), &name, move |name| {
-                        Ask::Accounts(AccountsCall::Rename { agent, account, name })
+                        Call::Rename { agent, account, name }
                     });
                 }
             });
@@ -149,7 +83,7 @@ define_class!(
                     self.ask_to_remove(
                         &name,
                         t("Die Anmeldung wird auf dem Server gelöscht."),
-                        Ask::Accounts(AccountsCall::Remove { agent, account }),
+                        Call::Remove { agent, account },
                     );
                 }
             });
@@ -174,7 +108,7 @@ define_class!(
                 drop(accounts);
                 if let Some(agent) = agent {
                     self.ask_name(t("Name des Abos"), "", move |name| {
-                        Ask::Accounts(AccountsCall::Add { agent, name, once: new_id() })
+                        Call::Add { agent, name, once: new_id() }
                     });
                 }
             });
@@ -197,10 +131,8 @@ pub(crate) fn window(server: &str, mtm: MainThreadMarker) -> Rc<dyn KeptShown> {
     let ivars = Ivars {
         server: server.to_owned(),
         accounts: RefCell::default(),
-        automations: RefCell::default(),
         problem: RefCell::default(),
         views: OnceCell::new(),
-        sheet: RefCell::default(),
     };
     // SAFETY: NSObject's initializer, called once on the newly allocated object.
     let kept: Retained<KeptWindow> = unsafe { msg_send![super(KeptWindow::alloc(mtm).set_ivars(ivars)), init] };
@@ -258,7 +190,7 @@ impl Views {
         };
         // SAFETY: Switching it off keeps AppKit from releasing the window behind Rust's back; the state owns it.
         unsafe { window.setReleasedWhenClosed(false) };
-        window.setTitle(&ns(&tf("Automationen und Abos – {}", &[server])));
+        window.setTitle(&ns(&tf("Abos – {}", &[server])));
         window.setContentMinSize(NSSize::new(size.width, 300.0));
         let document = flipped(mtm);
         document.setTranslatesAutoresizingMaskIntoConstraints(false);
@@ -281,20 +213,6 @@ impl KeptWindow {
         self.ivars().views.get().map(|views| views.window.clone())
     }
 
-    fn entries(&self) -> Vec<ListedAutomation> {
-        (self.ivars().automations.borrow().as_ref()).map_or_else(Vec::new, |listed| listed.automations.clone())
-    }
-
-    fn entry(&self, id: &str) -> Option<ListedAutomation> {
-        self.entries().into_iter().find(|entry| entry.automation.id == id)
-    }
-
-    fn first_agent(&self) -> String {
-        let automations = self.ivars().automations.borrow();
-        let first = automations.as_ref().and_then(|listed| listed.agents.first());
-        first.map_or_else(|| "claude".to_owned(), |agent| agent.id.clone())
-    }
-
     /// The agent, id and name of the account the menu item `sender` is about.
     fn account(&self, sender: Option<&AnyObject>) -> Option<(String, String, String)> {
         let about = subject(sender)?;
@@ -305,27 +223,18 @@ impl KeptWindow {
         Some((agent.to_owned(), id.to_owned(), account.name.clone()))
     }
 
-    /// Reads the lists the server offers.
+    /// Reads the server's accounts.
     fn read(&self) {
-        let Some(offers) = host().offers(&self.ivars().server) else {
+        if !host().has_accounts(&self.ivars().server) {
             return self.failed_to_read(t("Der Server ist nicht erreichbar.").to_owned());
-        };
-        let mut asks = Vec::new();
-        if offers.automations {
-            asks.push(Ask::Automations(AutomationsCall::List {}));
         }
-        if offers.accounts {
-            asks.push(Ask::Accounts(AccountsCall::List {}));
-        }
-        for ask in asks {
-            self.ask(ask, |me, answer| match answer {
-                Ok(answer) => me.heard(answer),
-                Err(why) => me.failed_to_read(why.0),
-            });
-        }
+        self.ask(Call::List {}, |me, answer| match answer {
+            Ok(answer) => me.heard(answer),
+            Err(why) => me.failed_to_read(why.0),
+        });
     }
 
-    /// Reads the lists every now and then while the window shows.
+    /// Reads the accounts every now and then while the window shows.
     fn again(&self) {
         let object: &NSObject = self;
         // SAFETY: Cancels only this window's own wait, whose selector takes no argument.
@@ -341,7 +250,7 @@ impl KeptWindow {
         }
     }
 
-    fn ask(&self, ask: Ask, then: impl FnOnce(&KeptWindow, Result<Answer, Explained>) + 'static) {
+    fn ask(&self, ask: Call, then: impl FnOnce(&KeptWindow, Result<Answer, Explained>) + 'static) {
         let me = Weak::from(self);
         let then = move |answer| {
             if let Some(me) = me.load() {
@@ -352,7 +261,7 @@ impl KeptWindow {
     }
 
     /// Has the server do what the user asked, or tells why it did not.
-    fn change(&self, ask: Ask) {
+    fn change(&self, ask: Call) {
         self.ask(ask, |me, answer| match answer {
             Ok(answer) => me.heard(answer),
             Err(why) => {
@@ -368,7 +277,7 @@ impl KeptWindow {
         });
     }
 
-    /// Shows what the server answered; the same lists again leave the rows and an open menu as they are.
+    /// Shows what the server answered; the same accounts again leave the rows and an open menu as they are.
     fn heard(&self, answer: Answer) {
         let ivars = self.ivars();
         let mut changed = ivars.problem.borrow_mut().take().is_some();
@@ -376,21 +285,17 @@ impl KeptWindow {
             Answer::Accounts(listed) => {
                 changed |= ivars.accounts.replace(Some(listed.clone())) != Some(listed);
             }
-            Answer::Automations(listed) => {
-                changed |= ivars.automations.replace(Some(listed.clone())) != Some(listed);
-            }
             Answer::Added(added) => {
                 host().sign_in_on(&ivars.server, &added.sign_in);
                 self.read();
             }
-            Answer::Run(run) => self.show_output(&run.output),
         }
         if changed {
             self.draw();
         }
     }
 
-    /// Fills the window with the lists as they are now.
+    /// Fills the window with the accounts as they are now.
     fn draw(&self) {
         let Some(views) = self.ivars().views.get() else { return };
         let mtm = self.mtm();
@@ -403,70 +308,7 @@ impl KeptWindow {
         pin_edges(&page, &views.document);
     }
 
-    fn show_output(&self, output: &str) {
-        let Some(window) = self.window() else { return };
-        let mtm = self.mtm();
-        let text = if output.trim().is_empty() {
-            t("Keine Ausgabe.")
-        } else {
-            output
-        };
-        let font = style::mono(style::SMALL);
-        let size = NSSize::new(480.0, 260.0);
-        let field = ide_ui_common::alert::text::field(mtm, size, &font, text, Some(t("Ausgabe")));
-        Alert::new(mtm, t("Ergebnis des letzten Laufs"))
-            .accessory(&field)
-            .button(t("OK"), Role::Plain)
-            .sheet(&window, |_| {});
-    }
-
-    fn add_automation(&self) {
-        let places = host().places(&self.ivars().server);
-        let Some(first) = places.first() else {
-            return self.tell(
-                t("Der Server hat keinen Arbeitsbereich"),
-                t("Eine Automation läuft im Ordner eines Arbeitsbereichs. Lege zuerst einen auf dem Server an."),
-            );
-        };
-        let draft = Draft::new(new_id(), first.id.clone(), self.first_agent());
-        self.edit(draft, t("Automation hinzufügen"));
-    }
-
-    fn tell(&self, message: &str, detail: &str) {
-        if let Some(window) = self.window() {
-            Alert::new(self.mtm(), message)
-                .informative(detail)
-                .button(t("OK"), Role::Plain)
-                .sheet(&window, |_| {});
-        }
-    }
-
-    /// Shows the sheet with `draft`, which stays open until the server took it.
-    fn edit(&self, draft: Draft, title: &str) {
-        let Some(window) = self.window() else { return };
-        let (offset, agents) = (self.ivars().automations.borrow().as_ref())
-            .map_or((0, Vec::new()), |listed| (listed.offset, listed.agents.clone()));
-        let me = Weak::from(self);
-        let about = sheet::About {
-            server: self.ivars().server.clone(),
-            title: title.to_owned(),
-            offset,
-            places: host().places(&self.ivars().server),
-            agents,
-        };
-        let closed = move |listed: Option<Automations>| {
-            if let Some(me) = me.load() {
-                me.ivars().sheet.take();
-                if let Some(listed) = listed {
-                    me.heard(Answer::Automations(listed));
-                }
-            }
-        };
-        let sheet = sheet::show(&window, about, draft, Box::new(closed));
-        *self.ivars().sheet.borrow_mut() = Some(sheet);
-    }
-
-    fn ask_to_remove(&self, name: &str, detail: &str, ask: Ask) {
+    fn ask_to_remove(&self, name: &str, detail: &str, ask: Call) {
         let Some(window) = self.window() else { return };
         let me = Weak::from(self);
         ide_ui_common::alert::confirm_delete(
@@ -482,7 +324,7 @@ impl KeptWindow {
         );
     }
 
-    fn ask_name(&self, title: &str, current: &str, ask: impl FnOnce(String) -> Ask + 'static) {
+    fn ask_name(&self, title: &str, current: &str, ask: impl FnOnce(String) -> Call + 'static) {
         let Some(window) = self.window() else { return };
         let mtm = self.mtm();
         let field = NSTextField::textFieldWithString(&ns(current), mtm);
@@ -512,14 +354,14 @@ impl KeptWindow {
     /// Turns the switch at a limit off, or on once the user read what the providers' terms say of it.
     fn switch_accounts(&self, on: bool) {
         if !on {
-            return self.change(Ask::Accounts(AccountsCall::SetAutomatic { on }));
+            return self.change(Call::SetAutomatic { on });
         }
         let Some(window) = self.window() else { return };
         let me = Weak::from(self);
         ide_ui_agent::about_switching(self.mtm()).sheet(&window, move |response| {
             let Some(me) = me.load() else { return };
             if first(response) {
-                me.change(Ask::Accounts(AccountsCall::SetAutomatic { on }));
+                me.change(Call::SetAutomatic { on });
             } else {
                 me.draw();
             }

@@ -1,71 +1,107 @@
-//! The step of the `servers-offline` scenario for what an added server keeps (E574, E575): its window lists the
-//! accounts there, and an automation added in its sheet runs on the server and shows how it went.
+//! The steps of the `servers-offline` scenario for what an added server keeps: its window lists the accounts there
+//! (E574, E575), and an automation set up in the tab of a workspace runs on its server, whose panel and tab say how it
+//! went: in the remote workspace nobody trusted it does not start (E22), in the trusted one of this Mac it does (E592,
+//! E593).
 
 use ide_ui_settings::probe;
-use splat_i18n::{t, tf};
+use objc2::rc::Retained;
+use splat_i18n::t;
 
 use super::check;
 use super::helpers::wait_until;
 use super::snapshot;
+use crate::automation as panel;
+use crate::window::{Panel, WindowController};
 
 const NAME: &str = "Nightly build";
 
-fn says(server: &str, words: &str) -> bool {
-    probe::kept_texts(server).iter().any(|text| text.contains(words))
+fn has(texts: &[String], words: &str) -> bool {
+    texts.iter().any(|text| text.contains(words))
 }
 
-/// Shows the window of `server`, adds an automation and runs it, then goes on with `then`.
-pub(super) fn run(server: &'static str, then: impl FnOnce() + 'static) {
+type Workspaces = (Retained<WindowController>, Retained<WindowController>);
+
+/// Shows the window of `server`, then runs an automation in the workspaces `remote` and `local`, and goes on with
+/// `then`.
+pub(super) fn run(server: &'static str, (remote, local): Workspaces, then: impl FnOnce() + 'static) {
     crate::probe::show_kept(server);
     wait_until(
-        move || says(server, t("Keine Automation")) && says(server, t("Abo am Limit automatisch wechseln")),
+        move || has(&probe::kept_texts(server), t("Abo am Limit automatisch wechseln")),
         move |ok| {
             check(
-                "the window of a server shows its automations and accounts",
+                "the window of a server shows its accounts",
                 ok,
                 format!("{:?}", probe::kept_texts(server)),
             );
-            probe::press_add_automation(server);
-            wait_until(
-                move || probe::kept_window(server).is_some_and(|w| w.attachedSheet().is_some()),
-                move |_| add(server, then),
-            );
+            if let Some(window) = probe::kept_window(server) {
+                snapshot(&window, "server-accounts");
+            }
+            let untrusted = t("Dem Ordner ist noch nicht vertraut.");
+            listed(remote, untrusted, move || {
+                crate::window::workspaces::show(&local);
+                listed(local, t("Fertig"), then);
+            });
         },
     );
 }
 
-fn add(server: &'static str, then: impl FnOnce() + 'static) {
-    let filled = probe::fill_automation(server, (NAME, "echo built in \"$PWD\""), false);
-    if let Some(sheet) = probe::kept_window(server).and_then(|window| window.attachedSheet()) {
-        snapshot(&sheet, "server-automation-sheet");
-    }
-    probe::fill_automation(server, (NAME, "echo built in \"$PWD\""), true);
+/// Sets up an automation in the workspace `remote` and runs it, which its tab tells in `ends`.
+fn listed(remote: Retained<WindowController>, ends: &'static str, then: impl FnOnce() + 'static) {
+    remote.sidebar().activate_panel(Panel::Automation);
+    let probe = remote.clone();
     wait_until(
-        move || says(server, NAME) && says(server, &tf("Täglich um {}", &["08:00"])),
+        move || has(&panel::panel_texts(&probe), t("Keine Automation")),
         move |ok| {
             check(
-                "an automation added in the sheet is listed with its schedule",
-                ok && filled && probe::kept_window(server).is_some_and(|w| w.attachedSheet().is_none()),
-                format!("{:?}", probe::kept_texts(server)),
+                "the Automation panel of a workspace asks its server",
+                ok,
+                format!("{:?}", panel::panel_texts(&remote)),
             );
-            probe::run_automation(server, NAME);
-            wait_until(move || went(server), move |ok| ran(server, ok, then));
+            panel::add(&remote);
+            let probe = remote.clone();
+            wait_until(move || panel::is_filled(&probe), move |_| fill(remote, ends, then));
         },
     );
 }
 
-fn went(server: &str) -> bool {
-    says(server, t("Fertig")) || says(server, t("Nicht gestartet")) || says(server, t("Fehlgeschlagen"))
+fn fill(remote: Retained<WindowController>, ends: &'static str, then: impl FnOnce() + 'static) {
+    let filled = panel::fill_script(&remote, NAME, "echo built in \"$PWD\"");
+    picture(&remote, "automation-new");
+    panel::save(&remote);
+    let probe = remote.clone();
+    wait_until(
+        move || {
+            let texts = panel::panel_texts(&probe);
+            has(&texts, NAME) && has(&texts, "08:00")
+        },
+        move |ok| {
+            check(
+                "an automation saved in its tab is listed in the panel with its next time",
+                ok && filled,
+                format!("{:?}", panel::panel_texts(&remote)),
+            );
+            panel::run_now(&remote);
+            let probe = remote.clone();
+            wait_until(
+                move || has(&panel::tab_texts(&probe), ends),
+                move |ok| ran(&remote, ok, then),
+            );
+        },
+    );
 }
 
-fn ran(server: &'static str, ok: bool, then: impl FnOnce()) {
+fn ran(remote: &Retained<WindowController>, ok: bool, then: impl FnOnce()) {
     check(
-        "an automation run now says how it went",
-        ok && says(server, t("Fertig")),
-        format!("{:?}", probe::kept_texts(server)),
+        "an automation run now says in its tab how it went",
+        ok,
+        format!("{:?}", panel::tab_texts(remote)),
     );
-    if let Some(window) = probe::kept_window(server) {
-        snapshot(&window, "server-automations");
-    }
+    picture(remote, "automation-ran");
     then();
+}
+
+fn picture(remote: &WindowController, name: &str) {
+    if let Some(window) = remote.window() {
+        snapshot(&window, name);
+    }
 }

@@ -17,25 +17,25 @@ use ide_ui_common::build;
 use ide_ui_common::paint;
 use ide_ui_common::util::{activate, label, ns, set_action};
 
-pub(crate) use list::{cell, plain_cell, table, text_rows};
+pub use list::{cell, plain_cell, table, text_rows};
 
 /// The room between a page's content and the edges of the area it shows in.
-pub(crate) const MARGIN: f64 = 20.0;
+pub const MARGIN: f64 = 20.0;
 /// The room above a page's content.
-pub(crate) const TOP: f64 = 8.0;
+pub const TOP: f64 = 8.0;
 /// The width of every group and every page's content, so the pages line up from one to the next.
-pub(crate) const WIDTH: f64 = 520.0;
+pub const WIDTH: f64 = 520.0;
 /// The room between a group's edges and what its rows show.
-pub(crate) const PADDING: f64 = 12.0;
+pub const PADDING: f64 = 12.0;
 /// The room above and below what a row of a group shows.
-pub(crate) const INSET: f64 = 9.0;
+pub const INSET: f64 = 9.0;
 /// The corners of a group.
-pub(crate) const RADIUS: f64 = 8.0;
+pub const RADIUS: f64 = 8.0;
 const COLUMN_GAP: f64 = 16.0;
 /// The width left for a control or a value that stands next to a row's title.
-pub(crate) const CONTROLS: f64 = WIDTH - 2.0 * PADDING - 150.0 - COLUMN_GAP;
+pub const CONTROLS: f64 = WIDTH - 2.0 * PADDING - 150.0 - COLUMN_GAP;
 /// The width of a text that stands under a row's title and control.
-pub(crate) const TEXT: f64 = WIDTH - 2.0 * PADDING;
+pub const TEXT: f64 = WIDTH - 2.0 * PADDING;
 const LINE_GAP: f64 = 6.0;
 /// The height of a row's line at the least, that of a pop-up button or a stepper, so rows of one line are as tall
 /// whatever control they hold.
@@ -49,12 +49,12 @@ const LINE: &str = "settings.line";
 const EXTRA: &str = "settings.extra";
 const GROUP: &str = "settings.group";
 
-pub(crate) fn heading(mtm: MainThreadMarker, text: &str) -> Retained<NSView> {
+pub fn heading(mtm: MainThreadMarker, text: &str) -> Retained<NSView> {
     heading_of(&label(mtm, plain(text)))
 }
 
 /// `heading`, a label whose text changes, as a section's heading.
-pub(crate) fn heading_of(heading: &NSTextField) -> Retained<NSView> {
+pub fn heading_of(heading: &NSTextField) -> Retained<NSView> {
     heading.setFont(Some(&NSFont::boldSystemFontOfSize(NSFont::systemFontSize())));
     heading.setIdentifier(Some(&ns(HEADING)));
     heading.retain().into_super().into_super()
@@ -62,7 +62,7 @@ pub(crate) fn heading_of(heading: &NSTextField) -> Retained<NSView> {
 
 /// `text` without the colon a title ended in: macOS's settings title their rows and sections without one, and the
 /// translations keep the colon the same keys have elsewhere.
-pub(crate) fn plain(text: &str) -> &str {
+pub fn plain(text: &str) -> &str {
     let text = text.trim_end();
     text.strip_suffix(':')
         .or_else(|| text.strip_suffix('：'))
@@ -71,7 +71,7 @@ pub(crate) fn plain(text: &str) -> &str {
 }
 
 /// The small grey text that explains a section or a control, wrapped at `width`.
-pub(crate) fn note_field(mtm: MainThreadMarker, text: &str, width: f64) -> Retained<NSTextField> {
+pub fn note_field(mtm: MainThreadMarker, text: &str, width: f64) -> Retained<NSTextField> {
     let note = build::wrapping(mtm, text);
     note.setFont(Some(&ide_ui_common::style::small_system()));
     note.setTextColor(Some(&paint::text_muted()));
@@ -80,19 +80,19 @@ pub(crate) fn note_field(mtm: MainThreadMarker, text: &str, width: f64) -> Retai
 }
 
 /// The note under a section's heading, as wide as the page.
-pub(crate) fn note(mtm: MainThreadMarker, text: &str) -> Retained<NSView> {
+pub fn note(mtm: MainThreadMarker, text: &str) -> Retained<NSView> {
     note_field(mtm, text, WIDTH).into_super().into_super()
 }
 
 /// A value a group shows rather than lets the user change, wrapped at the controls' width.
-pub(crate) fn value(mtm: MainThreadMarker, text: &str) -> Retained<NSTextField> {
+pub fn value(mtm: MainThreadMarker, text: &str) -> Retained<NSTextField> {
     let value = build::wrapping(mtm, text);
     value.setPreferredMaxLayoutWidth(CONTROLS);
     value
 }
 
 /// The red line that says what went wrong in a section, hidden until there is something to say.
-pub(crate) fn problem(mtm: MainThreadMarker) -> Retained<NSTextField> {
+pub fn problem(mtm: MainThreadMarker) -> Retained<NSTextField> {
     let problem = build::wrapping(mtm, "");
     problem.setTextColor(Some(&paint::red()));
     problem.setPreferredMaxLayoutWidth(WIDTH);
@@ -100,7 +100,7 @@ pub(crate) fn problem(mtm: MainThreadMarker) -> Retained<NSTextField> {
     problem
 }
 
-pub(crate) fn switch(mtm: MainThreadMarker, target: &AnyObject, action: Sel, on: bool) -> Retained<NSSwitch> {
+pub fn switch(mtm: MainThreadMarker, target: &AnyObject, action: Sel, on: bool) -> Retained<NSSwitch> {
     let switch = NSSwitch::new(mtm);
     switch.setControlSize(NSControlSize::Small);
     set_on(&switch, on);
@@ -108,12 +108,12 @@ pub(crate) fn switch(mtm: MainThreadMarker, target: &AnyObject, action: Sel, on:
     switch
 }
 
-pub(crate) fn set_on(switch: &NSSwitch, on: bool) {
+pub fn set_on(switch: &NSSwitch, on: bool) {
     switch.setState(isize::from(on));
 }
 
 /// A menu of `titles` with the one at `chosen` picked.
-pub(crate) fn popup<T: AsRef<str>>(
+pub fn popup<T: AsRef<str>>(
     mtm: MainThreadMarker,
     (target, action): (&AnyObject, Sel),
     titles: impl IntoIterator<Item = T>,
@@ -128,18 +128,18 @@ pub(crate) fn popup<T: AsRef<str>>(
     popup
 }
 
-pub(crate) fn choose(popup: &NSPopUpButton, index: usize) {
+pub fn choose(popup: &NSPopUpButton, index: usize) {
     popup.selectItemAtIndex(isize::try_from(index).unwrap_or(-1));
 }
 
 /// The place of the item `sender`, a menu, has picked.
-pub(crate) fn chosen(sender: Option<&AnyObject>) -> Option<usize> {
+pub fn chosen(sender: Option<&AnyObject>) -> Option<usize> {
     let popup = sender?.downcast_ref::<NSPopUpButton>()?;
     usize::try_from(popup.indexOfSelectedItem()).ok()
 }
 
 /// Whether `sender`, a switch or a checkbox, is on.
-pub(crate) fn is_on(sender: Option<&AnyObject>) -> bool {
+pub fn is_on(sender: Option<&AnyObject>) -> bool {
     let Some(sender) = sender else { return false };
     if let Some(switch) = sender.downcast_ref::<NSSwitch>() {
         return switch.state() != 0;
@@ -151,7 +151,7 @@ pub(crate) fn is_on(sender: Option<&AnyObject>) -> bool {
 
 /// A row of a group: its title, what stands at its trailing edge, and the view in it the title lines up with. A row
 /// made by [`Row::under`] goes under the row before it.
-pub(crate) struct Row {
+pub struct Row {
     title: Option<Retained<NSTextField>>,
     detail: Option<Retained<NSTextField>>,
     content: Retained<NSView>,
@@ -161,7 +161,7 @@ pub(crate) struct Row {
 
 impl Row {
     /// `control` titled `title`, which VoiceOver also reads as the control's name when it is a control.
-    pub(crate) fn new(mtm: MainThreadMarker, title: &str, control: &NSView) -> Row {
+    pub fn new(mtm: MainThreadMarker, title: &str, control: &NSView) -> Row {
         let caption = build::wrapping(mtm, plain(title));
         if let Some(control) = control.downcast_ref::<objc2_app_kit::NSControl>()
             && control
@@ -180,7 +180,7 @@ impl Row {
     }
 
     /// `content`, several views side by side, titled `title` and lined up with `baseline`, one of them.
-    pub(crate) fn group(mtm: MainThreadMarker, title: &str, content: &NSView, baseline: &NSView) -> Row {
+    pub fn group(mtm: MainThreadMarker, title: &str, content: &NSView, baseline: &NSView) -> Row {
         Row {
             content: content.retain(),
             ..Row::new(mtm, title, baseline)
@@ -189,7 +189,7 @@ impl Row {
 
     /// `content` titled by `title`, a label whose text changes.
     #[cfg(feature = "dictation")]
-    pub(crate) fn labelled(title: &NSTextField, content: &NSView) -> Row {
+    pub fn labelled(title: &NSTextField, content: &NSView) -> Row {
         Row {
             title: Some(title.retain()),
             detail: None,
@@ -200,7 +200,7 @@ impl Row {
     }
 
     /// The row with `text` in small grey type under its title.
-    pub(crate) fn detail(self, mtm: MainThreadMarker, text: &str) -> Row {
+    pub fn detail(self, mtm: MainThreadMarker, text: &str) -> Row {
         let detail = note_field(mtm, text, CONTROLS);
         Row {
             detail: Some(detail),
@@ -209,16 +209,16 @@ impl Row {
     }
 
     /// The text under the title.
-    pub(crate) fn detail_field(&self) -> Option<&NSTextField> {
+    pub fn detail_field(&self) -> Option<&NSTextField> {
         self.detail.as_deref()
     }
 
-    pub(crate) fn caption(&self) -> Option<&NSTextField> {
+    pub fn caption(&self) -> Option<&NSTextField> {
         self.title.as_deref()
     }
 
     /// `view` under the row before it: a text at the leading edge, anything else at the trailing one.
-    pub(crate) fn under(view: &NSView) -> Row {
+    pub fn under(view: &NSView) -> Row {
         Row {
             title: None,
             detail: None,
@@ -230,11 +230,11 @@ impl Row {
 }
 
 /// Views side by side, for a row of a group.
-pub(crate) fn line(mtm: MainThreadMarker, views: &[&NSView]) -> Retained<NSView> {
+pub fn line(mtm: MainThreadMarker, views: &[&NSView]) -> Retained<NSView> {
     build::row(mtm, ide_ui_common::style::space::S, views).into_super()
 }
 
-pub(crate) fn grid(mtm: MainThreadMarker, rows: &[Row]) -> Retained<NSView> {
+pub fn grid(mtm: MainThreadMarker, rows: &[Row]) -> Retained<NSView> {
     let group = rows_stack(mtm);
     fill(&group, rows);
     boxed(mtm, &group).into_super()
@@ -242,14 +242,14 @@ pub(crate) fn grid(mtm: MainThreadMarker, rows: &[Row]) -> Retained<NSView> {
 
 /// A page's sections as its rows come in: each a heading with the box of its rows.
 #[derive(Default)]
-pub(crate) struct Sections {
+pub struct Sections {
     done: Vec<Retained<NSView>>,
     rows: Vec<Row>,
 }
 
 impl Sections {
     /// Adds `row`, in a new section when `heading` titles one.
-    pub(crate) fn add(&mut self, mtm: MainThreadMarker, title: Option<&str>, row: Row) {
+    pub fn add(&mut self, mtm: MainThreadMarker, title: Option<&str>, row: Row) {
         if let Some(title) = title {
             self.close(mtm);
             self.done.push(heading(mtm, title));
@@ -264,14 +264,14 @@ impl Sections {
         }
     }
 
-    pub(crate) fn views(mut self, mtm: MainThreadMarker) -> Vec<Retained<NSView>> {
+    pub fn views(mut self, mtm: MainThreadMarker) -> Vec<Retained<NSView>> {
         self.close(mtm);
         self.done
     }
 }
 
 /// The column of a group's rows, empty, for [`fill`] and [`boxed`].
-pub(crate) fn rows_stack(mtm: MainThreadMarker) -> Retained<NSStackView> {
+pub fn rows_stack(mtm: MainThreadMarker) -> Retained<NSStackView> {
     let group = build::column(mtm, ide_ui_common::style::space::NONE, &[]);
     group.setAlignment(NSLayoutAttribute::CenterX);
     group.setIdentifier(Some(&ns(GROUP)));
@@ -279,7 +279,7 @@ pub(crate) fn rows_stack(mtm: MainThreadMarker) -> Retained<NSStackView> {
 }
 
 /// `content` in a group's rounded box, as wide as every group.
-pub(crate) fn boxed(mtm: MainThreadMarker, content: &NSView) -> Retained<NSBox> {
+pub fn boxed(mtm: MainThreadMarker, content: &NSView) -> Retained<NSBox> {
     let frame = ide_ui_agent::framed(
         mtm,
         content,
@@ -293,7 +293,7 @@ pub(crate) fn boxed(mtm: MainThreadMarker, content: &NSView) -> Retained<NSBox> 
 }
 
 /// A line between two rows of a group, short of its edges.
-pub(crate) fn separator(mtm: MainThreadMarker) -> Retained<NSView> {
+pub fn separator(mtm: MainThreadMarker) -> Retained<NSView> {
     let rule = build::line(mtm);
     rule.widthAnchor()
         .constraintEqualToConstant(WIDTH - 2.0 * PADDING)
@@ -302,7 +302,7 @@ pub(crate) fn separator(mtm: MainThreadMarker) -> Retained<NSView> {
 }
 
 /// Lays `rows` out in `group`, an empty column of [`rows_stack`], with a line between each two.
-pub(crate) fn fill(group: &NSStackView, rows: &[Row]) {
+pub fn fill(group: &NSStackView, rows: &[Row]) {
     let mtm = group.mtm();
     let mut last: Option<Retained<NSStackView>> = None;
     for row in rows {
@@ -438,7 +438,7 @@ fn add_under(row: &NSStackView, view: &NSView) {
 }
 
 /// Moves `text` under the group's row that `control` stands in.
-pub(crate) fn place_under(control: &NSView, text: &NSView) {
+pub fn place_under(control: &NSView, text: &NSView) {
     let mut at = superview(control);
     while let Some(view) = at {
         if has_id(&view, ROW)
@@ -488,7 +488,7 @@ fn separate(group: &NSStackView) {
 
 /// Shows or hides `view` and, when it is the control of a group's row, the row; under a row, what follows closes
 /// up; in a [`stack`], the room before the next heading stays the same.
-pub(crate) fn show(view: &NSView, shown: bool) {
+pub fn show(view: &NSView, shown: bool) {
     view.setHidden(!shown);
     let Some(parent) = superview(view) else { return };
     if has_id(&parent, EXTRA) {
@@ -507,7 +507,7 @@ pub(crate) fn show(view: &NSView, shown: bool) {
 }
 
 /// The views one under another as a page's sections: close together, with room before each heading.
-pub(crate) fn stack(mtm: MainThreadMarker, views: &[Retained<NSView>]) -> Retained<NSStackView> {
+pub fn stack(mtm: MainThreadMarker, views: &[Retained<NSView>]) -> Retained<NSStackView> {
     let views: Vec<&NSView> = views.iter().map(|view| &**view).collect();
     let stack = build::column(mtm, GAP, &views);
     space(&stack);
@@ -535,7 +535,7 @@ fn space(stack: &NSStackView) {
 }
 
 /// `content` with the page's margins around it, as wide as every page.
-pub(crate) fn page(mtm: MainThreadMarker, content: &NSView) -> Retained<NSView> {
+pub fn page(mtm: MainThreadMarker, content: &NSView) -> Retained<NSView> {
     let view = NSView::new(mtm);
     view.addSubview(content);
     content.setTranslatesAutoresizingMaskIntoConstraints(false);
@@ -559,7 +559,7 @@ pub(crate) fn page(mtm: MainThreadMarker, content: &NSView) -> Retained<NSView> 
 }
 
 /// Dollars with two decimals, written with a decimal comma where the user's locale writes one; the fields read both.
-pub(crate) fn dollars(value: f64) -> String {
+pub fn dollars(value: f64) -> String {
     dollars_with(value, &NSLocale::currentLocale().decimalSeparator().to_string())
 }
 
@@ -569,7 +569,7 @@ fn dollars_with(value: f64, separator: &str) -> String {
 }
 
 /// A section's heading and the note under it.
-pub(crate) fn section(mtm: MainThreadMarker, title: &str, text: &str) -> Vec<Retained<NSView>> {
+pub fn section(mtm: MainThreadMarker, title: &str, text: &str) -> Vec<Retained<NSView>> {
     vec![heading(mtm, title), note(mtm, text)]
 }
 

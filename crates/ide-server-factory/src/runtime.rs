@@ -105,8 +105,8 @@ impl crate::Factory for Port {
             if let Call::Attach(root) = &call {
                 factory.attached.borrow_mut().insert(root.clone());
             }
-            let value = factory.served.answer(&*factory, call);
-            answer(written(Content::of(&value)));
+            let done = Box::new(move |value| answer(written(Content::of(&value))));
+            factory.served.answer_later(&*factory, call, done);
         });
     }
 

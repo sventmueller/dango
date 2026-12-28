@@ -156,6 +156,15 @@ impl Client {
         }
     }
 
+    /// The open issues with their text and labels, last changed first, at most 50.
+    pub fn open_issues(&self) -> Result<Vec<Issue>> {
+        match self.forge.kind {
+            Kind::GitHub => github::open_issues(self),
+            Kind::GitLab => gitlab::open_issues(self),
+            Kind::Forgejo | Kind::Gitea => gitea::open_issues(self),
+        }
+    }
+
     /// The page where a merge request or pull request of `branch` starts.
     pub fn new_change_page(&self, branch: &str) -> String {
         match self.forge.kind {

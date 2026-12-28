@@ -15,7 +15,7 @@ pub(crate) fn unavailable() -> &'static str {
 
 /// Whether a remote workspace offers `panel`: its workspaces, its files, the search in them, the problems the servers
 /// of its copy report, Git on the server, its agents, the tests, debugger, containers and CI of the server and the
-/// Software Factory there.
+/// Software Factory and the automations there.
 pub(crate) fn offers(panel: Panel) -> bool {
     matches!(
         panel,
@@ -30,6 +30,7 @@ pub(crate) fn offers(panel: Panel) -> bool {
             | Panel::Containers
             | Panel::Ci
             | Panel::Leitstand
+            | Panel::Automation
     )
 }
 
@@ -74,6 +75,7 @@ mod tests {
                 Panel::Problems,
                 Panel::Agents,
                 Panel::Leitstand,
+                Panel::Automation,
                 Panel::Git,
                 Panel::Tests,
                 Panel::Debug,

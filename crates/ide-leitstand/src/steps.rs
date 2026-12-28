@@ -28,6 +28,9 @@ impl Leitstand {
         if self.shared.borrow().quitting && !matches!(kind, InputKind::Quit) {
             return;
         }
+        if let InputKind::NewOrder { id, .. } = &kind {
+            self.arriving.borrow_mut().remove(id);
+        }
         let at = self.clock.now();
         let step = {
             let mut folders = self.folders.borrow_mut();

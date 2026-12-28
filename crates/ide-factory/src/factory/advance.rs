@@ -3,6 +3,7 @@
 
 use super::ledger::{Ledger, Pace, Relay};
 use super::{Cx, Factory};
+use crate::choices::Flow;
 use crate::criteria::Criterion;
 use crate::effect::{AppEffect, CheckEffect, OperationEffect, SandboxRun, ScanRange};
 use crate::event::{Action, Event, Phase, PromptKind, SkipWhy};
@@ -70,7 +71,8 @@ impl Factory {
             self.ledger.set_phase(cx, id, Phase::Slot);
             return;
         }
-        if let Some(origin) = order.options().issue.clone().filter(|_| !order.plans()) {
+        let released = order.options().flow == Flow::Single && order.issue_release().is_some();
+        if let Some(origin) = order.options().issue.clone().filter(|_| !order.plans() && !released) {
             let markdown = crate::intake::spec_of(order.title(), order.goal(), order.criteria(), &origin);
             self.ledger.enter(cx, id, Station::Spec);
             self.ledger.emit(
@@ -95,7 +97,11 @@ impl Factory {
                     id,
                     Event::Skipped {
                         station: Station::Spec,
-                        why: SkipWhy::UserWroteSpec,
+                        why: if released {
+                            SkipWhy::IssueReleased
+                        } else {
+                            SkipWhy::UserWroteSpec
+                        },
                     },
                 );
             }

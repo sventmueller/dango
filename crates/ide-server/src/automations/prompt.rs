@@ -1,15 +1,16 @@
 //! Sending the prompt of an automation to an agent in a new tab of its workspace, where every client and the iPhone see
 //! it work and answer it; the tab of the run before goes, unless someone wrote in it.
 
-use ide_automations::{Outcome, Run};
+use ide_agent_host::finish::asked_by_server;
+use ide_automations::{Ending, Need, Report, Run, asking, report};
 use ide_core::explain::Explained;
-use ide_session::Prompt;
+use ide_session::{Command, Prompt};
 use ide_thread::actor::{self, Actor};
 use ide_thread::{EntryKind, Lane, Notice, Thread};
 use ide_wire::{Content, Opening};
 use splat_i18n::t;
 
-use crate::automation_book::{Automations, RunId, Working};
+use crate::automation_book::{Automations, RunId, Working, now};
 use crate::hub::Hub;
 use crate::sessions::{self, Asked as Answered};
 use crate::tabs::place::Place;
@@ -20,6 +21,8 @@ pub(super) struct Asked {
     pub(super) agent: String,
     pub(super) text: String,
     pub(super) mode: Option<String>,
+    /// When the run has taken as long as it may, in seconds since 1970.
+    pub(super) until: u64,
 }
 
 /// Opens the tab, sends the prompt and has [`look`] wait for its end.
@@ -36,7 +39,7 @@ pub(super) fn run(hub: &Hub, run: &RunId, (place, asked): (&Place, Asked), befor
             drop(state);
             automations.changed.notify_all();
         }
-        Err(why) => automations.end(run, Outcome::Failed, &why.0),
+        Err(why) => super::end(hub, run, Ending::failed(why.0)),
     }
 }
 
@@ -59,12 +62,13 @@ fn open(hub: &Hub, run: &RunId, place: &Place, asked: Asked) -> Result<Working, 
     if lists_settings {
         launching::choose_for(hub.work(), session, &asked.agent);
     }
-    match sessions::ask_send(hub.agents(), session, Prompt::new(asked.text), (None, &by)) {
+    match sessions::ask_send(hub.agents(), session, Prompt::new(asking(&asked.text)), (None, &by)) {
         // One whose answer did not come in time may work on it, which the look at its end finds out.
         Answered::Reply(_) | Answered::Unknown => Ok(Working {
             run: run.clone(),
             tab: opened.entry.id,
             session,
+            until: asked.until,
         }),
         Answered::Gone => Err(not_started()),
         Answered::NotRun(why) => Err(Explained(why.reason)),
@@ -75,48 +79,55 @@ fn open(hub: &Hub, run: &RunId, place: &Place, asked: Asked) -> Result<Working, 
 fn tidy(hub: &Hub, tab: &str) {
     let session = hub.tabs().tab(tab).and_then(|(_, tab)| tab.session);
     let untouched = (session.and_then(|session| sessions::agent(hub.agents(), session)))
-        .is_some_and(|agent| is_untouched(&agent.thread));
+        .is_some_and(|agent| asked_by_server(&agent.thread));
     if untouched {
         tab_calls::close(hub.work(), tab, &Actor::of(actor::SERVER));
     }
 }
 
-fn is_untouched(thread: &Thread) -> bool {
-    (thread.entries(&Lane::Main).iter()).all(|entry| match &entry.kind {
-        EntryKind::UserMessage(message) => (message.actor.as_ref()).is_none_or(|actor| actor.kind == actor::SERVER),
-        _ => true,
-    })
-}
-
-/// Tells the book of each agent that finished.
+/// Tells the book of each agent that finished, and of each that waits for an answer.
 pub(super) fn look(hub: &Hub, automations: &Automations) {
     let working = std::mem::take(&mut automations.state().working);
     let mut on = Vec::new();
     for working in working {
-        match ended(hub, &working) {
-            Some((outcome, output)) => automations.end(&working.run, outcome, &output),
-            None => on.push(working),
+        if let Some(ending) = ended(hub, &working) {
+            super::end(hub, &working.run, ending);
+            continue;
         }
+        let asks = sessions::agent(hub.agents(), working.session)
+            .is_some_and(|agent| !agent.thread.pending_requests().is_empty());
+        let run = &working.run;
+        (automations.state().book).wants(&run.automation, run.started, asks.then_some(Need::Question));
+        on.push(working);
     }
     automations.state().working.append(&mut on);
 }
 
 /// How the agent of `working` ended; none while it works or does not say.
-fn ended(hub: &Hub, working: &Working) -> Option<(Outcome, String)> {
+fn ended(hub: &Hub, working: &Working) -> Option<Ending> {
     let runs =
         (hub.tabs().tab(&working.tab)).is_some_and(|(_, tab)| tab.session == Some(working.session) && !tab.stopped);
     if !runs {
-        return Some((
-            Outcome::Failed,
-            t("Der Tab der Automation wurde geschlossen.").to_owned(),
-        ));
+        return Some(Ending::failed(t("Der Tab der Automation wurde geschlossen.")));
     }
-    let agent = sessions::agent(hub.agents(), working.session).filter(|agent| agent.finished > 0)?;
-    Some(result(&agent.thread))
+    if let Some(agent) = sessions::agent(hub.agents(), working.session).filter(|agent| agent.finished > 0) {
+        return Some(result(&agent.thread));
+    }
+    if now() < working.until {
+        return None;
+    }
+    let by = Actor::of(actor::SERVER);
+    // The next look asks again while the agent's thread does not answer.
+    match sessions::ask_command(hub.agents(), working.session, Command::StopTurn, &by) {
+        Answered::Reply(_) | Answered::Gone => {
+            Some(Ending::failed(t("Der Agent arbeitete zu lange und wurde angehalten.")))
+        }
+        Answered::NotRun(_) | Answered::Unknown => None,
+    }
 }
 
-/// Whether the last turn of `thread` failed, with why or the agent's last words.
-fn result(thread: &Thread) -> (Outcome, String) {
+/// How the last turn of `thread` ended, by its error or what the agent's last words report.
+fn result(thread: &Thread) -> Ending {
     let last_turn = || {
         (thread.entries(&Lane::Main).iter().rev()).take_while(|entry| !matches!(entry.kind, EntryKind::UserMessage(_)))
     };
@@ -125,11 +136,15 @@ fn result(thread: &Thread) -> (Outcome, String) {
         _ => None,
     });
     if let Some(why) = failed {
-        return (Outcome::Failed, why);
+        return Ending::failed(why);
     }
     let said = last_turn().find_map(|entry| match &entry.kind {
         EntryKind::AgentMessage(message) => Some(message.markdown.to_string()),
         _ => None,
     });
-    (Outcome::Done, said.unwrap_or_default())
+    let said = said.unwrap_or_default();
+    match report(&said) {
+        Report::Nothing => Ending::done(said),
+        Report::Finding(_) | Report::Missing => Ending::found(said),
+    }
 }

@@ -170,3 +170,51 @@ fn a_pdf_goes_along_only_when_every_agent_of_the_course_reads_it_and_pictures_ar
     assert!(unchecked.iter().any(|l| l.contains("docs/screen.png")), "{unchecked:?}");
     assert!(unchecked.iter().any(|l| l.contains("spec.PDF")), "{unchecked:?}");
 }
+
+#[test]
+fn a_single_agent_s_draft_needs_no_criteria_and_names_no_other_agent() {
+    for codex in [Readiness::Ready, Readiness::NotInstalled] {
+        let cx = context(codex);
+        let mut draft = Draft::new("d-5", 1);
+        draft.set_texts("CSV export", "Export the table.");
+        draft.set_flow(Flow::Single);
+        assert!(draft.can_start(&cx), "{:?}", draft.messages(&cx));
+        assert_eq!(draft.order(&cx, Vec::new()).flow, Flow::Single);
+        let chain = cx.chain(Flow::Single).unwrap_or_default();
+        assert!(
+            chain.ends_with(t("ohne Prüfer")) && !chain.contains(t("Planer")),
+            "{chain}"
+        );
+        draft.set_files(vec![DraftFile::Copy {
+            path: PathBuf::from("/d/spec.pdf"),
+        }]);
+        assert!(draft.can_start(&cx), "no reviewer has to read the PDF");
+    }
+}
+
+#[test]
+fn an_older_client_reads_a_single_agent_s_draft_as_a_direct_one() {
+    let mut draft = Draft::new("d-6", 1);
+    draft.set_flow(Flow::Single);
+    let mut kept = serde_json::to_value(&draft).unwrap();
+    assert_eq!((&kept["flow"], &kept["single"]), (&"direct".into(), &true.into()));
+    assert_eq!(serde_json::from_value::<Draft>(kept.clone()).unwrap(), draft);
+    kept.as_object_mut().unwrap().remove("single");
+    let read: Draft = serde_json::from_value(kept).unwrap();
+    assert_eq!(read.flow(&context(Readiness::Ready)), Flow::Direct);
+    draft.set_flow(Flow::Planned);
+    assert_eq!(draft.flow(&context(Readiness::Ready)), Flow::Planned);
+}
+
+#[test]
+fn starting_a_single_agent_s_draft_from_an_issue_releases_it() {
+    let cx = context(Readiness::Ready);
+    let origin = IssueOrigin::freeze("https://x/issues/4", 4, Some("octo"), "Text.");
+    let mut draft = Draft::prefilled("d-7", 1, &Prefill::new("Bug", origin));
+    assert!(!draft.releases(&cx));
+    draft.set_flow(Flow::Single);
+    assert!(draft.releases(&cx));
+    let order = draft.released(Some("maya"), 9).order(&cx, Vec::new());
+    let origin = order.issue.unwrap();
+    assert_eq!(origin.release().and_then(|r| r.by.as_deref()), Some("maya"));
+}

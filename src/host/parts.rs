@@ -106,6 +106,16 @@ pub(super) const PARTS: &[Part] = &[
         remote: true,
         ..Part::NONE
     },
+    // The panel's symbol tells of what waits for the user, also while another panel shows.
+    Part {
+        panel: Some(Panel::Automation),
+        attached: Some(crate::automation::attach),
+        shown: Some(crate::automation::shown),
+        released: Some(crate::automation::window_closed),
+        closed: crate::automation::window_closed,
+        remote: true,
+        ..Part::NONE
+    },
     Part {
         attached: Some(|controller| crate::leitstand::attached(controller.context(), controller)),
         behind: true,

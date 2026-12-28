@@ -178,7 +178,7 @@ fn opened(local: &Retained<WindowController>, home: &Path) {
         "",
     );
     let local = local.clone();
-    super::servers_kept::run(KEY, move || removed(&local, remote));
+    super::servers_kept::run(KEY, (remote.clone(), local.clone()), move || removed(&local, remote));
 }
 
 fn removed(local: &Retained<WindowController>, remote: Retained<WindowController>) {

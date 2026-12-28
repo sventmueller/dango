@@ -101,8 +101,9 @@ fn serve(endpoint: &Endpoint) -> Result<(), CliError> {
     ide_server::tools::start(&hub, true);
     // A self-test's server on this Mac stands for one on another machine.
     if cfg!(not(target_vendor = "apple")) || std::env::var_os(ide_server::HOME_VAR).is_some() {
-        ide_server::serve_alone(&hub, &ide_server::state_file());
+        ide_server::serve_alone(&hub);
     }
+    ide_server::keep_automations(&hub, &ide_server::state_file());
     // The Mac's server app runs the factory itself; this program serves alone only off the Mac.
     let factory = cfg!(not(target_vendor = "apple")).then(|| ide_server::factory::standalone::start(&hub));
     let ending = serve_until_ended(listening, &hub, &end);

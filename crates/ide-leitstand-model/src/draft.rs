@@ -10,6 +10,7 @@ use ide_core::json::{As, Bytes, named_field};
 use ide_factory::budget::Budget;
 use ide_factory::intake::{IssueOrigin, task_list};
 use ide_factory::options::{Attachment, Flow, NewOrder, OptionProblem, RiskChoice, SheetCheck, check_new_order};
+use ide_factory::release::{IssueRelease, ReleaseHow};
 use ide_factory::routing::{Agent, AgentStatus, Capabilities, RankEntry, Readiness, vendors_differ};
 use ide_factory::station::{RiskClass, Role, Stage};
 use ide_factory::workflow::rules::Rules;
@@ -126,7 +127,8 @@ impl DraftContext {
     fn course(&self, flow: Flow) -> Option<(Option<&RankEntry>, &RankEntry, Option<&RankEntry>)> {
         let builder = self.ready(Role::Builder)?;
         let planner = (flow == Flow::Planned && self.can_plan()).then(|| self.ready(Role::Planner).unwrap_or(builder));
-        let reviewer = (self.stage >= Stage::Two).then(|| self.reviewer_for(builder)).flatten();
+        let reviewed = self.stage >= Stage::Two && flow.is_reviewed();
+        let reviewer = reviewed.then(|| self.reviewer_for(builder)).flatten();
         Some((planner, builder, reviewer))
     }
 
@@ -216,7 +218,7 @@ impl Prefill {
     pub fn new(title: &str, origin: IssueOrigin) -> Prefill {
         Prefill {
             title: title.trim().to_string(),
-            origin,
+            origin: origin.titled(title),
         }
     }
 }
@@ -298,6 +300,9 @@ pub struct Draft {
     criteria: Vec<String>,
     #[serde(default)]
     flow: Option<Flow>,
+    /// A single agent's order; `flow` says direct then, so an older client still reads the list of drafts.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    single: bool,
     risk: RiskChoice,
     scope: String,
     budget: String,
@@ -369,6 +374,26 @@ impl Draft {
         self.issue.as_ref().map(|i| i.number)
     }
 
+    /// Whether the user chose a single agent for it.
+    pub fn is_single(&self) -> bool {
+        self.single
+    }
+
+    /// Whether starting it under `cx` releases its issue for work, which only a single agent's order does.
+    pub fn releases(&self, cx: &DraftContext) -> bool {
+        self.issue.is_some() && self.flow(cx) == Flow::Single
+    }
+
+    /// The draft with its issue released by the user's account `by`, at wall-clock `at`.
+    #[must_use]
+    pub fn released(mut self, by: Option<&str>, at: u64) -> Draft {
+        self.issue = self.issue.map(|origin| {
+            let release = IssueRelease::new(by, at, ReleaseHow::Click, &origin.title, &origin.body);
+            origin.released(release)
+        });
+        self
+    }
+
     /// The risk choice's index in [`RISKS`].
     pub fn risk_index(&self) -> usize {
         RISKS.iter().position(|r| *r == self.risk).unwrap_or(0)
@@ -413,13 +438,15 @@ impl Draft {
     }
 
     pub fn set_flow(&mut self, flow: Flow) {
-        self.flow = Some(flow);
+        self.single = flow == Flow::Single;
+        self.flow = Some(if self.single { Flow::Direct } else { flow });
     }
 
     /// The course it takes under `cx`: the user's choice, else with planning where it can run; never with planning
     /// where it cannot.
     pub fn flow(&self, cx: &DraftContext) -> Flow {
         match self.flow {
+            _ if self.single => Flow::Single,
             Some(Flow::Direct) => Flow::Direct,
             _ if cx.can_plan() => Flow::Planned,
             _ => Flow::Direct,
@@ -450,10 +477,11 @@ impl Draft {
             budget: self.budget_value(),
             casting: BTreeMap::new(),
             skip_spec_approval: self.skip && self.issue.is_none(),
-            issue: self.issue.clone(),
+            issue: self.issue.clone().map(Box::new),
             rule_proposal: false,
             flow: self.flow(cx),
             attachments,
+            automation: None,
         }
     }
 

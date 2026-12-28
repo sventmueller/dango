@@ -1,7 +1,7 @@
 //! Orders from issues (E176, R63): what an order keeps of the issue it came from, the issue's open task list as
 //! suggested criteria, the sheet's prefill, and which issues automatic intake takes. An issue's text is foreign text:
-//! it is frozen with its hash when the order comes in, goes into prompts marked as untrusted, and such an order never
-//! skips G1. Comments are never taken. A later change of the issue shows as a [`line_diff`] and changes the order only
+//! it is frozen with its hash when the order comes in and goes into prompts marked as untrusted. Such an order waits for G1
+//! unless a maintainer released the text and a single agent carries it out (E600). Comments are never taken. A later change of the issue shows as a [`line_diff`] and changes the order only
 //! when the user takes it over, its task list then updating the criteria ([`updated_criteria`]).
 
 use crate::choices::NewOrder;
@@ -46,7 +46,7 @@ pub fn issue_order(origin: IssueOrigin, title: &str) -> NewOrder {
         title: title.trim().to_string(),
         goal: origin.body.trim().to_string(),
         criteria: criteria.concat(),
-        issue: Some(origin),
+        issue: Some(Box::new(origin.titled(title))),
         ..NewOrder::default()
     }
 }
@@ -125,8 +125,8 @@ pub fn line_diff(before: &str, after: &str) -> Vec<DiffLine> {
     out
 }
 
-/// The specification of an order from an issue in stage 1, where no planner writes one: its text for G1, which such
-/// an order never skips.
+/// The specification of an order from an issue in stage 1, or without a planner, where nobody writes one: its text
+/// for G1.
 pub(crate) fn spec_of(title: &str, goal: &str, criteria: &[Criterion], origin: &IssueOrigin) -> String {
     let items: Vec<String> = criteria.iter().map(|c| format!("- {}", c.text())).collect();
     format!(
@@ -155,7 +155,7 @@ mod tests {
         assert_eq!(order.criteria, "- it works\n");
         assert!(order.goal.starts_with("Fix it."));
         assert!(origin.unchanged("Fix it.\n\n- [ ] it works\n") && !origin.unchanged("Fix it."));
-        assert_eq!(order.issue, Some(origin));
+        assert_eq!(order.issue, Some(Box::new(origin.titled(" Crash "))));
     }
 
     #[test]
@@ -197,6 +197,7 @@ mod tests {
         let intake = IssueIntake {
             label: "factory".into(),
             authors: vec!["Octo".into()],
+            label_releases: false,
         };
         let labels = vec!["bug".to_string(), "Factory".to_string()];
         assert!(wanted(&intake, Some("octo"), &labels));

@@ -160,6 +160,9 @@ pub struct IssueIntake {
     pub label: String,
     /// The authors whose issues come in.
     pub authors: Vec<String>,
+    /// Whether the label counts as a release when a maintainer set it.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub label_releases: bool,
 }
 
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -416,10 +419,15 @@ fn read_workflow(r: &mut Reader<'_>, top: &dyn TableLike) -> Workflow {
         workflow.skip_spec_approval = r.switch(spec, "spec", "skip_approval").unwrap_or(false);
     }
     if let Some(intake) = r.table(top, "", "intake") {
-        r.known(intake, "intake", &["label", "authors"]);
+        r.known(intake, "intake", &["label", "authors", "label_releases"]);
         let label = r.text(intake, "intake", "label");
         let authors = r.texts(intake, "intake", "authors");
-        workflow.intake = label.map(|label| IssueIntake { label, authors });
+        let label_releases = r.switch(intake, "intake", "label_releases").unwrap_or(false);
+        workflow.intake = label.map(|label| IssueIntake {
+            label,
+            authors,
+            label_releases,
+        });
     }
     if let Some(tools) = r.table(top, "", "tools") {
         let keys: Vec<&str> = Role::ALL.iter().map(|role| role.key()).collect();

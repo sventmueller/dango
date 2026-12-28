@@ -217,6 +217,7 @@ impl Leitstand {
 
     /// Starts `order` in `root` under the id `id`, which [`Leitstand::order_id`] gave out.
     pub(super) fn new_order_as(&self, root: &Path, id: OrderId, order: NewOrder) {
+        self.note_arriving(root, &id, &order);
         let folder = root.to_path_buf();
         // Without a base, as without a repository, the order still comes in, and its worktree fails in words the user
         // reads.

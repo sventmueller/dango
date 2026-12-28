@@ -29,17 +29,20 @@ pub enum Panel {
     Containers,
     /// The Software Factory's orders of the folder.
     Leitstand,
+    /// What the server runs in the folder by a schedule.
+    Automation,
 }
 
 impl Panel {
     /// Every panel in the activity bar's order.
-    pub const ALL: [Panel; 11] = [
+    pub const ALL: [Panel; 12] = [
         Panel::Workspaces,
         Panel::Files,
         Panel::Search,
         Panel::Problems,
         Panel::Agents,
         Panel::Leitstand,
+        Panel::Automation,
         Panel::Git,
         Panel::Tests,
         Panel::Debug,
@@ -61,6 +64,7 @@ impl Panel {
             Panel::Leitstand => 9,
             Panel::Workspaces => 10,
             Panel::Problems => 11,
+            Panel::Automation => 12,
         }
     }
 
@@ -82,6 +86,7 @@ impl Panel {
             Panel::Leitstand => t("Software Factory"),
             Panel::Workspaces => t("Arbeitsbereiche"),
             Panel::Problems => t("Probleme"),
+            Panel::Automation => t("Automation"),
         }
     }
 
@@ -99,6 +104,7 @@ impl Panel {
             Panel::Leitstand => "leitstand",
             Panel::Workspaces => "workspaces",
             Panel::Problems => "problems",
+            Panel::Automation => "automation",
         }
     }
 
@@ -116,6 +122,7 @@ impl Panel {
             Panel::Leitstand => crate::util::FACTORY_SYMBOL,
             Panel::Workspaces => "square.stack",
             Panel::Problems => "exclamationmark.triangle",
+            Panel::Automation => "clock.arrow.2.circlepath",
         }
     }
 }

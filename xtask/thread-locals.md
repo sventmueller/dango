@@ -110,6 +110,7 @@ Code built only for tests or the self-test is not listed: what `#[cfg(test)]` or
 | `crates/ide-ui-browser/src/host.rs` | `HOST` | the browser's `Host` | install-once hook |
 | `crates/ide-ui-browser/src/web.rs` | `NAME` | Safari's part of the user agent | cache |
 | `crates/ide-ui-ci/src/host.rs` | `HOST` | the CI panel's `Host` | install-once hook |
+| `crates/ide-ui-automation/src/host.rs` | `HOST` | the Automation panel's `Host` | install-once hook |
 | `crates/ide-ui-containers/src/host.rs` | `HOST` | the Containers panel's `Host` | install-once hook |
 | `crates/ide-ui-common/src/util/stall.rs` | `OBSERVER` | the run loop observer that times the main thread | once per process |
 | `crates/ide-ui-common/src/util/stall.rs` | `WORST` | the longest main-thread step since the self-test last asked | serial |

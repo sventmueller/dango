@@ -32,6 +32,7 @@ Dango puts the code, the agents that change it and everything around them into o
   - [Handing a thread over](#handing-a-thread-over)
   - [Accounts](#accounts)
 - [Software Factory](#software-factory)
+- [Automation](#automation)
 - [iPhone app](#iphone-app)
   - [Putting the app on your iPhone](#putting-the-app-on-your-iphone)
 - [Editor](#editor)
@@ -61,8 +62,9 @@ Dango puts the code, the agents that change it and everything around them into o
 - **Every agent in one timeline.** Claude through its own `claude` command, Codex, Antigravity and OpenCode through the Agent Client Protocol, more from the ACP registry, and an agent built into the app for Anthropic, OpenAI, Google Gemini, OpenRouter, Ollama and LM Studio. Answers, tool calls, permission requests, plans, to-dos, subagents and background tasks look the same whichever agent runs.
 - **Review and rewind.** Before each prompt Dango keeps a checkpoint. What an agent changed can be reviewed and rewound per message, and a thread can work in a git worktree of its own and hand its work over by merge or cherry-pick.
 - **Agents that use Dango.** Every agent gets Dango's tools without setup: it starts and follows other agents, asks the language servers, looks at your page in a browser tab of its own and reads terminals and CI logs. Whatever has an effect asks you first. A thread at its limit goes on with another agent.
-- **Workspaces, local and remote.** Every project is a workspace in the window's sidebar; one click switches, and the others keep running. A workspace can also live on a server: Dango connects with your own `ssh`, runs terminals, git and agents there and keeps a read-only copy on the Mac. Files, terminals, browser pages, AI threads, diffs and previews are macOS tabs, and a tab splits into panes. The sidebar holds Workspaces, Files, Search, Agents, Software Factory, Git, Tests, Debug, Containers and CI.
+- **Workspaces, local and remote.** Every project is a workspace in the window's sidebar; one click switches, and the others keep running. A workspace can also live on a server: Dango connects with your own `ssh`, runs terminals, git and agents there and keeps a read-only copy on the Mac. Files, terminals, browser pages, AI threads, diffs and previews are macOS tabs, and a tab splits into panes. The sidebar holds Workspaces, Files, Search, Agents, Software Factory, Automation, Git, Tests, Debug, Containers and CI.
 - **The Software Factory.** A work order is a goal with criteria you can check. Agents in fixed roles plan, build and review it in a worktree of its own; you approve the plan and accept the result, and nothing is merged without you.
+- **Automation.** An agent's prompt, a script or a work order at the times you set, on this Mac or on a server, also while Dango is closed. Issues of GitHub and GitLab are carried out only after a maintainer released them.
 - **The iPhone app.** Your workspaces, agent threads, work orders, git, CI, terminals and files on the phone, through your own iCloud: answer an agent's question, send a prompt, look at what it changed, or talk to the app in the car. It is not in the App Store yet; see [Putting the app on your iPhone](#putting-the-app-on-your-iphone).
 - **A real code editor.** Syntax colours, several carets, folding, `.editorconfig`, language servers for 21 languages with completion, go to definition, references, rename, quick fixes and hierarchies, checkers and formatters that set themselves up, and edit predictions from GitHub Copilot or a local model.
 - **Themes and extensions.** Colour themes, file icons, snippets and further languages from Zed's gallery, and windows as see-through as you like, one percent at a time.
@@ -159,7 +161,7 @@ The agents of your threads get Dango's own tools as they start, through a local 
 - finds definitions, uses, callers, types, implementations, documentation and problems with the language servers Dango installed, starting the right one if none runs, renames across the project, formats, and moves files with their imports;
 - runs your tests in the Tests panel and uses the debugger: breakpoints, single steps, variables and expressions, in a session you watch;
 - uses a browser of its own with up to eight tabs and none of your logins: it reads pages, clicks, drags, types, fills forms, answers dialogs, uploads and downloads files, runs JavaScript, reads the console and the network requests, answers requests in the server's place, and shows a page in another size, dark or as an iPhone's browser. It takes pictures of the page, all of it or one element, and saves PDFs. An agent in a remote workspace opens the `localhost` of its own machine there;
-- opens terminals, types into them and closes them, commits, pushes, runs CI jobs again, steers work orders and, on servers without a Mac, sets up automations.
+- opens terminals, types into them and closes them, commits, pushes, runs CI jobs again, steers work orders and sets up automations.
 
 Reading in the agent's own project asks nothing. Starting agents, running tests and programs, reading another project and each website beyond this Mac ask once per project, and pages embedded from other sites stay empty until their site is allowed; terminals, commits, pushes, CI, work orders, automations and each upload to a website ask every time. Uploads take only files of the project or of the browser's own folder, and none that look like keys or passwords. No tool answers permission requests, accepts work orders, trusts a folder or changes security settings. What you allowed can be taken back in **Settings › Agents**, where the tools can also be turned off, the browser, the language servers, and tests with the debugger separately.
 
@@ -175,9 +177,24 @@ Claude, Codex, OpenCode and Antigravity can use the tools from any other termina
 
 ## Software Factory
 
-The Software Factory (⌘9) carries out work orders: a goal with criteria you can check, written by hand or taken from an issue with **Turn into Work Order** in the CI panel. **File › New Work Order…** opens a draft, which takes files, pictures and text, checked for secrets first. With planning, a planner writes the specification, may ask you questions or split the goal into two to eight sub-orders, and you approve it; directly, the builder starts at once. Agents in fixed roles, planner, builder, reviewer and helper, work in a git worktree of their own, and the project's checks and the reviewer run before you see the result.
+The Software Factory (⌘9) carries out work orders: a goal with criteria you can check, written by hand or taken from an issue with **Turn into Work Order** in the CI panel. **File › New Work Order…** opens a draft, which takes files, pictures and text, checked for secrets first. With planning, a planner writes the specification, may ask you questions or split the goal into two to eight sub-orders, and you approve it; directly, the builder starts at once. A single order is the light way for something small: one agent without planner or reviewer, criteria only if you like, then the project's checks and your acceptance. Agents in fixed roles, planner, builder, reviewer and helper, work in a git worktree of their own, and the project's checks and the reviewer run before you see the result.
 
 The work order's tab shows what runs now, the diff with accept and discard per hunk, and the test report. You accept the result, and only then is it merged; on request the factory pushes the branch, opens a pull or merge request and comments on the issue, after gitleaks found no secret. Checks that need a database name its container image in `.dango/factory.toml` ([example](docs/phase-17.md#nachtrag-projekte-mit-testdatenbank)); Dango starts one per check with Docker and removes it afterwards, and the builder can ask for a check while it works. The first work order in a project sets the factory up with a trial run, and only a green one writes `.dango/factory.toml`. **Settings › Software Factory** sets the budget per work order, how many run at once, and whether paused ones resume after a restart.
+
+## Automation
+
+The Automation panel lists what runs by itself in the project, each with a switch, its next time and how it last went. Selecting one opens a tab where you set it up, run it now and read its last 30 runs. An automation is one of four things:
+
+- **a prompt** to an agent in a tab of its own, in the permission mode you choose;
+- **a script** with the environment of your login shell;
+- **a work order** of the Software Factory, single or with planner and reviewer; none is created while the one before is still open;
+- **released issues** of GitHub, GitLab, Forgejo or Gitea, up to the number per run you set, each as a single order.
+
+It runs every so many minutes, on days of the week, once a month or a single time. Dango Server runs it, on this Mac or on the server of a remote workspace, so Dango itself can be closed; a Mac that slept through a time makes up for it once as it wakes. A run has a longest duration, an automation that fails three times in a row switches itself off, and **Pause All** holds every schedule of the server.
+
+What needs you stands on top of the panel under **Waiting for you**: questions, changes to accept, failures and findings. An agent that found nothing to report stays quiet.
+
+**An issue is carried out only after a maintainer released it.** Either you release it in the panel after reading its text, or, if you allow that for the project, a label does on GitHub and GitLab. Dango then checks who set the label, that this person is a maintainer or higher now, and that title and text have not changed since; if any of it cannot be told, the issue waits for your click. Comments are never read, and nothing goes to the repository before you accept it. Scripts and prompts run with your rights and without a sandbox; for work on text from others take a work order.
 
 ## iPhone app
 
@@ -428,8 +445,8 @@ Claude keeps its own sessions under `~/.claude/projects`; Dango reads them to re
 ## Known limitations
 
 - **No App Sandbox** for the app itself, since terminals, git, language servers and agents would inherit it; a folder must be trusted before anything it configures runs. Antigravity and OpenCode have no sandbox Dango can switch on.
-- **Remote workspaces** offer neither the Software Factory, the own agent, worktrees for threads nor the live preview of static pages.
-- **The Software Factory** runs on this Mac only, and its worktrees live in the app's data folder.
+- **Remote workspaces** offer neither the own agent, worktrees for threads nor the live preview of static pages.
+- **The Software Factory** needs bubblewrap (`bwrap`) on a Linux server, and its worktrees live in the app's data folder.
 - **Tools for agents** go on while Dango is closed, also in remote workspaces; a question to you then waits in the thread. Only the browser, showing files, the language servers, tests and the debugger need the open app. Work orders get no tools.
 - **The iPhone app** is not in the App Store yet, needs the Mac awake with Dango running, and has no widget and no typing key by key into a terminal.
 - **Claude's usage figures and context breakdown** rely on parts of its protocol marked experimental and are hidden when they are missing.

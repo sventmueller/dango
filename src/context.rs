@@ -67,12 +67,14 @@ struct Housekeeping {
     health: Health,
 }
 
-/// The panels of a folder's tests, problems, containers and CI runs, with the CI's log tabs, and the tasks it runs.
+/// The panels of a folder's tests, problems, containers, automations and CI runs, with the CI's log tabs, and the tasks
+/// it runs.
 #[derive(Default)]
 struct ToolPanels {
     tasks: Tasks,
     tests: Rc<ide_ui_tests::State>,
     containers: Rc<ide_ui_containers::State>,
+    automation: Rc<ide_ui_automation::State>,
     ci: Rc<ide_ui_ci::State>,
     problems: ProblemsPanels,
 }
@@ -243,6 +245,10 @@ impl<W: 'static> AppContext<W> {
 
     pub(crate) fn containers(&self) -> &Rc<ide_ui_containers::State> {
         &self.tool_panels.containers
+    }
+
+    pub(crate) fn automation(&self) -> &Rc<ide_ui_automation::State> {
+        &self.tool_panels.automation
     }
 
     pub(crate) fn extensions(&self) -> &Rc<ide_ui_extensions::State> {

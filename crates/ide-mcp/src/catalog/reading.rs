@@ -103,7 +103,7 @@ pub(super) const TOOLS: &[Tool] = &[
     tool(
         "automations",
         Group::Read,
-        "List the scripts and prompts a server without an app runs by a schedule, each with its next and last run.",
+        "List what the server runs by a schedule, each with its next and last run and the runs that wait for the user.",
         &[WORKSPACE],
     ),
     tool(

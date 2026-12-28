@@ -2089,6 +2089,7 @@ dependencies = [
  "ide-thread",
  "ide-ui-activity",
  "ide-ui-agent",
+ "ide-ui-automation",
  "ide-ui-browser",
  "ide-ui-ci",
  "ide-ui-common",
@@ -3373,6 +3374,24 @@ dependencies = [
 ]
 
 [[package]]
+name = "ide-ui-automation"
+version = "1.0.61"
+dependencies = [
+ "ide-automations",
+ "ide-core",
+ "ide-layout",
+ "ide-session",
+ "ide-ui-common",
+ "ide-ui-settings",
+ "ide-workspace-hack",
+ "objc2",
+ "objc2-app-kit",
+ "objc2-foundation",
+ "serde",
+ "splat-i18n",
+]
+
+[[package]]
 name = "ide-ui-browser"
 version = "1.0.0"
 dependencies = [
@@ -3768,7 +3787,6 @@ dependencies = [
  "ide-accounts",
  "ide-acp",
  "ide-agent",
- "ide-automations",
  "ide-browser",
  "ide-ci",
  "ide-claude",

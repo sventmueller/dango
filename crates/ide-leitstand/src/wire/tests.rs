@@ -159,6 +159,10 @@ fn every_read_of_a_folder_the_server_does_not_run_answers_empty() {
         Call::ConfirmSetup(root.clone()),
         Call::ReloadRules(root.clone()),
         Call::Drafts(root.clone()),
+        Call::OrderStates {
+            root: root.clone(),
+            orders: vec![order.clone()],
+        },
     ] {
         let name = format!("{call:?}");
         assert_eq!(answer(call), Value::Null, "{name}");
@@ -169,6 +173,7 @@ fn every_read_of_a_folder_the_server_does_not_run_answers_empty() {
             order: order.clone(),
         },
         Call::Activity(root.clone()),
+        Call::Recurring(root.clone()),
     ] {
         let name = format!("{call:?}");
         assert_eq!(answer(call), json!([]), "{name}");
@@ -229,4 +234,104 @@ fn a_command_refused_twice_is_refused_twice_and_one_carried_out_clears_it() {
         allow: true,
     };
     assert!(command(decided).is_empty());
+}
+
+/// What `call` answers `host` in the end.
+fn later(host: &Unbound, call: Call) -> serde_json::Value {
+    let (sent, heard) = std::sync::mpsc::channel();
+    Served::default().answer_later(host, call, Box::new(move |value| sent.send(value).unwrap()));
+    heard.try_recv().unwrap()
+}
+
+#[test]
+fn a_folder_without_a_factory_makes_and_releases_nothing_and_says_so() {
+    let host = Unbound(Leitstand::default());
+    let root = PathBuf::from("/no/such/folder");
+    let made: Made = serde_json::from_value(later(
+        &host,
+        Call::AutomationWork {
+            root: root.clone(),
+            automation: "a-1".into(),
+            work: AutomationWork::Issues { most: 3 },
+            once: once(),
+        },
+    ))
+    .unwrap();
+    assert_eq!(
+        made,
+        Made::Nothing {
+            why: NoOrder::NoFactory
+        }
+    );
+    let waiting: WaitingIssues = serde_json::from_value(later(
+        &host,
+        Call::WaitingIssues {
+            root: root.clone(),
+            all: true,
+        },
+    ))
+    .unwrap();
+    assert!(waiting.issues.is_empty() && !waiting.failure.is_empty());
+    let outcome: ReleaseOutcome = serde_json::from_value(later(
+        &host,
+        Call::ReleaseIssue {
+            root,
+            url: "https://github.com/acme/widget/issues/3".into(),
+            hash: "h".into(),
+            once: once(),
+        },
+    ))
+    .unwrap();
+    assert_eq!(
+        outcome,
+        ReleaseOutcome::Refused {
+            why: ReleaseRefusal::NoFactory
+        }
+    );
+    assert_eq!(
+        later(&host, Call::Running),
+        serde_json::json!([]),
+        "others answer at once"
+    );
+}
+
+#[test]
+fn an_order_on_its_way_to_its_factory_counts_as_open_and_working() {
+    let leitstand = Leitstand::default();
+    let root = PathBuf::from("/arriving");
+    let folder = crate::state::Folder::empty(root.join("kept"));
+    leitstand.folders.borrow_mut().insert(root.clone(), folder);
+    let id = OrderId("o-1".into());
+    let order = ide_factory::options::NewOrder {
+        title: "Tidy".into(),
+        automation: Some("a-1".into()),
+        ..Default::default()
+    };
+    leitstand.note_arriving(&root, &id, &order);
+    let host = Unbound(leitstand);
+    let states = host
+        .0
+        .order_states(&root, &[id.clone(), OrderId("o-2".into())])
+        .unwrap();
+    assert_eq!(states.len(), 1, "one nobody made is left out");
+    assert_eq!(
+        (states[0].title.as_str(), states[0].standing),
+        ("Tidy", OrderStanding::Working)
+    );
+    let again = Call::AutomationWork {
+        root,
+        automation: "a-1".into(),
+        work: AutomationWork::Issues { most: 1 },
+        once: once(),
+    };
+    let made: Made = serde_json::from_value(later(&host, again)).unwrap();
+    assert_eq!(
+        made,
+        Made::Nothing {
+            why: NoOrder::StillOpen {
+                order: id,
+                title: "Tidy".into()
+            }
+        }
+    );
 }

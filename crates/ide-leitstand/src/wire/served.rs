@@ -32,7 +32,7 @@ fn to<T: serde::Serialize>(value: T) -> Value {
 }
 
 impl Served {
-    /// The answer to `call`, as the call names it.
+    /// The answer to `call`, as the call names it; null for one whose answer only [`Served::answer_later`] brings.
     pub fn answer(&self, cx: &dyn Host, call: Call) -> Value {
         let leitstand = cx.leitstand();
         match call {
@@ -63,6 +63,23 @@ impl Served {
                 to(StartedSession(started))
             }
             call => read_or_command(cx, call),
+        }
+    }
+
+    /// Hands the answer to `call` to `done`: at once, or once the folder's service answered where the call needs it.
+    pub fn answer_later(&self, cx: &dyn Host, call: Call, done: Box<dyn FnOnce(Value) + Send>) {
+        let leitstand = cx.leitstand();
+        match call {
+            Call::AutomationWork {
+                root, automation, work, ..
+            } => leitstand.automation_work(cx, &root, &automation, &work, Box::new(|made| done(to(made)))),
+            Call::WaitingIssues { root, all } => {
+                leitstand.waiting_issues(&root, all, Box::new(|issues| done(to(issues))));
+            }
+            Call::ReleaseIssue { root, url, hash, .. } => {
+                leitstand.release_issue(&root, &url, &hash, Box::new(|outcome| done(to(outcome))));
+            }
+            call => done(self.answer(cx, call)),
         }
     }
 
@@ -175,6 +192,8 @@ fn read_or_command(cx: &dyn Host, call: Call) -> Value {
         }
         Call::WorkingIn(folder) => json!(SessionAccess(leitstand).working_in(&folder)),
         Call::Running => to(leitstand.running()),
+        Call::OrderStates { root, orders } => to(leitstand.order_states(&root, &orders)),
+        Call::Recurring(root) => to(leitstand.recurring_lines(&root)),
         call => drafts_and_setup(leitstand, call),
     }
 }

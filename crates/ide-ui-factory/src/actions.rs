@@ -37,7 +37,7 @@ pub(crate) fn run(target: &Target, detail: &Detail, command: Command, rejected: 
         return;
     }
     if let Some(input) = detail.input(command, rejected) {
-        confirm_rejected(target, input);
+        confirm_rejected(target, input, detail.is_reviewed());
         return;
     }
     let id = detail.id().clone();
@@ -83,7 +83,11 @@ pub(crate) fn run(target: &Target, detail: &Detail, command: Command, rejected: 
         Command::ChangeCriteria => ask_text(
             target,
             &tf("Kriterien von „{}“ ändern", &[detail.title()]),
-            t("Ein Kriterium je Zeile. Die Änderung macht den Prüfbericht ungültig und geht an Builder und Prüfer."),
+            if detail.is_reviewed() {
+                t("Ein Kriterium je Zeile. Die Änderung macht den Prüfbericht ungültig und geht an Builder und Prüfer.")
+            } else {
+                t("Ein Kriterium je Zeile. Die Änderung macht den Prüfbericht ungültig und geht an den Builder.")
+            },
             t("Ändern"),
             detail.criteria_text(),
             move |target, text| send(target, InputKind::ChangeCriteria(id, text)),
@@ -200,12 +204,13 @@ fn open_reports(target: &Target, detail: &Detail) {
 
 fn accept(target: &Target, detail: &Detail, rejected: &BTreeSet<HunkId>) {
     if let Some(input) = detail.accept(rejected) {
-        confirm_rejected(target, input);
+        confirm_rejected(target, input, detail.is_reviewed());
     }
 }
 
-/// Sends `input`, after asking first when its acceptance turns sections down.
-fn confirm_rejected(target: &Target, input: InputKind) {
+/// Sends `input`, after asking first when its acceptance turns sections down; `reviewed` whether a reviewer judges
+/// the order.
+fn confirm_rejected(target: &Target, input: InputKind, reviewed: bool) {
     let count = rejected_count(&input);
     if count == 0 {
         send(target, input);
@@ -214,9 +219,15 @@ fn confirm_rejected(target: &Target, input: InputKind) {
     let Some(window) = target.window().window() else { return };
     let target = target.clone();
     Alert::new(window.mtm(), &tf("{} Abschnitte verwerfen und den Rest abnehmen?", &[&count.to_string()]))
-        .informative(t(
-            "Aus den übrigen Abschnitten entsteht ein neuer Stand. Prüfschritte und Prüfer laufen für ihn erneut, danach schließt die Abnahme für genau diesen Stand ab.",
-        ))
+        .informative(if reviewed {
+            t(
+                "Aus den übrigen Abschnitten entsteht ein neuer Stand. Prüfschritte und Prüfer laufen für ihn erneut, danach schließt die Abnahme für genau diesen Stand ab.",
+            )
+        } else {
+            t(
+                "Aus den übrigen Abschnitten entsteht ein neuer Stand. Die Prüfschritte laufen für ihn erneut, danach schließt die Abnahme für genau diesen Stand ab.",
+            )
+        })
         .button(t("Verwerfen und abnehmen"), Role::Destructive)
         .button(t("Abbrechen"), Role::CancelOnReturn)
         .sheet(&window, move |response| {

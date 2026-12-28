@@ -566,6 +566,7 @@ fn probe_symbol_menu(controller: &window::WindowController) {
         Panel::Debug,
         Panel::Containers,
         Panel::Leitstand,
+        Panel::Automation,
     ] {
         window::toggle_activity_symbol(&crate::window::app(), panel);
     }
@@ -594,6 +595,7 @@ fn probe_symbol_menu(controller: &window::WindowController) {
         Panel::Debug,
         Panel::Containers,
         Panel::Leitstand,
+        Panel::Automation,
     ] {
         window::toggle_activity_symbol(&crate::window::app(), panel);
     }

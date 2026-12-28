@@ -1,19 +1,22 @@
-//! Running the automations of `ide_automations` on a server without a Mac (E574): one thread starts what is due and
+//! Running the automations of `ide_automations` on a server (E592): one thread starts what is due and
 //! looks after the agents that work on a prompt; each script runs on a thread of its own.
 
+mod orders;
 mod prompt;
 mod script;
 
 use std::path::PathBuf;
 use std::sync::{Arc, Weak};
+use std::time::Duration;
 
+use ide_agent_host::notify::Notice;
 use ide_automations::wire::{AutomationList, Call, PromptAgent};
-use ide_automations::{Automation, Book, Outcome, Run, Work};
+use ide_automations::{Automation, Book, Ending, Need, NotSet, Report, Run, Work, report};
 use ide_companion::AgentOffer;
 use ide_core::explain::Explained;
 use ide_server_cloud::catalogue;
 use ide_wire::{Content, Refusal, refusal};
-use splat_i18n::t;
+use splat_i18n::{t, tf};
 
 use crate::automation_book::{Automations, RunId, now};
 use crate::hub::Hub;
@@ -57,7 +60,40 @@ fn round(hub: &Weak<Hub>, automations: &Automations) -> bool {
         }
     }
     prompt::look(&hub, automations);
+    orders::look(&hub, automations);
     true
+}
+
+/// Keeps how `run` ended and tells the user of a finding, a failure and an automation switched off for failing too
+/// often; a question and changes to accept are told where they come up.
+fn end(hub: &Hub, run: &RunId, ending: Ending) {
+    let automations = hub.automations();
+    let name = automations.state().book.name(&run.automation);
+    let last_line = ending.output.lines().rfind(|line| !line.trim().is_empty());
+    let last_line = last_line.unwrap_or_default().trim().to_owned();
+    let told = match ending.need {
+        Some(Need::Finding) => Some(match report(&ending.output) {
+            Report::Finding(what) => what,
+            Report::Nothing | Report::Missing => t("Der Lauf ist zu Ende, ohne ein Ergebnis zu melden.").to_owned(),
+        }),
+        Some(Need::Failure) => Some(tf("Fehlgeschlagen: {}", &[&last_line])),
+        _ => None,
+    };
+    let gave_up = automations.end(run, ending);
+    let notice = match (gave_up, told, name) {
+        (Some(name), _, _) => (
+            tf("Automation „{}“ ausgeschaltet", &[&name]),
+            t("Sie ist mehrmals in Folge fehlgeschlagen.").to_owned(),
+        ),
+        (None, Some(told), Some(name)) => (name, told),
+        _ => return,
+    };
+    let (title, body) = notice;
+    hub.agents().post_notice(&Notice {
+        key: format!("automation {}", run.automation),
+        title,
+        body,
+    });
 }
 
 /// Where `automation` runs, or why it does not.
@@ -83,8 +119,9 @@ fn begin(hub: &Arc<Hub>, automation: Automation, before: Option<Run>, started: u
     };
     let place = match place_of(hub, &automation) {
         Ok(place) => place,
-        Err(why) => return hub.automations().end(&run, Outcome::Skipped, &why.0),
+        Err(why) => return end(hub, &run, Ending::skipped(why.0)),
     };
+    let most = automation.most_seconds();
     let work: Running = match automation.work {
         Work::Script { text, again_at_limit } => {
             let script = script::Script {
@@ -92,6 +129,7 @@ fn begin(hub: &Arc<Hub>, automation: Automation, before: Option<Run>, started: u
                 text,
                 again_at_limit,
                 folder: place.folder,
+                longest: Duration::from_secs(most),
             };
             hub.automations().state().scripts.push(automation.name);
             Box::new(move |hub, run| script::run(hub, run, &script))
@@ -102,17 +140,22 @@ fn begin(hub: &Arc<Hub>, automation: Automation, before: Option<Run>, started: u
                 agent,
                 text,
                 mode,
+                until: started.saturating_add(most),
             };
             Box::new(move |hub, run| prompt::run(hub, run, (&place, asked), before))
         }
-        Work::Unknown => return hub.automations().end(&run, Outcome::Skipped, ""),
+        work @ (Work::Order { .. } | Work::Issues { .. }) => {
+            let title = automation.name;
+            Box::new(move |hub, run| orders::run(hub, run, &place, title, work))
+        }
+        Work::Unknown => return end(hub, &run, Ending::skipped("")),
     };
     let (served, id) = (Arc::clone(hub), run.clone());
     let spawned = std::thread::Builder::new()
         .name("server-automation".into())
         .spawn(move || work(&served, &id));
     if let Err(why) = spawned {
-        hub.automations().end(&run, Outcome::Failed, &why.to_string());
+        end(hub, &run, Ending::failed(why.to_string()));
     }
 }
 
@@ -121,6 +164,7 @@ fn listed(hub: &Hub) -> AutomationList {
     let agents = catalogue::offers(hub.agents(), hub.companion().agents()).into_iter();
     AutomationList {
         agents: agents.map(|AgentOffer { id, name }| PromptAgent { id, name }).collect(),
+        orders: hub.factory().may_run(),
         ..(hub.automations().state().book).listed(i32::try_from(offset).unwrap_or_default())
     }
 }
@@ -134,6 +178,7 @@ pub(crate) fn answer(hub: &Arc<Hub>, call: Call) -> Result<Content, Refusal> {
     let content = |answer: serde_json::Result<Content>| {
         answer.map_err(|error| Refusal::coded(refusal::FAILED, error.to_string()))
     };
+    let not_set = |why: NotSet| Refusal::coded(refusal::FAILED, why.words());
     let gone = || Refusal::coded(refusal::GONE, t("Diese Automation gibt es auf dem Server nicht mehr."));
     match call {
         Call::List {} => {}
@@ -142,12 +187,11 @@ pub(crate) fn answer(hub: &Arc<Hub>, call: Call) -> Result<Content, Refusal> {
                 let why = t("Der Arbeitsbereich ist auf dem Server nicht mehr offen.");
                 return Err(Refusal::coded(refusal::GONE, why));
             }
-            (automations.state().book.set(automation, now()))
-                .map_err(|why| Refusal::coded(refusal::FAILED, why.words()))?;
+            (automations.state().book.set(automation, now())).map_err(not_set)?;
         }
         Call::Remove { id } => automations.state().book.remove(&id),
         Call::Switch { id, on } => {
-            if !automations.state().book.switch(&id, on, now()) {
+            if !(automations.state().book.switch(&id, on, now())).map_err(not_set)? {
                 return Err(gone());
             }
         }
@@ -161,9 +205,23 @@ pub(crate) fn answer(hub: &Arc<Hub>, call: Call) -> Result<Content, Refusal> {
             };
             begin(hub, automation, before, now);
         }
-        Call::Output { id } => {
-            let last = automations.state().book.last(&id).cloned();
-            return content(Content::of(&last.ok_or_else(gone)?));
+        Call::Output { id, started } => {
+            let state = automations.state();
+            let run = match started {
+                Some(started) => state.book.run(&id, started),
+                None => state.book.last(&id),
+            };
+            return content(Content::of(run.ok_or_else(gone)?));
+        }
+        Call::Runs { id } => {
+            let runs = automations.state().book.runs(&id);
+            return content(Content::of(&runs.ok_or_else(gone)?));
+        }
+        Call::Pause { on } => automations.state().book.pause(on, now()),
+        Call::Seen { id, started } => automations.state().book.wants(&id, started, None),
+        Call::Project { workspace } => return content(Content::of(&orders::of_project(hub, &workspace)?)),
+        Call::Release { workspace, url, hash } => {
+            return content(Content::of(&orders::release(hub, &workspace, url, hash)?));
         }
     }
     automations.changed.notify_all();

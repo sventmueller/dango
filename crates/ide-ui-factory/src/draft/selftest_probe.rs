@@ -37,6 +37,7 @@ impl DraftTab {
             start: side.start.isEnabled(),
             can_plan: side.planned.isEnabled(),
             planned: side.planned.state() == objc2_app_kit::NSControlStateValueOn,
+            single: side.single.state() == objc2_app_kit::NSControlStateValueOn,
             chain: side.chain.stringValue().to_string(),
             skip: side.skip.isEnabled(),
             setup: self.setup_seen(),
@@ -134,6 +135,7 @@ impl DraftTab {
             }
             DraftControl::Planned => side.planned.clone(),
             DraftControl::Direct => side.direct.clone(),
+            DraftControl::Single => side.single.clone(),
             DraftControl::Skip => side.skip.clone(),
             DraftControl::Start => side.start.clone(),
             DraftControl::Discard => side.discard.clone(),

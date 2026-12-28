@@ -427,3 +427,28 @@ fn a_test_service_with_something_missing_or_wrong_is_an_error_at_its_key() {
         assert!(errors.iter().any(|e| e.key == key), "{key}: {errors:?}");
     }
 }
+
+#[test]
+fn a_label_counts_as_a_release_only_where_the_file_says_so_and_then_needs_a_new_confirmation() {
+    let file = |more: &str| {
+        let text = format!("[intake]\nlabel = \"factory\"\nauthors = [\"octo\"]\n{more}");
+        parse(&text).unwrap().workflow
+    };
+    let pending = |workflow: &Workflow, confirmed: &Confirmations| {
+        let rules = Rules::new(&UserDefaults::default(), Some(workflow), confirmed);
+        (rules.pending().to_vec(), rules.intake().cloned())
+    };
+    let off = file("");
+    let (asked, _) = pending(&off, &Confirmations::default());
+    let json = serde_json::to_string(&asked[0]).unwrap();
+    assert!(
+        !json.contains("label_releases"),
+        "confirmations of older builds stay valid: {json}"
+    );
+    let confirmed = Confirmations::new([asked[0].hash()]);
+    assert!(pending(&off, &confirmed).1.is_some_and(|i| !i.label_releases));
+    let on = file("label_releases = true\n");
+    assert_eq!(pending(&on, &confirmed).1, None);
+    let confirmed = Confirmations::new([pending(&on, &confirmed).0[0].hash()]);
+    assert!(pending(&on, &confirmed).1.is_some_and(|i| i.label_releases));
+}

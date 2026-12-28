@@ -61,6 +61,11 @@ impl Bindings {
         self.kept.borrow().tab_of(local)
     }
 
+    /// The Mac tab that shows the server's tab `id`.
+    pub fn local_of(&self, id: &str) -> Option<Local> {
+        self.kept.borrow().bound.get(id).cloned()
+    }
+
     /// Whether another agent opened the tab `local` shows.
     pub fn is_led(&self, local: &Local) -> bool {
         let kept = self.kept.borrow();

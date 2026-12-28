@@ -32,6 +32,7 @@ Dango samler koden, agentene som endrer den, og alt rundt dem i ett vindu, med h
   - [Å overlate en tråd](#å-overlate-en-tråd)
   - [Kontoer](#kontoer)
 - [Software Factory](#software-factory)
+- [Automatisering](#automatisering)
 - [iPhone-appen](#iphone-appen)
   - [Slik får du appen på iPhonen din](#slik-får-du-appen-på-iphonen-din)
 - [Editor](#editor)
@@ -61,8 +62,9 @@ Dango samler koden, agentene som endrer den, og alt rundt dem i ett vindu, med h
 - **Alle agenter i én tidslinje.** Claude via sin egen kommando `claude`, Codex, Antigravity og OpenCode via Agent Client Protocol, flere fra ACP-registeret og en agent bygd inn i appen for Anthropic, OpenAI, Google Gemini, OpenRouter, Ollama og LM Studio. Svar, verktøykall, forespørsler om tillatelse, planer, gjøremål, underagenter og bakgrunnsoppgaver ser like ut uansett hvilken agent som kjører.
 - **Gå gjennom og spol tilbake.** Før hver ledetekst lagrer Dango et sjekkpunkt. Det en agent har endret, kan gås gjennom og spoles tilbake per melding, og en tråd kan arbeide i sitt eget Git-worktree og levere arbeidet sitt med sammenslåing eller cherry-pick.
 - **Agenter som bruker Dango.** Hver agent får Dangos verktøy uten oppsett: Den starter og følger andre agenter, spør språktjenerne, ser på siden din i en egen nettleserfane og leser terminaler og CI-logger. Alt som har en virkning, spør deg først. En tråd som har nådd grensen sin, fortsetter med en annen agent.
-- **Arbeidsområder, lokalt og eksternt.** Hvert prosjekt er et arbeidsområde i sidepanelet til vinduet; ett klikk bytter, og de andre fortsetter å kjøre. Et arbeidsområde kan også ligge på en tjener: Dango kobler til med din egen `ssh`, kjører terminaler, Git og agenter der og holder en skrivebeskyttet kopi på Macen. Filer, terminaler, nettsider, KI-tråder, differ og forhåndsvisninger er macOS-faner, og en fane kan deles i ruter. Sidepanelet inneholder Arbeidsområder, Filer, Søk, Agenter, Software Factory, Git, Tester, Feilsøk, Containere og CI.
+- **Arbeidsområder, lokalt og eksternt.** Hvert prosjekt er et arbeidsområde i sidepanelet til vinduet; ett klikk bytter, og de andre fortsetter å kjøre. Et arbeidsområde kan også ligge på en tjener: Dango kobler til med din egen `ssh`, kjører terminaler, Git og agenter der og holder en skrivebeskyttet kopi på Macen. Filer, terminaler, nettsider, KI-tråder, differ og forhåndsvisninger er macOS-faner, og en fane kan deles i ruter. Sidepanelet inneholder Arbeidsområder, Filer, Søk, Agenter, Software Factory, Automatisering, Git, Tester, Feilsøk, Containere og CI.
 - **Software Factory.** En arbeidsordre er et mål med kriterier du kan kontrollere. Agenter i faste roller planlegger, bygger og kontrollerer den i et eget worktree; du godkjenner planen og aksepterer resultatet, og ingenting slås sammen uten deg.
+- **Automatisering.** En agents prompt, et skript eller en arbeidsordre til de tidene du setter, på denne Macen eller på en tjener, også mens Dango er lukket. Issues fra GitHub og GitLab utføres først etter at en maintainer har frigitt dem.
 - **iPhone-appen.** Arbeidsområdene, agenttrådene, arbeidsordrene, Git, CI, terminalene og filene dine på telefonen, via din egen iCloud: svar på et spørsmål fra en agent, send en ledetekst, se hva den har endret, eller snakk med appen i bilen. Den finnes ikke i App Store ennå; se [Slik får du appen på iPhonen din](#slik-får-du-appen-på-iphonen-din).
 - **En ekte kodeeditor.** Syntaksfarger, flere innsettingspunkter, bretting, `.editorconfig`, språktjenere for 21 språk med fullføring, gå til definisjon, referanser, endre navn, hurtigrettinger og hierarkier, og forutsigelser mens du skriver fra GitHub Copilot eller en lokal modell.
 - **Debugger, Git og CI innebygd.** Stoppunkter og trinnvis kjøring for Rust, C, C++, Swift, Go, JavaScript, TypeScript og Python; stage enkeltblokker, brancher, stasher, konflikter og en commitgraf; kjøringer, jobber og logger fra GitHub Actions og GitLab CI.
@@ -148,7 +150,7 @@ Agentene i trådene dine får Dangos egne verktøy når de starter, gjennom en l
 - finne definisjoner, bruk, kallere, typer, implementasjoner, dokumentasjon og problemer med språktjenerne Dango har installert, og starte den riktige hvis ingen kjører, gi nytt navn i hele prosjektet, formatere og flytte filer sammen med importene deres;
 - kjøre testene dine i Tester-panelet og bruke feilsøkeren: brytepunkter, enkeltsteg, variabler og uttrykk, i en økt du kan følge med på;
 - bruke en egen nettleser med opptil åtte faner og ingen av påloggingene dine: den leser sider, klikker, drar, skriver, fyller ut skjemaer, svarer på dialoger, laster opp og ned filer, kjører JavaScript, leser konsollen og nettverksforespørslene, svarer på forespørsler i tjenerens sted og viser en side i en annen størrelse, mørk eller som nettleseren på en iPhone. Den tar bilder av siden, hele eller ett element, og arkiverer PDF-er. En agent i et eksternt arbeidsområde åpner `localhost` på sin egen maskin der;
-- åpne terminaler, skrive i dem og lukke dem, committe, pushe, kjøre CI-jobber på nytt, styre arbeidsordrer og, på tjenere uten en Mac, sette opp automatiseringer.
+- åpne terminaler, skrive i dem og lukke dem, committe, pushe, kjøre CI-jobber på nytt, styre arbeidsordrer og sette opp automatiseringer.
 
 Lesing i agentens eget prosjekt spør ikke om noe. Å starte agenter, å kjøre tester og programmer, å lese et annet prosjekt og hvert nettsted utenfor denne Macen spør én gang per prosjekt, og sider bygd inn fra andre nettsteder forblir tomme til nettstedet deres er tillatt; terminaler, commits, push, CI, arbeidsordrer, automatiseringer og hver opplasting til et nettsted spør hver gang. Opplastinger tar bare imot filer fra prosjektet eller fra nettleserens egen mappe, og ingen som ser ut som nøkler eller passord. Ingen verktøy svarer på forespørsler om tillatelse, godkjenner arbeidsordrer, stoler på en mappe eller endrer sikkerhetsinnstillinger. Det du har tillatt, kan trekkes tilbake i **Innstillinger › Agenter**, der verktøyene også kan slås av, nettleseren, språktjenerne og testene med feilsøkeren hver for seg.
 
@@ -164,9 +166,24 @@ Claude, Codex, OpenCode og Antigravity kan også bruke verktøyene fra en hvilke
 
 ## Software Factory
 
-Software Factory (⌘9) utfører arbeidsordrer: et mål med kriterier du kan kontrollere, skrevet for hånd eller hentet fra et issue med **Bruk som arbeidsordre** i CI-panelet. **Fil › Ny arbeidsordre…** åpner et utkast, som tar imot filer, bilder og tekst, sjekket for hemmeligheter først. Med planlegging skriver en planlegger spesifikasjonen, kan stille deg spørsmål eller dele målet i to til åtte delordrer, og du godkjenner den; direkte starter byggeren med en gang. Agenter i faste roller, planlegger, bygger, kontrollør og hjelper, arbeider i et eget Git-worktree, og prosjektets kontroller og kontrolløren kjører før du ser resultatet.
+Software Factory (⌘9) utfører arbeidsordrer: et mål med kriterier du kan kontrollere, skrevet for hånd eller hentet fra et issue med **Bruk som arbeidsordre** i CI-panelet. **Fil › Ny arbeidsordre…** åpner et utkast, som tar imot filer, bilder og tekst, sjekket for hemmeligheter først. Med planlegging skriver en planlegger spesifikasjonen, kan stille deg spørsmål eller dele målet i to til åtte delordrer, og du godkjenner den; direkte starter byggeren med en gang. En enkel arbeidsordre er den lette veien for noe lite: én agent uten planlegger og kontrollør, kriterier bare hvis du vil, deretter prosjektets kontroller og din aksept. Agenter i faste roller, planlegger, bygger, kontrollør og hjelper, arbeider i et eget Git-worktree, og prosjektets kontroller og kontrolløren kjører før du ser resultatet.
 
 Fanen til arbeidsordren viser hva som kjører nå, differen med aksepter og forkast per blokk, og testrapporten. Du aksepterer resultatet, og først da slås det sammen; på forespørsel pusher fabrikken branchen, åpner en pull request eller merge request og kommenterer på issuet, etter at gitleaks ikke har funnet noen hemmelighet. Den første arbeidsordren i et prosjekt setter opp fabrikken med en prøvekjøring, og bare en grønn prøvekjøring skriver `.dango/factory.toml`. **Innstillinger › Software Factory** stiller inn budsjettet per arbeidsordre, hvor mange som kjører samtidig, og om arbeidsordrer på pause fortsetter etter en omstart.
+
+## Automatisering
+
+Panelet Automatisering viser det som går av seg selv i prosjektet, hver med en bryter, neste tidspunkt og hvordan det gikk sist. Velger du en, åpnes en fane der du setter den opp, kjører den med en gang og leser de siste 30 kjøringene. En automatisering er én av fire ting:
+
+- **en prompt** til en agent i en egen fane, i tillatelsesmodusen du velger;
+- **et skript** med miljøet fra påloggingsskallet ditt;
+- **en arbeidsordre** i Software Factory, enkel eller med planlegger og kontrollør; det opprettes ingen ny så lenge den forrige fortsatt er åpen;
+- **frigitte issues** fra GitHub, GitLab, Forgejo eller Gitea, opptil det antallet per kjøring du setter, hver som en enkel arbeidsordre.
+
+Den kjører med et visst antall minutters mellomrom, på bestemte ukedager, én gang i måneden eller én enkelt gang. Dango Server kjører den, på denne Macen eller på tjeneren til et eksternt arbeidsområde, så selve Dango kan være lukket; en Mac som sov gjennom et tidspunkt, tar det igjen én gang når den våkner. En kjøring har en lengste varighet, en automatisering som mislykkes tre ganger på rad, slår seg av, og **Sett alle på pause** holder igjen alle tidsplanene på tjeneren.
+
+Det som trenger deg, står øverst i panelet under **Venter på deg**: spørsmål, endringer du skal akseptere, feil og funn. En agent som ikke fant noe å melde, holder seg stille.
+
+**Et issue utføres først etter at en maintainer har frigitt det.** Enten frigir du det i panelet etter å ha lest teksten, eller så gjør en etikett det på GitHub og GitLab, hvis du tillater det for prosjektet. Dango sjekker da hvem som satte etiketten, at vedkommende nå er maintainer eller høyere, og at tittel og tekst ikke er endret siden; kan noe av dette ikke fastslås, venter issuet på klikket ditt. Kommentarer leses aldri, og ingenting går til repositoryet før du har akseptert det. Skript og prompter kjører med dine rettigheter og uten sandkasse; til arbeid med tekst fra andre bør du bruke en arbeidsordre.
 
 ## iPhone-appen
 
@@ -407,8 +424,8 @@ Claude lagrer sine egne økter under `~/.claude/projects`; Dango leser dem for �
 ## Kjente begrensninger
 
 - **Ingen App Sandbox** for selve appen, fordi terminaler, Git, språktjenere og agenter ville arvet den; en mappe må være klarert før noe den konfigurerer, kjører. Antigravity og OpenCode har ingen sandkasse som Dango kan slå på.
-- **Eksterne arbeidsområder** tilbyr verken Software Factory, den innebygde agenten, worktrees for tråder eller live-forhåndsvisningen av statiske sider.
-- **Software Factory** kjører bare på denne Macen, og worktreene ligger i datamappen til appen.
+- **Eksterne arbeidsområder** tilbyr verken den innebygde agenten, worktrees for tråder eller live-forhåndsvisningen av statiske sider.
+- **Software Factory** trenger bubblewrap (`bwrap`) på en Linux-tjener, og worktreene ligger i datamappen til appen.
 - **Verktøy for agenter** virker videre mens Dango er lukket, også i eksterne arbeidsområder; et spørsmål til deg venter da i tråden. Bare nettleseren, visning av filer, språktjenerne, testene og feilsøkeren trenger den åpne appen. Arbeidsordrer får ingen verktøy.
 - **iPhone-appen** finnes ikke i App Store ennå, krever at Macen er våken og at Dango kjører, og har ingen widget og ingen skriving tegn for tegn i en terminal.
 - **Claudes forbrukstall og fordelingen av konteksten** bygger på deler av protokollen som er merket som eksperimentelle, og skjules når de mangler.

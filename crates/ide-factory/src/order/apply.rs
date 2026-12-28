@@ -94,7 +94,7 @@ impl Order {
             }
             Event::IssueTaken { origin } => {
                 self.goal = origin.body.trim().to_string();
-                self.options.issue = Some(origin.clone());
+                self.options.issue = Some(Box::new(origin.clone()));
                 self.issue_update = None;
             }
             Event::Clarifying { .. }

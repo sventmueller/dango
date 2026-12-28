@@ -128,6 +128,7 @@ impl Factory {
                 flow: order.flow,
                 attachments: order.attachments,
                 part: None,
+                automation: order.automation,
             },
             base,
             stage,

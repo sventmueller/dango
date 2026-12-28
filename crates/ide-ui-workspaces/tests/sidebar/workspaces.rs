@@ -267,15 +267,11 @@ fn servers(mtm: MainThreadMarker) {
     assert!(shown.titles(0).is_empty(), "this Mac's heading has no menu");
     assert_eq!(
         shown.titles(3),
-        [
-            t("Neuer Arbeitsbereich …"),
-            t("Automationen und Abos …"),
-            t("Server entfernen")
-        ],
+        [t("Neuer Arbeitsbereich …"), t("Abos …"), t("Server entfernen")],
         "a server's heading makes a workspace there, shows what the server keeps or forgets it"
     );
     shown.choose(3, t("Neuer Arbeitsbereich …"));
-    shown.choose(3, t("Automationen und Abos …"));
+    shown.choose(3, t("Abos …"));
     shown.choose(3, t("Server entfernen"));
     let heading = shown
         .table

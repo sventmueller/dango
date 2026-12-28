@@ -54,6 +54,7 @@ pub(crate) fn install(back: crate::window::Back) {
     ide_ui_settings::install(host);
     ide_ui_tests::install(host);
     ide_ui_containers::install(host);
+    ide_ui_automation::install(host);
     ide_ui_ci::install(host);
     ide_ui_companion::install(host);
     #[cfg(feature = "dictation")]

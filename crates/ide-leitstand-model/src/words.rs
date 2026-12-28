@@ -17,9 +17,11 @@ use ide_factory::workflow::{Expected, WorkflowError, WorkflowErrorKind};
 use ide_factory::{Order, Refusal, Refused};
 use splat_i18n::{t, tf};
 
+mod release;
 mod restored;
 mod steps;
 
+pub use release::{no_order, not_released, release_refusal, released_by};
 pub use restored::restore_problem;
 
 pub fn station(station: Station) -> &'static str {
@@ -299,9 +301,18 @@ pub fn invalidation(why: Invalidation) -> &'static str {
     }
 }
 
-/// Why G2 is asked again for an order taken over into `branch`, after `why` voided the state the user accepted.
-pub fn reacceptance(why: Invalidation, branch: Option<&BranchName>) -> String {
+/// Why G2 is asked again for an order taken over into `branch`, after `why` voided the state the user accepted;
+/// `reviewed` whether a reviewer judges the order beside its gates.
+pub fn reacceptance(why: Invalidation, branch: Option<&BranchName>, reviewed: bool) -> String {
     match (why, branch) {
+        (Invalidation::Base, Some(branch)) if !reviewed => tf(
+            "Erneut abzunehmen: Seit deiner Abnahme hat sich {} geändert. Die Übernahme hat den neuen Stand eingemischt, die Prüfschritte haben ihn geprüft.",
+            &[branch.as_str()],
+        ),
+        (other, _) if !reviewed => tf(
+            "Erneut abzunehmen: Der abgenommene Stand gilt nicht mehr ({}). Die Prüfschritte haben den neuen Stand geprüft.",
+            &[invalidation(other)],
+        ),
         (Invalidation::Base, Some(branch)) => tf(
             "Erneut abzunehmen: Seit deiner Abnahme hat sich {} geändert. Die Übernahme hat den neuen Stand eingemischt, Prüfschritte und Prüfer haben ihn geprüft.",
             &[branch.as_str()],
@@ -472,7 +483,9 @@ pub fn problem(problem: &OptionProblem) -> String {
         OptionProblem::SameVendor => t("Builder und Prüfer stammen vom selben Hersteller.").into(),
         OptionProblem::SkipNeedsLowRisk => t("Ohne Freigabe nur bei Risikoklasse niedrig.").into(),
         OptionProblem::SkipNotAllowed => t("Das Projekt erlaubt keine Spezifikation ohne Freigabe.").into(),
-        OptionProblem::SkipNotForIssues => t("Aufträge aus Issues brauchen immer die Freigabe.").into(),
+        OptionProblem::SkipNotForIssues => {
+            t("Bei Aufträgen aus Issues lässt sich die Freigabe nicht überspringen.").into()
+        }
         OptionProblem::InvalidWorkflow => t("Die Workflow-Datei ist ungültig.").into(),
         OptionProblem::SecretInAttachment { path } => tf(
             "Der Anhang „{}“ enthält etwas, das wie ein Geheimnis aussieht.",
@@ -540,8 +553,12 @@ pub fn loosening(loosening: &Loosening) -> String {
         Loosening::SkipSpecApproval => {
             t("Die Workflow-Datei lässt Aufträge niedriger Risikoklasse ohne Freigabe der Spezifikation laufen.").into()
         }
+        Loosening::IssueIntake { intake } if intake.label_releases => tf(
+            "Die Workflow-Datei nimmt Issues mit dem Label „{}“ von {} automatisch als Aufträge an. Setzt ein Maintainer das Label, gilt das als Freigabe des Issues.",
+            &[&intake.label, &intake.authors.join(", ")],
+        ),
         Loosening::IssueIntake { intake } => tf(
-            "Die Workflow-Datei nimmt Issues mit dem Label „{}“ von {} automatisch als Aufträge an.",
+            "Die Workflow-Datei nimmt freigegebene Issues mit dem Label „{}“ von {} automatisch als Aufträge an.",
             &[&intake.label, &intake.authors.join(", ")],
         ),
         Loosening::ReviewerPreferred => t("Die Workflow-Datei lässt einen Prüfer desselben Herstellers zu.").into(),
@@ -777,8 +794,9 @@ mod tests {
         ];
         distinct(&whys.iter().map(|w| invalidation(*w).to_string()).collect::<Vec<_>>());
         let main = BranchName::new("main");
-        assert!(reacceptance(Invalidation::Base, Some(&main)).contains("main"));
-        assert!(reacceptance(Invalidation::Rules, Some(&main)).contains(invalidation(Invalidation::Rules)));
+        assert!(reacceptance(Invalidation::Base, Some(&main), true).contains("main"));
+        assert!(!reacceptance(Invalidation::Base, Some(&main), false).contains(role(Role::Reviewer)));
+        assert!(reacceptance(Invalidation::Rules, Some(&main), true).contains(invalidation(Invalidation::Rules)));
 
         assert_eq!(gate_step(GateStep::Command(0), "cargo test"), "cargo test");
         distinct(&[

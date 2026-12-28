@@ -32,6 +32,7 @@ Dango kokoaa koodin, sitä muuttavat agentit ja kaiken niiden ympärillä olevan
   - [Ketjun luovuttaminen](#ketjun-luovuttaminen)
   - [Tilit](#tilit)
 - [Software Factory](#software-factory)
+- [Automaatio](#automaatio)
 - [iPhone-appi](#iphone-appi)
   - [Appin asentaminen iPhoneen](#appin-asentaminen-iphoneen)
 - [Editori](#editori)
@@ -61,8 +62,9 @@ Dango kokoaa koodin, sitä muuttavat agentit ja kaiken niiden ympärillä olevan
 - **Kaikki agentit yhdellä aikajanalla.** Claude oman `claude`-komentonsa kautta, Codex, Antigravity ja OpenCode Agent Client Protocolin kautta, lisää ACP-rekisteristä sekä sovellukseen sisäänrakennettu agentti, joka käyttää palveluja Anthropic, OpenAI, Google Gemini, OpenRouter, Ollama ja LM Studio. Vastaukset, työkalukutsut, lupapyynnöt, suunnitelmat, tehtävälistat, aliagentit ja taustatehtävät näyttävät samalta, toimipa mikä agentti tahansa.
 - **Tarkista ja kelaa taaksepäin.** Ennen jokaista kehotetta Dango tallentaa tarkistuspisteen. Agentin muutokset voi tarkistaa ja kelata taaksepäin viesti kerrallaan, ja ketju voi työskennellä omassa Git-worktreessaan ja luovuttaa työnsä yhdistämällä tai cherry-pickillä.
 - **Agentit, jotka käyttävät Dangoa.** Jokainen agentti saa Dangon työkalut ilman asetuksia: se käynnistää ja seuraa muita agentteja, kysyy kielipalvelimilta, katsoo sivuasi omassa selainvälilehdessään ja lukee päätteitä ja CI-lokeja. Kaikki, millä on vaikutusta, kysyy sinulta ensin. Rajansa saavuttanut ketju jatkaa toisen agentin kanssa.
-- **Työtilat, paikalliset ja etätyötilat.** Jokainen projekti on työtila ikkunan sivupalkissa; yksi osoitus vaihtaa, ja muut jatkavat toimintaansa. Työtila voi olla myös palvelimella: Dango yhdistää omalla `ssh`-komennollasi, ajaa päätteet, Gitin ja agentit siellä ja pitää Macissa vain luettavaa kopiota. Tiedostot, päätteet, selainsivut, AI-ketjut, eronäkymät ja esikatselut ovat macOS-välilehtiä, ja välilehden voi jakaa ruutuihin. Sivupalkissa ovat Työtilat, Tiedostot, Haku, Agentit, Software Factory, Git, Testit, Virheenjäljitys, Kontit ja CI.
+- **Työtilat, paikalliset ja etätyötilat.** Jokainen projekti on työtila ikkunan sivupalkissa; yksi osoitus vaihtaa, ja muut jatkavat toimintaansa. Työtila voi olla myös palvelimella: Dango yhdistää omalla `ssh`-komennollasi, ajaa päätteet, Gitin ja agentit siellä ja pitää Macissa vain luettavaa kopiota. Tiedostot, päätteet, selainsivut, AI-ketjut, eronäkymät ja esikatselut ovat macOS-välilehtiä, ja välilehden voi jakaa ruutuihin. Sivupalkissa ovat Työtilat, Tiedostot, Haku, Agentit, Software Factory, Automaatio, Git, Testit, Virheenjäljitys, Kontit ja CI.
 - **Software Factory.** Työtilaus on tavoite, jolla on tarkistettavat kriteerit. Kiinteissä rooleissa toimivat agentit suunnittelevat, rakentavat ja katselmoivat sen omassa worktreessaan; sinä hyväksyt suunnitelman ja otat tuloksen vastaan, eikä mitään yhdistetä ilman sinua.
+- **Automaatio.** Agentin kehote, skripti tai työtilaus asettamiinasi aikoina, tässä Macissa tai palvelimella, myös Dangon ollessa suljettuna. GitHubin ja GitLabin issuet toteutetaan vasta, kun maintainer on vapauttanut ne.
 - **iPhone-appi.** Työtilasi, agenttiketjusi, työtilauksesi, Git, CI, päätteet ja tiedostot puhelimessa oman iCloudisi kautta: vastaa agentin kysymykseen, lähetä kehote, katso, mitä se muutti, tai puhu appille autossa. Se ei ole vielä App Storessa; katso [Appin asentaminen iPhoneen](#appin-asentaminen-iphoneen).
 - **Oikea koodieditori.** Syntaksivärit, useita kohdistimia, laskostus, `.editorconfig`, kielipalvelimet 21 kielelle, joissa on täydennys, siirtyminen määrittelyyn, viittaukset, uudelleennimeäminen, pikakorjaukset ja hierarkiat, sekä muokkausennusteet GitHub Copilotilta tai paikalliselta mallilta.
 - **Virheenjäljitin, Git ja CI sisäänrakennettuina.** Keskeytyskohdat ja askellus kielille Rust, C, C++, Swift, Go, JavaScript, TypeScript ja Python; yksittäisten lohkojen valmistelu, haarat, stashit, ristiriidat ja commit-kaavio; ajot, työt ja lokit GitHub Actionsista ja GitLab CI:stä.
@@ -148,7 +150,7 @@ Ketjujesi agentit saavat käynnistyessään Dangon omat työkalut paikallisen `d
 - etsii määrittelyt, käytöt, kutsujat, tyypit, toteutukset, dokumentaation ja ongelmat Dangon asentamilla kielipalvelimilla ja käynnistää sopivan, jos yksikään ei ole käynnissä, nimeää uudelleen koko projektissa, muotoilee ja siirtää tiedostoja tuonteineen;
 - ajaa testisi Testit-paneelissa ja käyttää virheenjäljitintä: keskeytyskohtia, askellusta, muuttujia ja lausekkeita, istunnossa, jota voit seurata;
 - käyttää omaa selainta, jossa on enintään kahdeksan välilehteä eikä yhtään kirjautumistasi: se lukee sivuja, napsauttaa, vetää, kirjoittaa, täyttää lomakkeita, vastaa valintaikkunoihin, lähettää ja lataa tiedostoja, ajaa JavaScriptiä, lukee konsolia ja verkkopyyntöjä, vastaa pyyntöihin palvelimen puolesta ja näyttää sivun toisessa koossa, tummana tai kuten iPhonen selain. Se ottaa kuvia sivusta, koko sivusta tai yhdestä elementistä, ja tallentaa PDF-tiedostoja. Etätyötilassa oleva agentti avaa siellä oman koneensa `localhost`-osoitteen;
-- avaa päätteitä, kirjoittaa niihin ja sulkee ne, tekee committeja ja pusheja, ajaa CI-työt uudelleen, ohjaa työtilauksia ja määrittää automaatioita palvelimilla, joilla ei ole Macia.
+- avaa päätteitä, kirjoittaa niihin ja sulkee ne, tekee committeja ja pusheja, ajaa CI-työt uudelleen, ohjaa työtilauksia ja määrittää automaatioita.
 
 Lukeminen agentin omassa projektissa ei kysy mitään. Agenttien käynnistäminen, testien ja ohjelmien ajaminen, toisen projektin lukeminen ja jokainen tämän Macin ulkopuolinen verkkosivusto kysyvät kerran projektia kohti, ja muilta sivustoilta upotetut sivut pysyvät tyhjinä, kunnes niiden sivusto on sallittu; päätteet, commitit, pushit, CI, työtilaukset, automaatiot ja jokainen tiedoston lähetys verkkosivustolle kysyvät joka kerta. Lähettää voi vain projektin tai selaimen oman kansion tiedostoja, eikä yhtäkään, joka näyttää avaimilta tai salasanoilta. Mikään työkalu ei vastaa lupapyyntöihin, hyväksy työtilauksia, luota kansioon tai muuta turvallisuusasetuksia. Sallimasi voi perua kohdassa **Asetukset › Agentit**, jossa työkalut voi myös poistaa käytöstä, selaimen, kielipalvelimet sekä testit ja virheenjäljittimen erikseen.
 
@@ -164,9 +166,24 @@ Claude, Codex, OpenCode ja Antigravity voivat käyttää työkaluja myös mistä
 
 ## Software Factory
 
-Software Factory (⌘9) toteuttaa työtilauksia: tavoite, jolla on tarkistettavat kriteerit, käsin kirjoitettuna tai issuesta otettuna CI-paneelin komennolla **Ota työtilaukseksi**. **Tiedosto › Uusi työtilaus…** avaa luonnoksen, johon voi liittää tiedostoja, kuvia ja tekstiä, jotka tarkistetaan ensin salaisuuksien varalta. Suunnittelun kanssa suunnittelija kirjoittaa määrittelyn, voi esittää sinulle kysymyksiä tai jakaa tavoitteen kahdesta kahdeksaan alatilaukseen, ja sinä hyväksyt sen; suoraan aloitettaessa rakentaja aloittaa heti. Kiinteissä rooleissa toimivat agentit, suunnittelija, rakentaja, katselmoija ja avustaja, työskentelevät omassa Git-worktreessaan, ja projektin tarkistukset ja katselmoija ajetaan, ennen kuin näet tuloksen.
+Software Factory (⌘9) toteuttaa työtilauksia: tavoite, jolla on tarkistettavat kriteerit, käsin kirjoitettuna tai issuesta otettuna CI-paneelin komennolla **Ota työtilaukseksi**. **Tiedosto › Uusi työtilaus…** avaa luonnoksen, johon voi liittää tiedostoja, kuvia ja tekstiä, jotka tarkistetaan ensin salaisuuksien varalta. Suunnittelun kanssa suunnittelija kirjoittaa määrittelyn, voi esittää sinulle kysymyksiä tai jakaa tavoitteen kahdesta kahdeksaan alatilaukseen, ja sinä hyväksyt sen; suoraan aloitettaessa rakentaja aloittaa heti. Kevyt työtilaus on helppo tie pieneen asiaan: yksi agentti ilman suunnittelijaa ja katselmoijaa, kriteerit vain halutessasi, sitten projektin tarkistukset ja vastaanottosi. Kiinteissä rooleissa toimivat agentit, suunnittelija, rakentaja, katselmoija ja avustaja, työskentelevät omassa Git-worktreessaan, ja projektin tarkistukset ja katselmoija ajetaan, ennen kuin näet tuloksen.
 
 Työtilauksen välilehti näyttää, mitä on parhaillaan käynnissä, eronäkymän, jossa jokaisen lohkon voi hyväksyä tai hylätä, sekä testiraportin. Sinä otat tuloksen vastaan, ja vasta sitten se yhdistetään; pyynnöstä tehdas pushaa haaran, avaa pull requestin tai merge requestin ja kommentoi issueta, kun gitleaks ei ole löytänyt salaisuuksia. Projektin ensimmäinen työtilaus ottaa tehtaan käyttöön koeajolla, ja vain vihreä koeajo kirjoittaa tiedoston `.dango/factory.toml`. **Asetukset › Software Factory** määrittää työtilauskohtaisen budjetin, kuinka monta ajetaan kerralla ja jatkuvatko keskeytetyt uudelleenkäynnistyksen jälkeen.
+
+## Automaatio
+
+Automaatio-paneeli luettelee sen, mikä toimii projektissa itsestään: kullakin on kytkin, seuraava ajankohta ja tieto siitä, miten viimeksi meni. Kun valitset yhden, avautuu välilehti, jossa määrität sen, ajat sen heti ja luet sen 30 viimeistä ajoa. Automaatio on yksi neljästä:
+
+- **kehote** agentille omassa välilehdessään, valitsemassasi lupatilassa;
+- **skripti**, jolla on kirjautumiskomentotulkkisi ympäristö;
+- Software Factoryn **työtilaus**, kevyt tai suunnittelijan ja katselmoijan kanssa; uutta ei luoda niin kauan kuin edellinen on yhä avoinna;
+- GitHubin, GitLabin, Forgejon tai Gitean **vapautetut issuet**, enintään asettamasi määrä ajoa kohti, kukin kevyenä työtilauksena.
+
+Se ajetaan tietyin minuuttivälein, viikonpäivinä, kerran kuussa tai yhden ainoan kerran. Dango Server ajaa sen tässä Macissa tai etätyötilan palvelimella, joten itse Dango voi olla suljettuna; Mac, joka nukkui ajankohdan yli, tekee väliin jääneen ajon kerran herätessään. Ajolla on enimmäiskesto, kolme kertaa peräkkäin epäonnistuva automaatio poistaa itsensä käytöstä, ja **Keskeytä kaikki** pysäyttää palvelimen kaikki aikataulut.
+
+Se, mikä tarvitsee sinua, on paneelin yläosassa kohdassa **Odottaa sinua**: kysymykset, vastaanotettavat muutokset, epäonnistumiset ja havainnot. Agentti, joka ei löytänyt mitään kerrottavaa, pysyy hiljaa.
+
+**Issue toteutetaan vasta, kun maintainer on vapauttanut sen.** Joko vapautat sen paneelissa luettuasi sen tekstin, tai, jos sallit sen projektille, tunniste tekee sen GitHubissa ja GitLabissa. Dango tarkistaa silloin, kuka asetti tunnisteen, että kyseinen henkilö on nyt maintainer tai ylempi ja etteivät otsikko ja teksti ole sen jälkeen muuttuneet; jos jotakin näistä ei voida selvittää, issue odottaa osoitustasi. Kommentteja ei lueta koskaan, eikä repositorioon mene mitään, ennen kuin olet ottanut sen vastaan. Skriptit ja kehotteet toimivat sinun oikeuksillasi ja ilman hiekkalaatikkoa; muiden kirjoittaman tekstin käsittelyyn kannattaa käyttää työtilausta.
 
 ## iPhone-appi
 
@@ -407,8 +424,8 @@ Claude säilyttää omat istuntonsa kansiossa `~/.claude/projects`; Dango lukee 
 ## Tunnetut rajoitukset
 
 - **Ei App Sandboxia** itse sovellukselle, koska päätteet, Git, kielipalvelimet ja agentit perisivät sen; kansioon on luotettava, ennen kuin mitään sen määrittämää ajetaan. Antigravityllä ja OpenCodella ei ole hiekkalaatikkoa, jonka Dango voisi kytkeä päälle.
-- **Etätyötiloissa** ei ole Software Factorya, omaa agenttia, worktreeitä ketjuille eikä staattisten sivujen live-esikatselua.
-- **Software Factory** toimii vain tässä Macissa, ja sen worktreet ovat sovelluksen datakansiossa.
+- **Etätyötiloissa** ei ole omaa agenttia, worktreeitä ketjuille eikä staattisten sivujen live-esikatselua.
+- **Software Factory** tarvitsee Linux-palvelimella bubblewrapin (`bwrap`), ja sen worktreet ovat sovelluksen datakansiossa.
 - **Agenttien työkalut** toimivat myös Dangon ollessa suljettuna ja etätyötiloissa; kysymys sinulle odottaa silloin ketjussa. Vain selain, tiedostojen näyttäminen, kielipalvelimet, testit ja virheenjäljitin tarvitsevat avoimen apin. Työtilaukset eivät saa työkaluja.
 - **iPhone-appi** ei ole vielä App Storessa, tarvitsee hereillä olevan Macin, jossa Dango on käynnissä, eikä siinä ole widgetiä eikä näppäin kerrallaan kirjoittamista päätteeseen.
 - **Clauden käyttöluvut ja kontekstin erittely** perustuvat sen protokollan kokeellisiksi merkittyihin osiin, ja ne piilotetaan, kun niitä ei ole.

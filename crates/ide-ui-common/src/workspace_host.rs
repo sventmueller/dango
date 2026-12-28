@@ -35,6 +35,8 @@ pub enum TabKind {
     Leitstand,
     /// One work order with its timeline and evidence.
     Order,
+    /// What a server runs by a schedule, with its runs.
+    Automation,
 }
 
 impl TabKind {
@@ -53,6 +55,7 @@ impl TabKind {
             TabKind::Console => "ladybug",
             TabKind::Leitstand => crate::util::FACTORY_SYMBOL,
             TabKind::Order => "wrench.and.screwdriver",
+            TabKind::Automation => "clock.arrow.2.circlepath",
         }
     }
 }

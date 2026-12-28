@@ -1,0 +1,3 @@
+[
+{"offset":60,"automations":[{"automation":{"id":"a","name":"text","workspace":"w","work":{"kind":"issues","most":20},"schedule":{"every":"minutes","count":15},"on":false},"last":{"started":1,"ended":1,"outcome":"failed","output":"text","need":"failure"},"gave_up":true,"needs":[{"started":1,"ended":1,"outcome":"failed","output":"text","need":"failure"}]}],"agents":[{"id":"claude","name":"text"}],"paused":true,"orders":true}
+]

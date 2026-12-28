@@ -1,0 +1,29 @@
+[package]
+name = "ide-ui-automation"
+version.workspace = true
+description = "The Automation panel: the automations of a workspace on the server that runs them, and the tab that sets one up and shows its runs"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+ide-automations.workspace = true
+ide-core.workspace = true
+ide-layout.workspace = true
+ide-session.workspace = true
+ide-ui-common.workspace = true
+ide-ui-settings.workspace = true
+serde.workspace = true
+splat-i18n.workspace = true
+objc2 = { workspace = true, features = ["catch-all"] }
+objc2-app-kit.workspace = true
+objc2-foundation.workspace = true
+ide-workspace-hack.workspace = true
+
+[features]
+# What the self-test reads of the panel and does with it.
+selftest = []

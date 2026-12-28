@@ -13,6 +13,7 @@ use ide_ui_common::util::main_after;
 
 #[cfg(feature = "selftest")]
 pub(crate) use ide_agent_host::finish::FINISHED_SETTLE;
+use ide_agent_host::finish::asked_by_server;
 use ide_agent_host::notify::Notice;
 
 impl Attention {
@@ -57,14 +58,16 @@ impl Attention {
     }
 
     fn settled(&self, tab: &AgentTab, epoch: u64) {
-        let quiet = {
+        let (quiet, told_elsewhere) = {
             let state = tab.state.borrow();
-            !state.busy() && !super::tab::delegates(state.thread())
+            let thread = state.thread();
+            let quiet = !state.busy() && !super::tab::delegates(thread);
+            (quiet, asked_by_server(thread))
         };
         let mut cycle = self.cycle.get();
         let finished = cycle.settled(epoch, quiet);
         self.cycle.set(cycle);
-        if !finished {
+        if !finished || told_elsewhere {
             return;
         }
         self.finished.set(self.finished.get() + 1);

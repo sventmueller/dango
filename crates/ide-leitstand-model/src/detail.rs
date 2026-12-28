@@ -238,6 +238,12 @@ pub struct Detail {
     reports: Vec<String>,
     /// Why G2 is asked again, while it is.
     reacceptance: Option<String>,
+    /// A single agent's order, which no reviewer judges.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    single: bool,
+    /// Who released the order's issue and how.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    released: Option<String>,
 }
 
 impl Detail {
@@ -316,7 +322,9 @@ impl Detail {
                 .acceptance()
                 .reacceptance()
                 .filter(|_| *order.condition() == Condition::Waiting(WaitReason::Acceptance))
-                .map(|why| words::reacceptance(why, order.base().branch.as_ref())),
+                .map(|why| words::reacceptance(why, order.base().branch.as_ref(), order.is_reviewed())),
+            single: !order.is_reviewed(),
+            released: order.issue_release().map(words::released_by),
         }
     }
 
@@ -393,6 +401,16 @@ impl Detail {
     /// Why G2 is asked again after the take-over found another state than the one the user accepted, while it waits.
     pub fn reacceptance(&self) -> Option<&str> {
         self.reacceptance.as_deref()
+    }
+
+    /// Whether a reviewer judges the order beside its gates.
+    pub fn is_reviewed(&self) -> bool {
+        !self.single
+    }
+
+    /// Who released the order's issue and how, for an order from a released issue.
+    pub fn released(&self) -> Option<&str> {
+        self.released.as_deref()
     }
 
     pub fn id(&self) -> &OrderId {

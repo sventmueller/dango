@@ -32,6 +32,7 @@ Dango spojuje kód, agenty, kteří ho mění, a vše kolem nich do jednoho okna
   - [Předání vlákna](#předání-vlákna)
   - [Účty](#účty)
 - [Software Factory](#software-factory)
+- [Automatizace](#automatizace)
 - [Aplikace pro iPhone](#aplikace-pro-iphone)
   - [Jak dostat aplikaci do iPhonu](#jak-dostat-aplikaci-do-iphonu)
 - [Editor](#editor)
@@ -61,8 +62,9 @@ Dango spojuje kód, agenty, kteří ho mění, a vše kolem nich do jednoho okna
 - **Všichni agenti v jedné časové ose.** Claude přes vlastní příkaz `claude`, Codex, Antigravity a OpenCode přes Agent Client Protocol, další z registru ACP a agent vestavěný do aplikace pro Anthropic, OpenAI, Google Gemini, OpenRouter, Ollama a LM Studio. Odpovědi, volání nástrojů, žádosti o oprávnění, plány, úkoly, subagenti a úlohy na pozadí vypadají stejně, ať běží kterýkoli agent.
 - **Kontrola a přetáčení zpět.** Před každým promptem si Dango uloží kontrolní bod. Co agent změnil, lze zkontrolovat a přetočit zpět po jednotlivých zprávách, a vlákno může pracovat ve vlastním worktree Gitu a předat práci sloučením nebo cherry-pickem.
 - **Agenti, kteří používají Dango.** Každý agent dostane nástroje Danga bez nastavování: spouští a sleduje další agenty, ptá se jazykových serverů, dívá se na vaši stránku ve vlastním panelu prohlížeče a čte terminály a logy CI. Na všechno, co má nějaký účinek, se vás nejdřív zeptá. Vlákno, které narazí na svůj limit, pokračuje s jiným agentem.
-- **Pracovní prostory, lokální i vzdálené.** Každý projekt je pracovním prostorem v bočním panelu okna; jedno kliknutí přepne a ostatní dál běží. Pracovní prostor může být i na serveru: Dango se připojí vaším vlastním `ssh`, spouští tam terminály, Git a agenty a na Macu uchovává kopii jen pro čtení. Soubory, terminály, webové stránky, AI vlákna, rozdíly a náhledy jsou panely macOS a panel lze rozdělit do oblastí. Boční panel obsahuje Pracovní prostory, Soubory, Hledání, Agenti, Software Factory, Git, Testy, Ladit, Kontejnery a CI.
+- **Pracovní prostory, lokální i vzdálené.** Každý projekt je pracovním prostorem v bočním panelu okna; jedno kliknutí přepne a ostatní dál běží. Pracovní prostor může být i na serveru: Dango se připojí vaším vlastním `ssh`, spouští tam terminály, Git a agenty a na Macu uchovává kopii jen pro čtení. Soubory, terminály, webové stránky, AI vlákna, rozdíly a náhledy jsou panely macOS a panel lze rozdělit do oblastí. Boční panel obsahuje Pracovní prostory, Soubory, Hledání, Agenti, Software Factory, Automatizace, Git, Testy, Ladit, Kontejnery a CI.
 - **Software Factory.** Zakázka je cíl s kritérii, která lze ověřit. Agenti v pevných rolích ji naplánují, sestaví a zrevidují ve vlastním worktree; vy schválíte plán a přijmete výsledek a bez vás se nic nesloučí.
+- **Automatizace.** Prompt pro agenta, skript nebo zakázka v časech, které určíte, na tomto Macu nebo na serveru, i když je Dango zavřené. Issues z GitHubu a GitLabu se realizují až poté, co je maintainer uvolní.
 - **Aplikace pro iPhone.** Vaše pracovní prostory, vlákna agentů, zakázky, Git, CI, terminály a soubory v telefonu, přes váš vlastní iCloud: odpovězte na otázku agenta, pošlete prompt, podívejte se, co změnil, nebo s aplikací mluvte v autě. Zatím není v App Storu; viz [Jak dostat aplikaci do iPhonu](#jak-dostat-aplikaci-do-iphonu).
 - **Skutečný editor kódu.** Barvy syntaxe, více kurzorů, sbalování, `.editorconfig`, jazykové servery pro 21 jazyků s doplňováním, přechodem na definici, odkazy, přejmenováním, rychlými opravami a hierarchiemi, a předpovědi při psaní z GitHub Copilotu nebo lokálního modelu.
 - **Vestavěný ladicí nástroj, Git a CI.** Zarážky a krokování pro Rust, C, C++, Swift, Go, JavaScript, TypeScript a Python; příprava jednotlivých bloků k commitu, větve, stashe, konflikty a graf commitů; běhy, joby a logy z GitHub Actions a GitLab CI.
@@ -125,7 +127,7 @@ Podokno Pracovní prostory v horní části bočního panelu uvádí projekty ok
 | Další agenti ACP | z registru ACP, který se stahuje jen na požádání | co uvádí položka registru; položky bez kontrolního součtu se instalují až po vašem potvrzení |
 | Vlastní agent | vestavěný do aplikace, s nástroji pro soubory, hledání, příkazy, diagnostiku a webové požadavky | klíč API pro Anthropic, OpenAI, Google Gemini nebo OpenRouter, uložený v klíčence; Ollama nebo LM Studio na tomto Macu bez klíče; libovolný server, který umí API OpenAI nebo Anthropic |
 
-**Nastavení › Agenti** ukazuje, které agenty tento Mac má, instaluje ostatní a jejich aktualizace a otevírá registr ACP. Agenti instalovaní Dangem mají pevné, otestované verze a ověřují se podle zveřejněných kontrolních součtů (npm integrity nebo SHA-256); Dango nespouští balíčky `npx` bez verze.
+**Nastavení › Agenti** ukazuje, které agenty tento Mac má, instaluje a odinstalovává ostatní a jejich aktualizace a otevírá registr ACP. Agenti instalovaní Dangem mají pevné, otestované verze a ověřují se podle zveřejněných kontrolních součtů (npm integrity nebo SHA-256); Dango nespouští balíčky `npx` bez verze.
 
 ### Časová osa
 
@@ -148,7 +150,7 @@ Agenti vašich vláken dostanou vlastní nástroje Danga hned při spuštění, 
 - hledá definice, použití, volající, typy, implementace, dokumentaci a problémy pomocí jazykových serverů, které nainstalovalo Dango, a spustí ten správný, když žádný neběží, přejmenovává v celém projektu, formátuje a přesouvá soubory i s jejich importy;
 - spouští vaše testy v panelu Testy a používá ladicí program: zarážky, krokování, proměnné a výrazy, v relaci, kterou sledujete;
 - používá vlastní prohlížeč až s osmi panely a bez jakýchkoli vašich přihlášení: čte stránky, kliká, přetahuje, píše, vyplňuje formuláře, odpovídá na dialogy, nahrává a stahuje soubory, spouští JavaScript, čte konzoli a síťové požadavky, odpovídá na požadavky místo serveru a zobrazí stránku v jiné velikosti, v tmavém režimu nebo jako v prohlížeči na iPhonu. Pořizuje snímky stránky, celé nebo jednoho prvku, a ukládá PDF. Agent ve vzdáleném pracovním prostoru tam otevírá `localhost` svého vlastního stroje;
-- otevírá terminály, píše do nich a zavírá je, commituje, pushuje, znovu spouští joby CI, řídí zakázky a na serverech bez Macu nastavuje automatizace.
+- otevírá terminály, píše do nich a zavírá je, commituje, pushuje, znovu spouští joby CI, řídí zakázky a nastavuje automatizace.
 
 Na čtení ve vlastním projektu agenta se nic neptá. Spouštění agentů, spouštění testů a programů, čtení jiného projektu a každý web mimo tento Mac se ptají jednou pro každý projekt a stránky vložené z jiných webů zůstávají prázdné, dokud jejich web nepovolíte; terminály, commity, pushe, CI, zakázky, automatizace a každé nahrání na web se ptají pokaždé. Nahrát lze jen soubory projektu nebo vlastní složky prohlížeče, a žádné, které vypadají jako klíče nebo hesla. Žádný nástroj neodpovídá na žádosti o oprávnění, nepřijímá zakázky, neoznačí složku za důvěryhodnou ani nemění nastavení zabezpečení. Co jste povolili, lze vzít zpět v **Nastavení › Agenti**, kde lze nástroje i vypnout, prohlížeč, jazykové servery a testy s ladicím programem samostatně.
 
@@ -164,9 +166,24 @@ Claude, Codex, OpenCode a Antigravity mohou tyto nástroje používat i z jakéh
 
 ## Software Factory
 
-Software Factory (⌘9) provádí zakázky: cíl s kritérii, která lze ověřit, napsaný ručně nebo převzatý z issue pomocí **Převzít jako zakázku** v podokně CI. **Soubor › Nová zakázka…** otevře koncept, který přijímá soubory, obrázky a text, nejprve zkontrolované na tajné údaje. S plánováním napíše plánovač specifikaci, může se vás na něco zeptat nebo rozdělit cíl na dvě až osm dílčích zakázek a vy ji schválíte; bez plánování začne stavitel hned. Agenti v pevných rolích, plánovač, stavitel, recenzent a pomocník, pracují ve vlastním worktree Gitu a kontroly projektu i recenzent proběhnou dřív, než výsledek uvidíte.
+Software Factory (⌘9) provádí zakázky: cíl s kritérii, která lze ověřit, napsaný ručně nebo převzatý z issue pomocí **Převzít jako zakázku** v podokně CI. **Soubor › Nová zakázka…** otevře koncept, který přijímá soubory, obrázky a text, nejprve zkontrolované na tajné údaje. S plánováním napíše plánovač specifikaci, může se vás na něco zeptat nebo rozdělit cíl na dvě až osm dílčích zakázek a vy ji schválíte; bez plánování začne stavitel hned. Jednoduchá zakázka je lehká cesta pro drobnosti: jeden agent bez plánovače a recenzenta, kritéria jen pokud chcete, potom kontroly projektu a vaše přijetí. Agenti v pevných rolích, plánovač, stavitel, recenzent a pomocník, pracují ve vlastním worktree Gitu a kontroly projektu i recenzent proběhnou dřív, než výsledek uvidíte.
 
 Panel zakázky ukazuje, co právě běží, rozdíl s přijetím a zahozením po blocích a zprávu o testech. Výsledek přijímáte vy a teprve pak se sloučí; na požádání továrna odešle větev, otevře pull request nebo merge request a okomentuje issue, poté co gitleaks nenašel žádný tajný údaj. První zakázka v projektu továrnu nastaví zkušebním během a `.dango/factory.toml` zapíše jen úspěšný. **Nastavení › Software Factory** určuje rozpočet na zakázku, kolik jich běží najednou a zda pozastavené pokračují po restartu.
+
+## Automatizace
+
+Podokno Automatizace uvádí, co v projektu běží samo, každou položku s přepínačem, dalším termínem a výsledkem posledního běhu. Výběrem položky se otevře panel, ve kterém ji nastavíte, spustíte hned a přečtete si jejích posledních 30 běhů. Automatizace je jedna ze čtyř věcí:
+
+- **prompt** pro agenta ve vlastním panelu, v režimu oprávnění, který zvolíte;
+- **skript** s prostředím vašeho přihlašovacího shellu;
+- **zakázka** Software Factory, jednoduchá nebo s plánovačem a recenzentem; dokud je předchozí otevřená, žádná další nevznikne;
+- **uvolněná issues** z GitHubu, GitLabu, Forgejo nebo Gitey, nejvýše tolik na běh, kolik nastavíte, každé jako jednoduchá zakázka.
+
+Běží každých několik minut, ve zvolené dny v týdnu, jednou měsíčně nebo jedinkrát. Spouští ji Dango Server, na tomto Macu nebo na serveru vzdáleného pracovního prostoru, takže samotné Dango může být zavřené; Mac, který termín prospal, ho po probuzení jednou dožene. Běh má nejdelší dobu trvání, automatizace, která třikrát po sobě selže, se sama vypne, a **Pozastavit vše** zadrží všechny plány serveru.
+
+Co vás potřebuje, stojí nahoře v podokně pod **Čeká na vás**: otázky, změny k přijetí, selhání a zjištění. Agent, který nenašel nic k ohlášení, zůstane zticha.
+
+**Issue se realizuje až poté, co ho maintainer uvolní.** Buď ho uvolníte v podokně, když si přečtete jeho text, nebo to na GitHubu a GitLabu udělá štítek, pokud to pro projekt povolíte. Dango pak zkontroluje, kdo štítek nastavil, že tato osoba má nyní roli maintainer nebo vyšší a že se název ani text od té doby nezměnily; pokud něco z toho nelze zjistit, issue čeká na vaše kliknutí. Komentáře se nikdy nečtou a do repozitáře se nic nedostane dřív, než to přijmete. Skripty a prompty běží s vašimi právy a bez sandboxu; pro práci s textem od jiných použijte zakázku.
 
 ## Aplikace pro iPhone
 
@@ -407,8 +424,8 @@ Claude si ukládá vlastní relace do `~/.claude/projects`; Dango je čte, aby m
 ## Známá omezení
 
 - **Bez App Sandboxu** pro samotnou aplikaci, protože by ho zdědily terminály, Git, jazykové servery a agenti; složka musí být důvěryhodná, než se spustí cokoli, co nastavuje. Antigravity a OpenCode nemají sandbox, který by Dango mohlo zapnout.
-- **Vzdálené pracovní prostory** nenabízejí Software Factory, vlastního agenta, worktree pro vlákna ani živý náhled statických stránek.
-- **Software Factory** běží jen na tomto Macu a její worktree jsou ve složce dat aplikace.
+- **Vzdálené pracovní prostory** nenabízejí vlastního agenta, worktree pro vlákna ani živý náhled statických stránek.
+- **Software Factory** potřebuje na linuxovém serveru bubblewrap (`bwrap`) a její worktree jsou ve složce dat aplikace.
 - **Nástroje pro agenty** fungují dál, i když je Dango zavřené, a také ve vzdálených pracovních prostorech; dotaz na vás pak čeká ve vlákně. Otevřenou aplikaci potřebuje jen prohlížeč, zobrazování souborů, jazykové servery, testy a ladicí program. Zakázky nástroje nedostanou.
 - **Aplikace pro iPhone** zatím není v App Storu, potřebuje probuzený Mac se spuštěným Dangem a nemá widget ani psaní do terminálu klávesu po klávese.
 - **Údaje o využití a rozpis kontextu Claude** vycházejí z částí jeho protokolu označených jako experimentální a jsou skryté, když chybějí.

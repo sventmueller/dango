@@ -22,7 +22,7 @@ pub use crate::choices::{Attachment, Flow, NewOrder, OptionChange, RiskChoice};
 pub enum OptionProblem {
     MissingTitle,
     MissingGoal,
-    /// There is no criterion, and in stage 1 no planner writes them.
+    /// There is no criterion, no planner writes them, and a reviewer needs them.
     MissingCriteria,
     /// A pattern of the path scope does not parse.
     BadScope {
@@ -96,8 +96,8 @@ pub fn check_new_order(
     if order.goal.trim().is_empty() {
         problems.push(OptionProblem::MissingGoal);
     }
-    let direct = stage == Stage::One || order.flow == Flow::Direct;
-    if direct && !order.rule_proposal && criteria_from_lines(&order.criteria).is_empty() {
+    let wanted = order.flow == Flow::Direct || (stage == Stage::One && order.flow == Flow::Planned);
+    if wanted && !order.rule_proposal && criteria_from_lines(&order.criteria).is_empty() {
         problems.push(OptionProblem::MissingCriteria);
     }
     if let Err(PatternError { pattern, message }) = PathScope::new(&order.scope) {
@@ -150,7 +150,10 @@ fn check_casting(
         .problems
         .iter()
         .any(|p| matches!(p, OptionProblem::CannotTakeRole { .. }));
-    if refused || (!order.casting.contains_key(&Role::Builder) && !order.casting.contains_key(&Role::Reviewer)) {
+    if refused
+        || !order.flow.is_reviewed()
+        || (!order.casting.contains_key(&Role::Builder) && !order.casting.contains_key(&Role::Reviewer))
+    {
         return;
     }
     let Some(builder) = list(Role::Builder).first().map(RankEntry::vendor) else {
@@ -256,7 +259,7 @@ mod tests {
     #[test]
     fn sheet_table() {
         type Edit = fn(&mut NewOrder);
-        let cases: [(&str, Edit, Stage, Vec<OptionProblem>); 8] = [
+        let cases: [(&str, Edit, Stage, Vec<OptionProblem>); 11] = [
             ("complete", |_| {}, Stage::One, vec![]),
             (
                 "no title",
@@ -305,6 +308,34 @@ mod tests {
                 Stage::Two,
                 vec![OptionProblem::SameVendor],
             ),
+            (
+                "a single agent needs no criteria",
+                |o| {
+                    o.flow = Flow::Single;
+                    o.criteria.clear();
+                },
+                Stage::One,
+                vec![],
+            ),
+            (
+                "a direct order needs them for its reviewer",
+                |o| {
+                    o.flow = Flow::Direct;
+                    o.criteria.clear();
+                },
+                Stage::Two,
+                vec![OptionProblem::MissingCriteria],
+            ),
+            (
+                "a single agent has no reviewer of another vendor to miss",
+                |o| {
+                    o.flow = Flow::Single;
+                    o.casting.insert(Role::Builder, RankEntry::new(Agent::Claude));
+                    o.casting.insert(Role::Reviewer, RankEntry::new(Agent::Claude));
+                },
+                Stage::Two,
+                vec![],
+            ),
         ];
         for (name, edit, stage, want) in cases {
             let mut new = order();
@@ -328,12 +359,12 @@ mod tests {
         let mut new = order();
         new.risk = RiskChoice::Fixed(RiskClass::Low);
         new.skip_spec_approval = true;
-        new.issue = Some(crate::intake::IssueOrigin::freeze(
+        new.issue = Some(Box::new(crate::intake::IssueOrigin::freeze(
             "https://x/issues/1",
             1,
             Some("a"),
             "b",
-        ));
+        )));
         let check = problems(&new, Stage::Two, ReviewerRule::Required);
         assert!(check.problems.contains(&OptionProblem::SkipNotForIssues), "{check:?}");
     }

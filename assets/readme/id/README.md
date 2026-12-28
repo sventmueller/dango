@@ -32,6 +32,7 @@ Dango menyatukan kode, agen yang mengubahnya, dan semua hal di sekitarnya dalam 
   - [Menyerahkan utas](#menyerahkan-utas)
   - [Akun](#akun)
 - [Software Factory](#software-factory)
+- [Otomatisasi](#otomatisasi)
 - [App iPhone](#app-iphone)
   - [Memasang app di iPhone Anda](#memasang-app-di-iphone-anda)
 - [Editor](#editor)
@@ -61,8 +62,9 @@ Dango menyatukan kode, agen yang mengubahnya, dan semua hal di sekitarnya dalam 
 - **Semua agen dalam satu lini masa.** Claude melalui perintah `claude` miliknya sendiri, Codex, Antigravity, dan OpenCode melalui Agent Client Protocol, lebih banyak lagi dari registri ACP, serta agen yang dibangun ke dalam app untuk Anthropic, OpenAI, Google Gemini, OpenRouter, Ollama, dan LM Studio. Jawaban, panggilan alat, permintaan izin, rencana, daftar tugas, subagen, dan tugas latar belakang tampak sama, agen mana pun yang berjalan.
 - **Tinjau dan batalkan.** Sebelum setiap prompt, Dango menyimpan checkpoint. Apa yang diubah agen dapat ditinjau dan dibatalkan per pesan, dan sebuah utas dapat bekerja di worktree Git miliknya sendiri lalu menyerahkan hasilnya melalui gabungkan atau cherry-pick.
 - **Agen yang memakai Dango.** Setiap agen mendapat alat Dango tanpa penyiapan: ia memulai dan mengikuti agen lain, bertanya ke server bahasa, melihat halaman Anda di tab browser miliknya sendiri, dan membaca terminal serta log CI. Apa pun yang berdampak ditanyakan dulu kepada Anda. Utas yang mencapai batasnya berlanjut dengan agen lain.
-- **Ruang kerja, lokal dan jarak jauh.** Setiap proyek adalah ruang kerja di bar samping jendela; satu klik beralih, dan yang lain tetap berjalan. Ruang kerja juga dapat berada di server: Dango terhubung dengan `ssh` milik Anda sendiri, menjalankan terminal, Git, dan agen di sana, dan menyimpan salinan hanya-baca di Mac. File, terminal, halaman web, utas AI, diff, dan pratinjau adalah tab macOS, dan sebuah tab dapat dipisah menjadi beberapa area. Bar samping berisi Ruang Kerja, File, Pencarian, Agen, Software Factory, Git, Tes, Debug, Container, dan CI.
+- **Ruang kerja, lokal dan jarak jauh.** Setiap proyek adalah ruang kerja di bar samping jendela; satu klik beralih, dan yang lain tetap berjalan. Ruang kerja juga dapat berada di server: Dango terhubung dengan `ssh` milik Anda sendiri, menjalankan terminal, Git, dan agen di sana, dan menyimpan salinan hanya-baca di Mac. File, terminal, halaman web, utas AI, diff, dan pratinjau adalah tab macOS, dan sebuah tab dapat dipisah menjadi beberapa area. Bar samping berisi Ruang Kerja, File, Pencarian, Agen, Software Factory, Otomatisasi, Git, Tes, Debug, Container, dan CI.
 - **Software Factory.** Order kerja adalah tujuan dengan kriteria yang dapat Anda periksa. Agen dengan peran tetap merencanakan, membangun, dan meninjaunya di worktree tersendiri; Anda menyetujui rencananya dan menerima hasilnya, dan tidak ada yang digabungkan tanpa Anda.
+- **Otomatisasi.** Prompt untuk agen, skrip, atau order kerja pada waktu yang Anda tentukan, di Mac ini atau di server, juga saat Dango tertutup. Issue dari GitHub dan GitLab baru dikerjakan setelah direstui maintainer.
 - **App iPhone.** Ruang kerja, utas agen, order kerja, Git, CI, terminal, dan file Anda di ponsel, melalui iCloud Anda sendiri: jawab pertanyaan agen, kirim prompt, lihat apa yang diubahnya, atau berbicaralah dengan app di mobil. App ini belum ada di App Store; lihat [Memasang app di iPhone Anda](#memasang-app-di-iphone-anda).
 - **Editor kode sungguhan.** Warna sintaksis, beberapa titik sisip, pelipatan, `.editorconfig`, server bahasa untuk 21 bahasa dengan pelengkapan, buka definisi, referensi, ganti nama, perbaikan cepat, dan hierarki, serta prediksi saat mengetik dari GitHub Copilot atau model lokal.
 - **Debugger, Git, dan CI bawaan.** Breakpoint dan eksekusi langkah demi langkah untuk Rust, C, C++, Swift, Go, JavaScript, TypeScript, dan Python; stage hunk satu per satu, branch, stash, konflik, dan grafik commit; run, job, dan log dari GitHub Actions dan GitLab CI.
@@ -148,7 +150,7 @@ Agen di utas Anda mendapat alat milik Dango sendiri saat dimulai, melalui server
 - mencari definisi, pemakaian, pemanggil, tipe, implementasi, dokumentasi, dan masalah dengan server bahasa yang diinstal Dango, dan memulai server yang sesuai jika belum ada yang berjalan, mengganti nama di seluruh proyek, memformat, dan memindahkan file beserta impornya;
 - menjalankan tes Anda di panel Tes dan memakai debugger: breakpoint, langkah demi langkah, variabel dan ekspresi, dalam sesi yang Anda saksikan;
 - memakai browser miliknya sendiri dengan hingga delapan tab dan tanpa satu pun login Anda: membaca halaman, mengeklik, menyeret, mengetik, mengisi formulir, menjawab dialog, mengunggah dan mengunduh file, menjalankan JavaScript, membaca konsol dan permintaan jaringan, menjawab permintaan menggantikan server, serta menampilkan halaman dalam ukuran lain, gelap, atau sebagai browser iPhone. Ia mengambil gambar halaman, seluruhnya atau satu elemen, dan menyimpan PDF. Agen di ruang kerja jarak jauh membuka `localhost` milik mesinnya sendiri di sana;
-- membuka terminal, mengetik di dalamnya dan menutupnya, membuat commit, melakukan push, menjalankan ulang job CI, mengarahkan order kerja, dan, di server tanpa Mac, menyiapkan otomatisasi.
+- membuka terminal, mengetik di dalamnya dan menutupnya, membuat commit, melakukan push, menjalankan ulang job CI, mengarahkan order kerja, dan menyiapkan otomatisasi.
 
 Membaca di proyek agen itu sendiri tidak menanyakan apa pun. Memulai agen, menjalankan tes dan program, membaca proyek lain, dan setiap situs web di luar Mac ini ditanyakan sekali per proyek, dan halaman yang disematkan dari situs lain tetap kosong sampai situsnya diizinkan; terminal, commit, push, CI, order kerja, otomatisasi, dan setiap unggahan ke situs web ditanyakan setiap kali. Unggahan hanya menerima file dari proyek atau dari folder milik browser, dan tidak satu pun yang tampak seperti kunci atau kata sandi. Tidak ada alat yang menjawab permintaan izin, menerima order kerja, memercayai folder, atau mengubah pengaturan keamanan. Apa yang Anda izinkan dapat dicabut di **Pengaturan › Agen**, tempat alat-alat itu juga dapat dimatikan, browser, server bahasa, serta tes beserta debugger secara terpisah.
 
@@ -164,9 +166,24 @@ Claude, Codex, OpenCode, dan Antigravity juga dapat memakai alat itu dari termin
 
 ## Software Factory
 
-Software Factory (⌘9) menjalankan order kerja: tujuan dengan kriteria yang dapat Anda periksa, ditulis sendiri atau diambil dari issue dengan **Ambil sebagai Order Kerja** di panel CI. **File › Order Kerja Baru…** membuka draf, yang menerima file, gambar, dan teks, yang lebih dulu diperiksa dari rahasia. Dengan perencanaan, perencana menulis spesifikasi, dapat mengajukan pertanyaan kepada Anda atau memecah tujuan menjadi dua hingga delapan sub-order, dan Anda menyetujuinya; secara langsung, builder segera mulai. Agen dengan peran tetap, yaitu perencana, builder, peninjau, dan asisten, bekerja di worktree Git tersendiri, dan pemeriksaan proyek serta peninjau berjalan sebelum Anda melihat hasilnya.
+Software Factory (⌘9) menjalankan order kerja: tujuan dengan kriteria yang dapat Anda periksa, ditulis sendiri atau diambil dari issue dengan **Ambil sebagai Order Kerja** di panel CI. **File › Order Kerja Baru…** membuka draf, yang menerima file, gambar, dan teks, yang lebih dulu diperiksa dari rahasia. Dengan perencanaan, perencana menulis spesifikasi, dapat mengajukan pertanyaan kepada Anda atau memecah tujuan menjadi dua hingga delapan sub-order, dan Anda menyetujuinya; secara langsung, builder segera mulai. Order kerja tunggal adalah cara ringan untuk hal kecil: satu agen tanpa perencana dan peninjau, kriteria hanya jika Anda mau, lalu pemeriksaan proyek dan penerimaan Anda. Agen dengan peran tetap, yaitu perencana, builder, peninjau, dan asisten, bekerja di worktree Git tersendiri, dan pemeriksaan proyek serta peninjau berjalan sebelum Anda melihat hasilnya.
 
 Tab order kerja menampilkan apa yang sedang berjalan, diff dengan terima dan buang per hunk, dan laporan pemeriksaan. Anda menerima hasilnya, dan baru setelah itu hasilnya digabungkan; atas permintaan, factory melakukan push branch, membuka pull request atau merge request, dan mengomentari issue, setelah gitleaks tidak menemukan rahasia. Order kerja pertama di sebuah proyek menyiapkan factory dengan uji coba, dan hanya uji coba yang hijau yang menulis `.dango/factory.toml`. **Pengaturan › Software Factory** mengatur anggaran per order kerja, berapa banyak yang berjalan sekaligus, dan apakah order yang dijeda dilanjutkan setelah mulai ulang.
+
+## Otomatisasi
+
+Panel Otomatisasi mencantumkan apa yang berjalan sendiri di proyek, masing-masing dengan sakelar, waktu berikutnya, dan hasil terakhirnya. Memilih salah satunya membuka tab tempat Anda menyiapkannya, menjalankannya sekarang, dan membaca 30 run terakhirnya. Sebuah otomatisasi adalah salah satu dari empat hal:
+
+- **prompt** untuk agen di tab tersendiri, dengan mode izin yang Anda pilih;
+- **skrip** dengan lingkungan shell login Anda;
+- **order kerja** Software Factory, tunggal atau dengan perencana dan peninjau; selama yang sebelumnya masih terbuka, tidak ada yang baru dibuat;
+- **issue yang direstui** dari GitHub, GitLab, Forgejo, atau Gitea, hingga jumlah per run yang Anda tentukan, masing-masing sebagai order kerja tunggal.
+
+Otomatisasi berjalan setiap sekian menit, pada hari tertentu dalam seminggu, sebulan sekali, atau satu kali saja. Dango Server menjalankannya, di Mac ini atau di server ruang kerja jarak jauh, sehingga Dango sendiri boleh tertutup; waktu yang terlewat karena Mac tidur disusul satu kali saat Mac bangun. Setiap run punya durasi maksimum, otomatisasi yang gagal tiga kali berturut-turut menonaktifkan diri, dan **Jeda Semua** menahan semua jadwal di server.
+
+Yang memerlukan Anda berada di bagian atas panel di bawah **Menunggu Anda**: pertanyaan, perubahan yang harus diterima, kegagalan, dan temuan. Agen yang tidak menemukan apa pun untuk dilaporkan tetap diam.
+
+**Issue baru dikerjakan setelah direstui maintainer.** Anda merestuinya sendiri di panel setelah membaca teksnya, atau, jika Anda mengizinkannya untuk proyek itu, sebuah label melakukannya di GitHub dan GitLab. Dango lalu memeriksa siapa yang memasang label, bahwa orang tersebut saat ini berperan maintainer atau lebih tinggi, dan bahwa judul serta teksnya tidak berubah sejak itu; jika salah satunya tidak dapat dipastikan, issue menunggu klik Anda. Komentar tidak pernah dibaca, dan tidak ada yang masuk ke repositori sebelum Anda menerimanya. Skrip dan prompt berjalan dengan hak akses Anda dan tanpa sandbox; untuk pekerjaan atas teks dari orang lain, pakailah order kerja.
 
 ## App iPhone
 
@@ -407,8 +424,8 @@ Claude menyimpan sesinya sendiri di `~/.claude/projects`; Dango membacanya untuk
 ## Batasan yang diketahui
 
 - **Tanpa App Sandbox** untuk app itu sendiri, karena terminal, Git, server bahasa, dan agen akan mewarisinya; folder harus tepercaya sebelum apa pun yang dikonfigurasinya berjalan. Antigravity dan OpenCode tidak memiliki sandbox yang dapat diaktifkan Dango.
-- **Ruang kerja jarak jauh** tidak menyediakan Software Factory, agen bawaan, worktree untuk utas, maupun pratinjau langsung halaman statis.
-- **Software Factory** hanya berjalan di Mac ini, dan worktree-nya berada di folder data app.
+- **Ruang kerja jarak jauh** tidak menyediakan agen bawaan, worktree untuk utas, maupun pratinjau langsung halaman statis.
+- **Software Factory** memerlukan bubblewrap (`bwrap`) di server Linux, dan worktree-nya berada di folder data app.
 - **Alat untuk agen** tetap berfungsi saat Dango ditutup, juga di ruang kerja jarak jauh; pertanyaan untuk Anda lalu menunggu di utas. Hanya browser, penampilan file, server bahasa, tes, dan debugger yang memerlukan app terbuka. Order kerja tidak mendapat alat.
 - **App iPhone** belum ada di App Store, memerlukan Mac dalam keadaan bangun dengan Dango berjalan, dan tidak memiliki widget maupun pengetikan tombol demi tombol ke terminal.
 - **Angka penggunaan dan rincian konteks Claude** bergantung pada bagian protokolnya yang ditandai eksperimental, dan disembunyikan jika bagian itu tidak ada.

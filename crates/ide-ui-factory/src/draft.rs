@@ -65,6 +65,7 @@ struct DraftUi {
     title: Retained<NSTextField>,
     description: field::Description,
     criteria: Retained<NSStackView>,
+    criteria_title: Retained<NSTextField>,
     side: side::Side,
     setup: setup::SetupView,
     side_width: Retained<NSLayoutConstraint>,
@@ -105,8 +106,12 @@ define_class!(
         #[unsafe(method(ideFactoryDraftFlow:))]
         fn flow_action(&self, sender: Option<&AnyObject>) {
             guarded((), || {
-                let direct = build::tag_of(sender) == 1;
-                self.ivars().draft.borrow_mut().set_flow(if direct { Flow::Direct } else { Flow::Planned });
+                let flow = match build::tag_of(sender) {
+                    1 => Flow::Direct,
+                    2 => Flow::Single,
+                    _ => Flow::Planned,
+                };
+                self.ivars().draft.borrow_mut().set_flow(flow);
                 self.changed();
             });
         }
@@ -259,7 +264,8 @@ impl DraftTab {
         let add = ui::button(mtm, "+", me, sel!(ideFactoryDraftAddCriterion:), 0);
         ide_ui_common::util::set_label(&add, Some(t("Kriterium hinzufügen")));
         let heading = ui::row(mtm, space::S);
-        heading.addArrangedSubview(&ui::subheading(mtm, t("Kriterien")));
+        let criteria_title = ui::subheading(mtm, t("Kriterien"));
+        heading.addArrangedSubview(&criteria_title);
         heading.addArrangedSubview(&add);
         let setup = setup::SetupView::new(mtm, self);
         let main = ui::column(mtm, space::M);
@@ -318,6 +324,7 @@ impl DraftTab {
             title,
             description,
             criteria,
+            criteria_title,
             side,
             setup,
             side_width,
@@ -484,7 +491,14 @@ impl DraftTab {
         self.ui()
             .side
             .show(&draft, &cx, &lines, ok && !self.ui().description.arriving(), error);
-        let chain = cx.chain(draft.flow(&cx));
+        let flow = draft.flow(&cx);
+        let criteria = if flow == Flow::Single {
+            t("Kriterien (freiwillig)")
+        } else {
+            t("Kriterien")
+        };
+        self.ui().criteria_title.setStringValue(&ns(criteria));
+        let chain = cx.chain(flow);
         self.ui()
             .setup
             .show(self, host().factory(self.root()).setup().as_ref(), chain.as_deref());

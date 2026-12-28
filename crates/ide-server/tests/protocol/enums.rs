@@ -8,7 +8,8 @@ use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
 
 /// Enums serialised as a struct with the variant as a field, by the names of both.
-pub(crate) const INSIDE: [(&str, &str); 6] = [
+pub(crate) const INSIDE: [(&str, &str); 7] = [
+    ("AutomationWork", "work"),
     ("Block", "type"),
     ("DraftFile", "kind"),
     ("Loosening", "loosening"),
@@ -227,6 +228,7 @@ fn leitstand() -> Enums {
         of::<ide_leitstand::wire::Event>("method"),
         of::<ide_leitstand::wire::Ask>("method"),
         of::<ide_leitstand::model::draft::DraftFile>("kind"),
+        of::<ide_leitstand::model::automation::AutomationWork>("work"),
     ]
 }
 
@@ -235,6 +237,7 @@ fn factory() -> Enums {
         of::<ide_factory::Role>(""),
         of::<ide_factory::RiskClass>(""),
         of::<ide_factory::options::Flow>(""),
+        of::<ide_factory::release::ReleaseHow>(""),
         of::<ide_factory::routing::ReviewerRule>(""),
         of::<ide_factory::workflow::Expected>(""),
         of::<ide_factory::workflow::GateSandbox>(""),
@@ -256,5 +259,20 @@ fn kept() -> Enums {
         of::<ide_mcp::wire::Verdict>(""),
         of::<ide_mcp::wire::Call>("method"),
         of::<ide_mcp::link::Part>(""),
+        Listed {
+            name: "Need",
+            variants: needs(),
+            is_open: true,
+        },
     ]
+}
+
+/// The variants of the automations' `Need`, whose catch-all reads every name, so serde refuses none and names none.
+fn needs() -> BTreeSet<String> {
+    use ide_automations::Need::{self, Acceptance, Failure, Finding, Question};
+    let name = |need: Need| serde_json::to_value(need).ok()?.as_str().map(str::to_owned);
+    [Question, Acceptance, Finding, Failure]
+        .into_iter()
+        .filter_map(name)
+        .collect()
 }

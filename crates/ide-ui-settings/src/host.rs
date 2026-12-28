@@ -14,7 +14,7 @@ use ide_keymap::Keymap;
 use ide_terminal_config::Chord;
 use objc2_app_kit::NSEvent;
 
-use crate::model::kept::{Answer, Ask, Offers, Place};
+use crate::model::kept::Answer;
 use crate::model::server::ServerView;
 use crate::model::sync::Status;
 use crate::state::State;
@@ -95,14 +95,17 @@ pub trait ServerHost {
     fn allow_local_network(&self, allowed: bool);
 }
 
-/// The servers on other machines, each with a window for what it keeps, its automations and accounts.
+/// The servers on other machines, each with a window for the accounts it keeps.
 pub trait KeptHost {
-    /// What `server` offers to keep; none while the app is not connected to it.
-    fn offers(&self, server: &str) -> Option<Offers>;
-    /// The workspaces on `server`, in the order of its list.
-    fn places(&self, server: &str) -> Vec<Place>;
+    /// Whether `server` keeps accounts; not known while the app is not connected to it.
+    fn has_accounts(&self, server: &str) -> bool;
     /// Asks `server` off the main thread and hands on its answer, or why there is none.
-    fn ask_kept(&self, server: &str, ask: Ask, then: Box<dyn FnOnce(Result<Answer, ide_core::explain::Explained>)>);
+    fn ask_kept(
+        &self,
+        server: &str,
+        ask: ide_accounts::wire::Call,
+        then: Box<dyn FnOnce(Result<Answer, ide_core::explain::Explained>)>,
+    );
     /// Opens a terminal on `server` that runs `line`, which signs in to a new account.
     fn sign_in_on(&self, server: &str, line: &str);
 }

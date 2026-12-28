@@ -87,8 +87,8 @@ pub(super) const TOOLS: &[Tool] = &[
     tool(
         "set_automation",
         Group::Effects,
-        "Have a server without an app run a script or a prompt by a schedule, in the server's time, or change an \
-         automation by its id, keeping what you leave out. The user is asked each time.",
+        "Have the server run a script, a prompt or an order of the Software Factory by a schedule, in the server's \
+         time, or change an automation by its id, keeping what you leave out. The user is asked each time.",
         &[
             takes("id", Kind::Text, "The one to change, from `automations`."),
             takes("name", Kind::Text, "Its name; a new one needs it."),
@@ -104,6 +104,22 @@ pub(super) const TOOLS: &[Tool] = &[
                 Kind::Text,
                 "The permission mode it works in, no freer than yours; the closest to yours by default.",
             ),
+            takes(
+                "order",
+                Kind::Text,
+                "Instead of either: the goal of an order that ends with checks and the user's acceptance.",
+            ),
+            takes("criteria", Kind::Text, "What the order must meet, one per line."),
+            takes(
+                "full",
+                Kind::Flag,
+                "Give the order a planner and a reviewer; false by default.",
+            ),
+            takes(
+                "issues",
+                Kind::Number,
+                "Instead of a text: how many issues a maintainer released one run takes at most, 1 to 20.",
+            ),
             takes("every_minutes", Kind::Number, "Runs it this often, or"),
             takes("at", Kind::Text, "at a time of day such as 07:30, and then"),
             takes(
@@ -111,7 +127,13 @@ pub(super) const TOOLS: &[Tool] = &[
                 Kind::Texts,
                 "only on these days: mon, tue, wed, thu, fri, sat, sun; or",
             ),
-            takes("day_of_month", Kind::Number, "once a month on this day."),
+            takes("day_of_month", Kind::Number, "once a month on this day; or"),
+            takes("date", Kind::Text, "a single time on this day, such as 2026-12-31."),
+            takes(
+                "most_minutes",
+                Kind::Number,
+                "How long a run may take; 720 by default, which is the most.",
+            ),
             takes("on", Kind::Flag, "Whether it runs by its schedule; true for a new one."),
             WORKSPACE,
         ],

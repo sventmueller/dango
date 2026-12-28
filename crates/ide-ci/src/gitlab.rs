@@ -66,6 +66,8 @@ struct RawIssue {
     author: Option<RawUser>,
     web_url: String,
     created_at: Option<String>,
+    updated_at: Option<String>,
+    state: Option<String>,
 }
 
 impl RawIssue {
@@ -78,6 +80,8 @@ impl RawIssue {
             author: self.author.map(|a| a.username),
             url: self.web_url,
             created: self.created_at.as_deref().and_then(seconds),
+            updated: self.updated_at.as_deref().and_then(seconds),
+            open: self.state.is_none_or(|state| state.starts_with("open")),
         }
     }
 }
@@ -243,6 +247,16 @@ pub(crate) fn issue(client: &Client, number: u64) -> Result<Issue> {
     let url = format!("{}/issues/{number}", project_url(client));
     let raw: RawIssue = http::json(&client.get(&url, "issue")?)?;
     Ok(raw.issue())
+}
+
+/// The open issues with their text, last changed first.
+pub(crate) fn open_issues(client: &Client) -> Result<Vec<Issue>> {
+    let url = format!(
+        "{}/issues?state=opened&order_by=updated_at&sort=desc&per_page=50",
+        project_url(client)
+    );
+    let raw: Vec<RawIssue> = http::json(&client.get(&url, "issues")?)?;
+    Ok(raw.into_iter().map(RawIssue::issue).collect())
 }
 
 /// The open issues with `label`, oldest first.

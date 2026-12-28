@@ -1,5 +1,5 @@
 //! The `leitstand-intake` scenario (E176, E177, E190): a folder whose origin is a stub of GitHub's API and whose
-//! workflow file asks for intake from issues labelled `factory` by `octo`. The views show the intake waiting for
+//! workflow file asks for intake from issues by `octo` which a maintainer labelled `factory` (E600). The views show the intake waiting for
 //! confirmation; once confirmed, a read takes the one issue by `octo` in as an order and keeps it as taken, a second
 //! read takes nothing twice, a read of the order's issue notes its changed text and a read of the text as frozen drops
 //! it again, and a rate limit holds every read back. Then publishing's steps reach the stub (`publish`) and the views'
@@ -26,7 +26,7 @@ use super::super::{check, give_up, give_up_saying};
 
 const SCENARIO: &str = "leitstand-intake";
 const PROJECT: &str = "leitstand-intake-project";
-const WORKFLOW: &str = "[worktree]\nsetup = \"sleep 600\"\n\n[intake]\nlabel = \"factory\"\nauthors = [\"octo\"]\n\n\
+const WORKFLOW: &str = "[worktree]\nsetup = \"sleep 600\"\n\n[intake]\nlabel = \"factory\"\nauthors = [\"octo\"]\nlabel_releases = true\n\n\
                         [[gates.command]]\nname = \"check\"\nrun = \"true\"\n";
 /// The repository's API on the stub.
 const REPO: &str = "/api/v3/repos/acme/widget";
@@ -38,6 +38,11 @@ const CHANGED: &str = "Opening an empty file crashes the parser.\n\n- [ ] an emp
                        opens\n- [ ] the parser reports no error\n";
 /// A read of the service through the CI lane, which also asks `gh` for a token, under the load of parallel runs.
 const READ: Duration = Duration::from_secs(60);
+/// Who set the label, what they may do, and the issue's text, unchanged since.
+const LABELLED_BY: &str =
+    r#"[{"event":"labeled","actor":{"login":"maya"},"created_at":"2026-11-07T15:00:00Z","label":{"name":"factory"}}]"#;
+const MAY: &str = r#"{"permission":"write","role_name":"maintain"}"#;
+const TEXT: &str = r#"{"data":{"repository":{"issue":{"title":"Crash on an empty file","body":"Opening an empty file crashes the parser.\n\n- [ ] an empty file opens\n","lastEditedAt":null}}}}"#;
 const SHORT: Duration = Duration::from_secs(20);
 
 macro_rules! fixture {
@@ -110,6 +115,11 @@ pub(crate) fn run() {
     }
     stub.answer("GET", &labelled(), 200, fixture!("labelled.json"), &[]);
     stub.answer("GET", &issue_page(), 200, fixture!("issue-28.json"), &[]);
+    let events = format!("{REPO}/issues/28/events?per_page=100");
+    stub.answer("GET", &events, 200, LABELLED_BY, &[]);
+    let permission = format!("{REPO}/collaborators/maya/permission");
+    stub.answer("GET", &permission, 200, MAY, &[]);
+    stub.answer("POST", "/api/graphql", 200, TEXT, &[]);
     let files = [("README.md", "# Intake\n"), (".dango/factory.toml", WORKFLOW)];
     super::folder::ready(SCENARIO, PROJECT, &files, move |root| {
         let origin = format!(
@@ -154,7 +164,7 @@ fn confirm(flow: Flow) {
     );
 }
 
-/// A read takes the one issue by an allowed author with the label in as an order and keeps it as taken; the issue of
+/// A read takes the one issue by an allowed author with a maintainer's label in as an order and keeps it as taken; the issue of
 /// another author and the pull request with the label stay out.
 fn first_read(flow: Flow) {
     ide_leitstand::probe::read_issues_now(crate::window::app().leitstand());

@@ -1,5 +1,5 @@
 //! What the runtime reaches of the app: one window that shows every folder, a login shell's environment with the
-//! system's tools alone, and neither a remote nor an own agent.
+//! system's tools alone, a service only where the test brings one, and no own agent.
 
 use std::path::Path;
 use std::sync::Arc;
@@ -44,16 +44,19 @@ impl ide_leitstand::SleepHost for Host {
 
 pub(super) struct Services {
     login: &'static [(String, String)],
+    /// The service the folder's remote is on; `None` for a folder without a remote.
+    forge: Option<ide_ci::Client>,
 }
 
 impl Services {
-    pub(super) fn new(home: &Path) -> Services {
+    pub(super) fn new(home: &Path, forge: Option<ide_ci::Client>) -> Services {
         let login = vec![
             ("PATH".into(), "/usr/bin:/bin:/usr/sbin:/sbin".into()),
             ("HOME".into(), home.to_string_lossy().into_owned()),
         ];
         Services {
             login: Vec::leak(login),
+            forge,
         }
     }
 }
@@ -96,7 +99,7 @@ impl ide_leitstand::ForgeHost for Services {
         ide_core::thread::detach("orders-forge", job).is_ok()
     }
     fn client(&self, _root: &Path) -> Result<ide_ci::Client, ide_ci::Error> {
-        Err(no_remote())
+        self.forge.clone().ok_or_else(no_remote)
     }
     fn remote_client(&self, _root: &Path) -> Result<(String, ide_ci::Client), ide_ci::Error> {
         Err(no_remote())

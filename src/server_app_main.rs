@@ -75,10 +75,11 @@ fn main() {
     });
     hub.keep_tabs(ide_server::state_file());
     ide_server::tools::start(&hub, false);
-    // A self-test's server stands for one on another machine, which keeps accounts and automations itself.
+    // A self-test's server stands for one on another machine, which keeps the accounts itself.
     if std::env::var_os(ide_server::HOME_VAR).is_some() {
-        ide_server::serve_alone(&hub, &ide_server::state_file());
+        ide_server::serve_alone(&hub);
     }
+    ide_server::keep_automations(&hub, &ide_server::state_file());
     let icloud = cloud::ServerCloud::new();
     let pushes = icloud.register(mtm);
     if icloud.cloud().is_some() {

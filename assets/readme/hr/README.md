@@ -32,6 +32,7 @@ Dango okuplja kôd, agente koji ga mijenjaju i sve oko njih u jednom prozoru, u 
   - [Predaja niti](#predaja-niti)
   - [Računi](#računi)
 - [Software Factory](#software-factory)
+- [Automatizacija](#automatizacija)
 - [Aplikacija za iPhone](#aplikacija-za-iphone)
   - [Instaliranje aplikacije na iPhone](#instaliranje-aplikacije-na-iphone)
 - [Urednik](#urednik)
@@ -61,8 +62,9 @@ Dango okuplja kôd, agente koji ga mijenjaju i sve oko njih u jednom prozoru, u 
 - **Svi agenti na jednoj vremenskoj crti.** Claude putem vlastite naredbe `claude`, Codex, Antigravity i OpenCode putem protokola Agent Client Protocol, drugi iz ACP registra te agent ugrađen u aplikaciju za Anthropic, OpenAI, Google Gemini, OpenRouter, Ollama i LM Studio. Odgovori, pozivi alata, zahtjevi za dozvolu, planovi, obaveze, podagenti i pozadinski zadaci izgledaju jednako, koji god agent radio.
 - **Pregled i premotavanje.** Prije svakog prompta Dango sprema kontrolnu točku. Ono što je agent promijenio može se pregledati i premotati po poruci, a nit može raditi u vlastitom Git worktreeju i predati svoj rad spajanjem ili cherry-pickom.
 - **Agenti koji koriste Dango.** Svaki agent dobiva Dangove alate bez postavljanja: pokreće i prati druge agente, pita jezične poslužitelje, gleda vašu stranicu u vlastitoj kartici preglednika te čita terminale i CI zapisnike. Za sve što ima učinak najprije pita vas. Nit koja dođe do svojeg ograničenja nastavlja s drugim agentom.
-- **Radni prostori, lokalni i udaljeni.** Svaki projekt je radni prostor u rubnom stupcu prozora; jedan klik prebacuje, a ostali nastavljaju raditi. Radni prostor može biti i na poslužitelju: Dango se povezuje vašim vlastitim `ssh`-om, ondje pokreće terminale, Git i agente, a na Macu čuva kopiju samo za čitanje. Datoteke, terminali, stranice preglednika, AI niti, prikazi razlika i pregledi macOS su kartice, a kartica se dijeli na područja. Rubni stupac sadrži Radni prostori, Datoteke, Pretraga, Agenti, Software Factory, Git, Testovi, Otklanjanje pogrešaka, Kontejneri i CI.
+- **Radni prostori, lokalni i udaljeni.** Svaki projekt je radni prostor u rubnom stupcu prozora; jedan klik prebacuje, a ostali nastavljaju raditi. Radni prostor može biti i na poslužitelju: Dango se povezuje vašim vlastitim `ssh`-om, ondje pokreće terminale, Git i agente, a na Macu čuva kopiju samo za čitanje. Datoteke, terminali, stranice preglednika, AI niti, prikazi razlika i pregledi macOS su kartice, a kartica se dijeli na područja. Rubni stupac sadrži Radni prostori, Datoteke, Pretraga, Agenti, Software Factory, Automatizacija, Git, Testovi, Otklanjanje pogrešaka, Kontejneri i CI.
 - **Software Factory.** Radni nalog je cilj s kriterijima koje možete provjeriti. Agenti u stalnim ulogama planiraju ga, izrađuju i pregledavaju u vlastitom worktreeju; vi odobravate plan i prihvaćate rezultat, a bez vas se ništa ne spaja.
+- **Automatizacija.** Prompt za agenta, skripta ili radni nalog u vrijeme koje odredite, na ovom Macu ili na poslužitelju, i dok je Dango zatvoren. Issuei s GitHuba i GitLaba provode se tek kad ih maintainer pusti u izradu.
 - **Aplikacija za iPhone.** Vaši radni prostori, niti agenata, radni nalozi, Git, CI, terminali i datoteke na telefonu, putem vašeg vlastitog iClouda: odgovorite na pitanje agenta, pošaljite prompt, pogledajte što je promijenio ili razgovarajte s aplikacijom u automobilu. Još nije u App Storeu; pogledajte [Instaliranje aplikacije na iPhone](#instaliranje-aplikacije-na-iphone).
 - **Pravi urednik koda.** Isticanje sintakse, više kursora, sažimanje blokova, `.editorconfig`, jezični poslužitelji za 21 jezik s dovršavanjem, odlaskom na definiciju, referencama, preimenovanjem, brzim popravcima i hijerarhijama te predviđanja pri uređivanju od GitHub Copilota ili lokalnog modela.
 - **Ugrađeni program za otklanjanje pogrešaka, Git i CI.** Prekidne točke i izvršavanje korak po korak za Rust, C, C++, Swift, Go, JavaScript, TypeScript i Python; priprema pojedinačnih blokova, grane, stashevi, konflikti i graf commitova; pokretanja, poslovi i zapisnici iz GitHub Actions i GitLab CI.
@@ -125,7 +127,7 @@ Okno Radni prostori na vrhu rubnog stupca navodi projekte prozora. Klik prebacuj
 | Ostali ACP agenti | iz ACP registra, koji se dohvaća samo na vaš zahtjev | ono što navodi unos u registru; unosi bez kontrolnog zbroja instaliraju se tek nakon vaše potvrde |
 | Vlastiti agent | ugrađen u aplikaciju, s alatima za datoteke, pretragu, naredbe, dijagnostiku i web zahtjeve | API ključ za Anthropic, OpenAI, Google Gemini ili OpenRouter, spremljen u privjesku ključeva; Ollama ili LM Studio na ovom Macu bez ključa; bilo koji poslužitelj koji govori API tvrtke OpenAI ili Anthropic |
 
-**Postavke › Agenti** prikazuje koje agente ovaj Mac ima, instalira ostale i njihova ažuriranja te otvara ACP registar. Agenti koje Dango instalira vezani su uz provjerene verzije i provjeravaju se prema objavljenim kontrolnim zbrojevima (npm integrity ili SHA-256); Dango ne pokreće nijedan `npx` paket bez verzije.
+**Postavke › Agenti** prikazuje koje agente ovaj Mac ima, instalira i deinstalira ostale i njihova ažuriranja te otvara ACP registar. Agenti koje Dango instalira vezani su uz provjerene verzije i provjeravaju se prema objavljenim kontrolnim zbrojevima (npm integrity ili SHA-256); Dango ne pokreće nijedan `npx` paket bez verzije.
 
 ### Vremenska crta
 
@@ -148,7 +150,7 @@ Agenti vaših niti pri pokretanju dobivaju Dangove vlastite alate preko lokalnog
 - s jezičnim poslužiteljima koje je instalirao Dango pronalazi definicije, upotrebe, pozivatelje, tipove, implementacije, dokumentaciju i probleme, a pravi poslužitelj pokreće ako nijedan ne radi, preimenuje u cijelom projektu, formatira i premješta datoteke zajedno s njihovim importima;
 - pokreće vaše testove u oknu Testovi i koristi debugger: prekidne točke, izvođenje korak po korak, varijable i izraze, u sesiji koju pratite;
 - koristi vlastiti preglednik s najviše osam kartica i bez ijedne od vaših prijava: čita stranice, klikće, povlači, tipka, ispunjava obrasce, odgovara na dijaloge, prenosi i preuzima datoteke, izvodi JavaScript, čita konzolu i mrežne zahtjeve, odgovara na zahtjeve umjesto poslužitelja i prikazuje stranicu u drugoj veličini, u tamnom izgledu ili kao preglednik na iPhoneu. Snima slike stranice, cijele ili jednog elementa, i sprema PDF-ove. Agent u udaljenom radnom prostoru ondje otvara `localhost` vlastitog računala;
-- otvara terminale, tipka u njih i zatvara ih, radi commit i push, ponovno pokreće CI jobove, usmjerava radne naloge i na poslužiteljima bez Maca postavlja automatizacije.
+- otvara terminale, tipka u njih i zatvara ih, radi commit i push, ponovno pokreće CI jobove, usmjerava radne naloge i postavlja automatizacije.
 
 Čitanje u vlastitom projektu agenta ne pita ništa. Pokretanje agenata, pokretanje testova i programa, čitanje drugog projekta i svako web-mjesto izvan ovog Maca pitaju jednom po projektu, a stranice ugrađene s drugih web-mjesta ostaju prazne dok njihovo mjesto ne dozvolite; terminali, commitovi, pushevi, CI, radni nalozi, automatizacije i svaki prijenos datoteke na web-mjesto pitaju svaki put. Prenijeti se mogu samo datoteke projekta ili vlastite mape preglednika, i nijedna koja izgleda kao ključevi ili lozinke. Nijedan alat ne odgovara na zahtjeve za dozvolu, ne prihvaća radne naloge, ne proglašava mapu pouzdanom i ne mijenja sigurnosne postavke. Ono što ste dozvolili može se povući u **Postavke › Agenti**, gdje se alati mogu i isključiti, preglednik, jezični poslužitelji i testovi s debuggerom zasebno.
 
@@ -164,9 +166,24 @@ Claude, Codex, OpenCode i Antigravity mogu te alate koristiti i iz bilo kojeg dr
 
 ## Software Factory
 
-Software Factory (⌘9) izvršava radne naloge: cilj s kriterijima koje možete provjeriti, napisan ručno ili preuzet iz issuea naredbom **Preuzmi kao radni nalog** u oknu CI. **Datoteka › Novi radni nalog…** otvara nacrt koji prima datoteke, slike i tekst, prethodno provjerene na tajne podatke. S planiranjem planer piše specifikaciju, može vam postaviti pitanja ili podijeliti cilj na dva do osam podnaloga, a vi je odobravate; izravno, izvođač počinje odmah. Agenti u stalnim ulogama, planer, izvođač, recenzent i pomoćnik, rade u vlastitom Git worktreeju, a provjere projekta i recenzent pokreću se prije nego što vidite rezultat.
+Software Factory (⌘9) izvršava radne naloge: cilj s kriterijima koje možete provjeriti, napisan ručno ili preuzet iz issuea naredbom **Preuzmi kao radni nalog** u oknu CI. **Datoteka › Novi radni nalog…** otvara nacrt koji prima datoteke, slike i tekst, prethodno provjerene na tajne podatke. S planiranjem planer piše specifikaciju, može vam postaviti pitanja ili podijeliti cilj na dva do osam podnaloga, a vi je odobravate; izravno, izvođač počinje odmah. Jednostavni radni nalog lagan je put za sitnice: jedan agent bez planera i recenzenta, kriteriji samo ako želite, zatim provjere projekta i vaše prihvaćanje. Agenti u stalnim ulogama, planer, izvođač, recenzent i pomoćnik, rade u vlastitom Git worktreeju, a provjere projekta i recenzent pokreću se prije nego što vidite rezultat.
 
 Kartica radnog naloga prikazuje što se upravo izvodi, prikaz razlika s prihvaćanjem i odbacivanjem po bloku te izvješće o provjeri. Vi prihvaćate rezultat i tek se tada spaja; na zahtjev tvornica pusha granu, otvara pull request ili merge request i komentira issue, nakon što gitleaks nije pronašao nikakav tajni podatak. Prvi radni nalog u projektu postavlja tvornicu probnim pokretanjem, a samo uspješno zapisuje `.dango/factory.toml`. **Postavke › Software Factory** određuje budžet po radnom nalogu, koliko ih radi istodobno i nastavljaju li se pauzirani nakon ponovnog pokretanja.
+
+## Automatizacija
+
+Okno Automatizacija navodi što se u projektu pokreće samo, svaku stavku s prekidačem, sljedećim terminom i ishodom zadnjeg pokretanja. Odabirom stavke otvara se kartica u kojoj je postavljate, odmah pokrećete i čitate njezinih zadnjih 30 pokretanja. Automatizacija je jedna od četiri stvari:
+
+- **prompt** agentu u vlastitoj kartici, u načinu dozvola koji odaberete;
+- **skripta** s okruženjem vaše prijavne ljuske;
+- **radni nalog** Software Factoryja, jednostavan ili s planerom i recenzentom; dok je prethodni otvoren, ne nastaje novi;
+- **pušteni issuei** s GitHuba, GitLaba, Forgeja ili Gitee, najviše onoliko po pokretanju koliko postavite, svaki kao jednostavni radni nalog.
+
+Pokreće se svakih nekoliko minuta, na odabrane dane u tjednu, jednom mjesečno ili samo jednom. Pokreće je Dango Server, na ovom Macu ili na poslužitelju udaljenog radnog prostora, pa sam Dango može biti zatvoren; Mac koji je prespavao termin nadoknađuje ga jednom nakon buđenja. Pokretanje ima najdulje trajanje, automatizacija koja triput zaredom ne uspije sama se isključuje, a **Pauziraj sve** zadržava sve rasporede poslužitelja.
+
+Ono što treba vas stoji na vrhu okna pod **Čeka vas**: pitanja, promjene za prihvaćanje, neuspjesi i nalazi. Agent koji nije našao ništa za javiti ostaje tih.
+
+**Issue se provodi tek kad ga maintainer pusti u izradu.** Ili ga sami pustite u oknu nakon što pročitate tekst, ili to, ako tako dozvolite za projekt, na GitHubu i GitLabu čini oznaka. Dango tada provjerava tko je postavio oznaku, ima li ta osoba sada ulogu maintainer ili višu te da se naslov i tekst otad nisu promijenili; ako se nešto od toga ne može utvrditi, issue čeka vaš klik. Komentari se nikad ne čitaju i ništa ne odlazi u repozitorij prije nego što to prihvatite. Skripte i promptovi rade s vašim pravima i bez sandboxa; za rad na tuđem tekstu upotrijebite radni nalog.
 
 ## Aplikacija za iPhone
 
@@ -407,8 +424,8 @@ Claude čuva svoje sesije pod `~/.claude/projects`; Dango ih čita kako bi nasta
 ## Poznata ograničenja
 
 - **Nema značajke App Sandbox** za samu aplikaciju jer bi je naslijedili terminali, Git, jezični poslužitelji i agenti; mapi morate vjerovati prije nego što se pokrene išta što ona konfigurira. Antigravity i OpenCode nemaju sandbox koji Dango može uključiti.
-- **Udaljeni radni prostori** ne nude ni Software Factory, ni vlastiti agent, ni worktreeje za niti, ni pregled statičnih stranica uživo.
-- **Software Factory** radi samo na ovom Macu, a njezini su worktreeji u mapi s podacima aplikacije.
+- **Udaljeni radni prostori** ne nude ni vlastiti agent, ni worktreeje za niti, ni pregled statičnih stranica uživo.
+- **Software Factory** na Linux poslužitelju treba bubblewrap (`bwrap`), a njezini su worktreeji u mapi s podacima aplikacije.
 - **Alati za agente** rade i dok je Dango zatvoren, također u udaljenim radnim prostorima; pitanje za vas tada čeka u niti. Samo preglednik, prikaz datoteka, jezični poslužitelji, testovi i debugger trebaju otvorenu aplikaciju. Radni nalozi ne dobivaju alate.
 - **Aplikacija za iPhone** još nije u App Storeu, treba budan Mac na kojem radi Dango i nema widget ni tipkanje u terminal tipku po tipku.
 - **Claudeovi podaci o potrošnji i raščlamba konteksta** oslanjaju se na dijelove njegova protokola označene kao eksperimentalni i skriveni su kad ti dijelovi nedostaju.

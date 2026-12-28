@@ -30,6 +30,7 @@ mod git;
 mod host;
 mod inbox;
 mod intake;
+mod issue_orders;
 mod issue_reads;
 mod job;
 mod lanes;
@@ -51,6 +52,8 @@ mod power;
 #[cfg(feature = "selftest")]
 pub mod probe;
 mod publish;
+mod releases;
+mod reply;
 mod retry;
 mod rules;
 #[cfg(feature = "selftest")]

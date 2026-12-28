@@ -4,7 +4,7 @@
 
 use std::time::Instant;
 
-use ide_agent_host::finish::{Moment, Watch};
+use ide_agent_host::finish::{Moment, Watch, asked_by_server};
 use ide_agent_host::notify::Notice;
 use ide_agent_host::parking::{CHECK_AFTER, Quiet};
 use ide_core::LockIgnoringPoison;
@@ -53,8 +53,11 @@ fn settled(book: &mut Book, session: SessionId, epoch: u64) {
         return;
     };
     if record.watched.finish.settled(epoch, driver.thread()) {
+        let told_elsewhere = asked_by_server(driver.thread());
         *book.finishes.lock_ignoring_poison().entry(session.get()).or_default() += 1;
-        tell(book, session, Notice::finished);
+        if !told_elsewhere {
+            tell(book, session, Notice::finished);
+        }
     }
 }
 

@@ -1,10 +1,11 @@
-//! A row of a workspace list, whose selection stays grey whether or not the list has the keyboard focus.
+//! A row of a panel's list whose text lines up with the panel's title, whose selection stays grey whether or not the list has the keyboard focus.
 
-use ide_ui_common::paint;
 use objc2::rc::Retained;
 use objc2::{MainThreadMarker, MainThreadOnly, define_class, msg_send};
 use objc2_app_kit::{NSBezierPath, NSTableRowView};
 use objc2_foundation::{NSObjectProtocol, NSPoint, NSRect, NSSize};
+
+use crate::paint;
 
 /// How far a [`WideRow`]'s selection keeps from the list's leading and trailing edge and from the next row.
 const WIDE_INSET: (f64, f64, f64) = (4.5, 8.0, 1.0);
@@ -13,12 +14,12 @@ const WIDE_RADIUS: f64 = 6.0;
 
 define_class!(
     // SAFETY: NSTableRowView has no subclassing requirements and `WideRow` does not implement Drop.
-    /// A row of a workspace list whose grey selection reaches nearly to the list's edges, past a name set in to the
+    /// A row of a panel's list whose grey selection reaches nearly to the list's edges, past a name set in to the
     /// panel's title.
     #[unsafe(super(NSTableRowView))]
     #[thread_kind = MainThreadOnly]
-    #[name = "IDEWorkspaceWideRowView"]
-    pub(crate) struct WideRow;
+    #[name = "IDEWideRowView"]
+    pub struct WideRow;
 
     unsafe impl NSObjectProtocol for WideRow {}
 
@@ -32,7 +33,7 @@ define_class!(
 
         #[unsafe(method(drawSelectionInRect:))]
         fn draw_selection(&self, _dirty: NSRect) {
-            ide_ui_common::util::guarded((), || {
+            crate::util::guarded((), || {
                 let bounds = self.bounds();
                 let rect = NSRect::new(
                     NSPoint::new(bounds.origin.x + WIDE_INSET.0, bounds.origin.y + WIDE_INSET.2),
@@ -49,7 +50,7 @@ define_class!(
 );
 
 impl WideRow {
-    pub(crate) fn make(mtm: MainThreadMarker) -> Retained<NSTableRowView> {
+    pub fn make(mtm: MainThreadMarker) -> Retained<NSTableRowView> {
         // SAFETY: NSObject's designated initializer, called once on the newly allocated view.
         let this: Retained<WideRow> = unsafe { msg_send![Self::alloc(mtm), init] };
         Retained::into_super(this)

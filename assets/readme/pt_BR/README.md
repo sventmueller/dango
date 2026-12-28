@@ -32,6 +32,7 @@ O Dango reúne o código, os agentes que o alteram e tudo ao redor em uma janela
   - [Passar uma thread](#passar-uma-thread)
   - [Contas](#contas)
 - [Software Factory](#software-factory)
+- [Automação](#automação)
 - [App para iPhone](#app-para-iphone)
   - [Instalar o app no seu iPhone](#instalar-o-app-no-seu-iphone)
 - [Editor](#editor)
@@ -61,8 +62,9 @@ O Dango reúne o código, os agentes que o alteram e tudo ao redor em uma janela
 - **Todos os agentes em uma linha do tempo.** Claude pelo seu próprio comando `claude`, Codex, Antigravity e OpenCode pelo Agent Client Protocol, outros do registro ACP e um agente integrado ao app para Anthropic, OpenAI, Google Gemini, OpenRouter, Ollama e LM Studio. Respostas, chamadas de ferramentas, pedidos de permissão, planos, pendências, subagentes e tarefas em segundo plano têm a mesma aparência, seja qual for o agente.
 - **Revisar e retroceder.** Antes de cada prompt, o Dango guarda um ponto de restauração. O que um agente alterou pode ser revisado e retrocedido por mensagem, e uma thread pode trabalhar em uma worktree Git própria e entregar o trabalho por mesclagem ou cherry-pick.
 - **Agentes que usam o Dango.** Todo agente recebe as ferramentas do Dango sem configuração: ele inicia outros agentes e os acompanha, consulta os servidores de linguagem, olha a sua página em uma aba de navegador própria e lê terminais e logs de CI. Tudo o que tem algum efeito pergunta a você antes. Uma thread que chega ao limite continua com outro agente.
-- **Espaços de trabalho, locais e remotos.** Cada projeto é um espaço de trabalho na barra lateral da janela; um clique alterna, e os outros continuam em execução. Um espaço de trabalho também pode ficar em um servidor: o Dango se conecta com o seu próprio `ssh`, executa terminais, Git e agentes ali e mantém uma cópia somente leitura no Mac. Arquivos, terminais, páginas web, threads de IA, diffs e pré-visualizações são abas do macOS, e uma aba se divide em áreas. A barra lateral contém Espaços de Trabalho, Arquivos, Busca, Agentes, Software Factory, Git, Testes, Depurar, Contêineres e CI.
+- **Espaços de trabalho, locais e remotos.** Cada projeto é um espaço de trabalho na barra lateral da janela; um clique alterna, e os outros continuam em execução. Um espaço de trabalho também pode ficar em um servidor: o Dango se conecta com o seu próprio `ssh`, executa terminais, Git e agentes ali e mantém uma cópia somente leitura no Mac. Arquivos, terminais, páginas web, threads de IA, diffs e pré-visualizações são abas do macOS, e uma aba se divide em áreas. A barra lateral contém Espaços de Trabalho, Arquivos, Busca, Agentes, Software Factory, Automação, Git, Testes, Depurar, Contêineres e CI.
 - **A Software Factory.** Uma ordem de serviço é um objetivo com critérios que você pode verificar. Agentes com papéis fixos a planejam, constroem e revisam em uma worktree própria; você aprova o plano e aceita o resultado, e nada é mesclado sem você.
+- **A automação.** O prompt de um agente, um script ou uma ordem de serviço nos horários que você definir, neste Mac ou em um servidor, mesmo com o Dango fechado. As issues do GitHub e do GitLab só são realizadas depois que um mantenedor as libera.
 - **O app para iPhone.** Seus espaços de trabalho, threads de agentes, ordens de serviço, Git, CI, terminais e arquivos no celular, pelo seu próprio iCloud: responda a uma pergunta de um agente, envie um prompt, veja o que ele alterou ou converse com o app no carro. Ele ainda não está na App Store; veja [Instalar o app no seu iPhone](#instalar-o-app-no-seu-iphone).
 - **Um editor de código de verdade.** Cores de sintaxe, vários pontos de inserção, recolhimento, `.editorconfig`, servidores de linguagem para 21 linguagens com preenchimento, ir para a definição, referências, renomear, correções rápidas e hierarquias, e previsões enquanto você digita do GitHub Copilot ou de um modelo local.
 - **Depurador, Git e CI integrados.** Pontos de interrupção e execução passo a passo para Rust, C, C++, Swift, Go, JavaScript, TypeScript e Python; preparar blocos isolados, branches, stashes, conflitos e um grafo de commits; execuções, jobs e logs do GitHub Actions e do GitLab CI.
@@ -148,7 +150,7 @@ Os agentes das suas threads recebem as ferramentas do próprio Dango ao iniciar,
 - encontra definições, usos, chamadores, tipos, implementações, documentação e problemas com os servidores de linguagem que o Dango instalou, iniciando o certo se nenhum estiver em execução, renomeia no projeto inteiro, formata e move arquivos junto com os imports deles;
 - executa seus testes no painel Testes e usa o depurador: pontos de interrupção, execução passo a passo, variáveis e expressões, em uma sessão que você acompanha;
 - usa um navegador próprio com até oito abas e nenhum dos seus logins: lê páginas, clica, arrasta, digita, preenche formulários, responde a diálogos, envia e baixa arquivos, executa JavaScript, lê o console e as requisições de rede, responde a requisições no lugar do servidor e mostra uma página em outro tamanho, no modo escuro ou como o navegador de um iPhone. Tira imagens da página, inteira ou de um elemento, e salva PDFs. Um agente em um espaço de trabalho remoto abre ali o `localhost` da própria máquina;
-- abre terminais, digita neles e os fecha, faz commits e pushes, executa jobs de CI de novo, conduz ordens de serviço e, em servidores sem um Mac, configura automações.
+- abre terminais, digita neles e os fecha, faz commits e pushes, executa jobs de CI de novo, conduz ordens de serviço e configura automações.
 
 Ler no próprio projeto do agente não pergunta nada. Iniciar agentes, executar testes e programas, ler outro projeto e cada site fora deste Mac perguntam uma vez por projeto, e páginas incorporadas de outros sites ficam vazias até o site delas ser permitido; terminais, commits, pushes, CI, ordens de serviço, automações e cada envio de arquivo a um site perguntam todas as vezes. Os envios aceitam somente arquivos do projeto ou da pasta própria do navegador, e nenhum que pareça conter chaves ou senhas. Nenhuma ferramenta responde a pedidos de permissão, aceita ordens de serviço, confia em uma pasta ou altera ajustes de segurança. O que você permitiu pode ser retirado em **Ajustes › Agentes**, onde as ferramentas também podem ser desligadas, o navegador, os servidores de linguagem e os testes com o depurador separadamente.
 
@@ -164,9 +166,24 @@ Claude, Codex, OpenCode e Antigravity também podem usar as ferramentas a partir
 
 ## Software Factory
 
-A Software Factory (⌘9) executa ordens de serviço: um objetivo com critérios que você pode verificar, escrito à mão ou tirado de uma issue com **Converter em Ordem de Serviço** no painel CI. **Arquivo › Nova Ordem de Serviço…** abre um rascunho, que aceita arquivos, imagens e texto, verificados antes em busca de segredos. Com planejamento, um planejador escreve a especificação, pode fazer perguntas a você ou dividir o objetivo em duas a oito subordens, e você a aprova; diretamente, o construtor começa na hora. Agentes com papéis fixos, planejador, construtor, revisor e ajudante, trabalham em uma worktree Git própria, e as verificações do projeto e o revisor são executados antes de você ver o resultado.
+A Software Factory (⌘9) executa ordens de serviço: um objetivo com critérios que você pode verificar, escrito à mão ou tirado de uma issue com **Converter em Ordem de Serviço** no painel CI. **Arquivo › Nova Ordem de Serviço…** abre um rascunho, que aceita arquivos, imagens e texto, verificados antes em busca de segredos. Com planejamento, um planejador escreve a especificação, pode fazer perguntas a você ou dividir o objetivo em duas a oito subordens, e você a aprova; diretamente, o construtor começa na hora. Uma ordem simples é o caminho leve para algo pequeno: um agente sem planejador nem revisor, critérios só se você quiser, depois as verificações do projeto e a sua aceitação. Agentes com papéis fixos, planejador, construtor, revisor e ajudante, trabalham em uma worktree Git própria, e as verificações do projeto e o revisor são executados antes de você ver o resultado.
 
 A aba da ordem de serviço mostra o que está em execução agora, o diff com aceitar e descartar por bloco, e o relatório de testes. Você aceita o resultado, e só então ele é mesclado; se você pedir, a fábrica faz push da branch, abre um pull request ou merge request e comenta na issue, depois que o gitleaks não encontrou nenhum segredo. A primeira ordem de serviço em um projeto configura a fábrica com uma execução de teste, e só uma execução verde grava `.dango/factory.toml`. **Ajustes › Software Factory** define o orçamento por ordem de serviço, quantas são executadas ao mesmo tempo e se as pausadas são retomadas depois de uma reinicialização.
+
+## Automação
+
+O painel Automação lista o que é executado sozinho no projeto, cada item com um interruptor, o próximo horário e como foi a última vez. Selecionar um deles abre uma aba em que você o configura, executa na hora e lê as últimas 30 execuções. Uma automação é uma destas quatro coisas:
+
+- **um prompt** para um agente em uma aba própria, no modo de permissão que você escolher;
+- **um script** com o ambiente do seu shell de login;
+- **uma ordem de serviço** da Software Factory, simples ou com planejador e revisor; nenhuma é criada enquanto a anterior ainda estiver aberta;
+- **issues liberadas** do GitHub, GitLab, Forgejo ou Gitea, até o número por execução que você definir, cada uma como ordem simples.
+
+Ela é executada a cada tantos minutos, em dias da semana, uma vez por mês ou uma única vez. Quem a executa é o Dango Server, neste Mac ou no servidor de um espaço de trabalho remoto, então o próprio Dango pode estar fechado; um Mac que estava em repouso no horário recupera a execução uma vez ao despertar. Uma execução tem duração máxima, uma automação que falha três vezes seguidas se desativa, e **Pausar Tudo** suspende todos os agendamentos do servidor.
+
+O que precisa de você fica no topo do painel, em **Aguardando você**: perguntas, alterações para aceitar, falhas e constatações. Um agente que não encontrou nada a informar fica em silêncio.
+
+**Uma issue só é realizada depois que um mantenedor a libera.** Ou você a libera no painel depois de ler o texto, ou, se você permitir isso no projeto, um rótulo faz isso no GitHub e no GitLab. O Dango então verifica quem aplicou o rótulo, se essa pessoa é hoje mantenedora ou tem função superior e se o título e o texto não mudaram desde então; se algo disso não puder ser confirmado, a issue aguarda o seu clique. Comentários nunca são lidos, e nada vai para o repositório antes de você aceitar. Scripts e prompts são executados com as suas permissões e sem sandbox; para trabalhar com texto de outras pessoas, use uma ordem de serviço.
 
 ## App para iPhone
 
@@ -407,9 +424,9 @@ O Claude guarda as próprias sessões em `~/.claude/projects`; o Dango as lê pa
 ## Limitações conhecidas
 
 - **Sem App Sandbox** para o próprio app, porque terminais, Git, servidores de linguagem e agentes o herdariam; uma pasta precisa ser confiável antes que qualquer coisa que ela configure seja executada. O Antigravity e o OpenCode não têm um sandbox que o Dango possa ativar.
-- **Os espaços de trabalho remotos** não oferecem a Software Factory, o agente integrado, worktrees para threads nem a pré-visualização ao vivo de páginas estáticas.
+- **Os espaços de trabalho remotos** não oferecem o agente integrado, worktrees para threads nem a pré-visualização ao vivo de páginas estáticas.
 - **As ferramentas para agentes** continuam funcionando com o Dango fechado, também em espaços de trabalho remotos; uma pergunta para você espera então na thread. Só o navegador, a exibição de arquivos, os servidores de linguagem, os testes e o depurador precisam do app aberto. As ordens de serviço não recebem ferramentas.
-- **A Software Factory** só é executada neste Mac, e as worktrees dela ficam na pasta de dados do app.
+- **A Software Factory** precisa do bubblewrap (`bwrap`) em um servidor Linux, e as worktrees dela ficam na pasta de dados do app.
 - **O app para iPhone** ainda não está na App Store, precisa do Mac acordado com o Dango em execução e não tem widget nem digitação tecla por tecla em um terminal.
 - **Os números de uso e a divisão do contexto do Claude** dependem de partes do protocolo dele marcadas como experimentais, e ficam ocultos quando elas faltam.
 - **Retroceder a conversa** funciona com o Claude, o Codex e o OpenCode; com os outros agentes, só o código é retrocedido.

@@ -16,6 +16,7 @@ use ide_factory::options::NewOrder;
 use ide_factory::routing::{Agent, AgentStatus};
 use ide_factory::workflow::WORKFLOW_FILE;
 use ide_factory::{Condition, Order, OrderId, Role, WaitReason};
+use ide_leitstand::wire::{Call, Served};
 use ide_leitstand::{Command, Leitstand, MainThread, probe};
 use ide_session::Script;
 use objc2_foundation::{NSDate, NSRunLoop};
@@ -41,6 +42,16 @@ impl App {
         agents: &[Agent],
         scripts: impl FnOnce(&Path) -> BTreeMap<(String, Role), Script>,
     ) -> App {
+        App::start_with((file, contents), agents, scripts, None)
+    }
+
+    /// [`App::start`] for a folder whose remote is on the service `forge` reaches.
+    pub(crate) fn start_with(
+        (file, contents): (&str, &str),
+        agents: &[Agent],
+        scripts: impl FnOnce(&Path) -> BTreeMap<(String, Role), Script>,
+        forge: Option<ide_ci::Client>,
+    ) -> App {
         let mtm = MainThread::new().unwrap();
         let scratch = Scratch::new("leitstand-orders");
         let home = scratch.join("home");
@@ -51,7 +62,7 @@ impl App {
 
         let host = Rc::new(Host::default());
         let weak: Weak<dyn ide_leitstand::Host> = Rc::downgrade(&host) as Weak<Host>;
-        host.leitstand.bind(weak, Arc::new(Services::new(&home)), 0, mtm);
+        host.leitstand.bind(weak, Arc::new(Services::new(&home, forge)), 0, mtm);
         let ready = agents.iter().map(|agent| (agent.clone(), AgentStatus::ready(agent)));
         probe::use_agents(&host.leitstand, Some(ready.collect()));
         probe::use_scripts(&host.leitstand, scripts(&scratch));
@@ -77,6 +88,19 @@ impl App {
 
     pub(crate) fn leitstand(&self) -> &Leitstand {
         &self.host.leitstand
+    }
+
+    /// What `call` answers in the end.
+    pub(crate) fn answer<T: serde::de::DeserializeOwned>(&self, call: Call) -> T {
+        let (sent, heard) = std::sync::mpsc::channel();
+        let name = call.name();
+        Served::default().answer_later(&*self.host, call, Box::new(move |value| drop(sent.send(value))));
+        let mut answer = None;
+        self.until(&name, || {
+            answer = answer.take().or_else(|| heard.try_recv().ok());
+            answer.is_some()
+        });
+        serde_json::from_value(answer.unwrap()).unwrap()
     }
 
     pub(crate) fn command(&self, command: Command) -> Option<OrderId> {

@@ -1,7 +1,10 @@
 use std::path::Path;
+use std::sync::Mutex;
 
-use ide_automations::{Moment, Schedule};
+use ide_automations::{Moment, Outcome, Schedule};
 use ide_core::testing::{Scratch, eventually};
+use ide_factory::OrderId;
+use ide_leitstand::wire::{AutomationWork, Made, MadeOrder, OrderStanding, OrderState};
 use ide_server_agents::testing::{WAIT, limited_claude, login};
 
 use super::*;
@@ -33,6 +36,7 @@ impl Served {
                 days: Vec::new(),
             },
             on: true,
+            most_minutes: None,
         };
         answer(&self.hub, Call::Set { automation }).expect("taken");
     }
@@ -51,10 +55,18 @@ impl Served {
 
     /// The run of `id`, once it ended.
     fn ended(&self, id: &str) -> Run {
-        eventually(WAIT, "the run to end", || {
-            self.last(id).is_some_and(|run| !run.is_running())
-        });
+        self.reaches(id, "the run to end", |run| !run.is_running());
         self.last(id).expect("ran")
+    }
+
+    /// Waits for the last run of `id` to be as `reached` tells, its orders looked at without the usual pause.
+    fn reaches(&self, id: &str, what: &str, reached: impl Fn(&Run) -> bool) {
+        eventually(WAIT, what, || {
+            let automations = self.hub.automations();
+            automations.state().orders_due = None;
+            automations.changed.notify_all();
+            self.last(id).is_some_and(|run| reached(&run))
+        });
     }
 
     /// The run of `id` started now, once it ended.
@@ -128,6 +140,7 @@ fn nothing_runs_in_a_folder_nobody_trusts_and_what_is_gone_is_said() {
         work: script("true"),
         schedule: Schedule::Minutes { count: 5 },
         on: true,
+        most_minutes: None,
     };
     let refused = answer(&served.hub, Call::Set { automation: elsewhere });
     assert!(refused.is_err_and(|why| why.is(refusal::GONE)));
@@ -165,7 +178,9 @@ fn a_prompt_works_in_a_tab_whose_end_is_told_and_which_the_next_run_replaces() {
         },
     );
     let first = served.run("report");
-    assert_eq!((first.outcome, first.output.as_str()), (Outcome::Done, "done"));
+    // The stand-in answers without the line that reports its result.
+    assert_eq!((first.outcome, first.need), (Outcome::Done, Some(Need::Finding)));
+    assert_eq!(first.output, "done");
     let tab = first.tab.expect("a tab");
     let (_, shown) = served.hub.tabs().tab(&tab).expect("stays to be read");
     assert_eq!(shown.title, "Nightly report");
@@ -174,4 +189,82 @@ fn a_prompt_works_in_a_tab_whose_end_is_told_and_which_the_next_run_replaces() {
     assert!(served.hub.tabs().tab(&tab).is_none(), "nobody wrote in it");
     let tab = second.tab.expect("a tab");
     crate::tab_calls::close(served.hub.work(), &tab, &crate::origin::local());
+}
+
+#[test]
+fn one_that_keeps_failing_is_switched_off_and_its_runs_are_listed() {
+    let served = Served::new("automation-limits", true);
+    served.set("bad", script("false"));
+    for _ in 0..3 {
+        assert_eq!(served.run("bad").outcome, Outcome::Failed);
+    }
+    let Ok(listed) = answer(&served.hub, Call::List {}).map(|content| content.read::<AutomationList>()) else {
+        panic!("a list");
+    };
+    let listed = listed.expect("reads").automations.remove(0);
+    assert!(listed.gave_up && !listed.automation.on && listed.next.is_none());
+    let runs = answer(&served.hub, Call::Runs { id: "bad".into() }).expect("answers");
+    let runs: ide_automations::wire::RunList = runs.read().expect("reads");
+    assert_eq!(runs.runs.len(), 3);
+}
+
+/// A factory whose one order stands where the test puts it.
+struct OneOrder(Arc<Mutex<OrderStanding>>);
+
+impl crate::factory::Factory for OneOrder {
+    fn call(&self, call: ide_leitstand::wire::Call, answer: crate::factory::Answer) {
+        use ide_leitstand::wire::Call as Asked;
+        let id = OrderId("o-1".into());
+        answer(match call {
+            Asked::AutomationWork {
+                work: AutomationWork::Order { title, .. },
+                ..
+            } => {
+                let orders = vec![MadeOrder { id, title }];
+                Content::of(&Made::Orders { orders }).ok()
+            }
+            Asked::OrderStates { orders, .. } if orders == [id.clone()] => {
+                let state = OrderState {
+                    id,
+                    title: "Nightly tidy".into(),
+                    standing: *self.0.lock().expect("whole"),
+                    reason: "so".into(),
+                };
+                Content::of(&Some(vec![state])).ok()
+            }
+            _ => None,
+        });
+    }
+
+    fn client_left(&self, _: u64) {}
+}
+
+#[test]
+fn an_order_ends_its_run_at_the_acceptance_and_needs_the_user_until_that_is_done() {
+    let served = Served::new("automation-order", true);
+    let standing = Arc::new(Mutex::new(OrderStanding::Working));
+    served.hub.set_factory(Arc::new(OneOrder(Arc::clone(&standing))));
+    let work = Work::Order {
+        text: "tidy up".into(),
+        criteria: String::new(),
+        full: false,
+    };
+    served.set("tidy", work);
+    served.start("tidy").expect("runs");
+    let stands = |now: OrderStanding, what: &str, reached: &dyn Fn(&Run) -> bool| {
+        *standing.lock().expect("whole") = now;
+        served.reaches("tidy", what, reached);
+    };
+    stands(OrderStanding::Working, "the order to be made", &|run| {
+        run.is_running() && run.orders.len() == 1 && run.need.is_none()
+    });
+    stands(OrderStanding::Question, "the question to show", &|run| {
+        run.is_running() && run.need == Some(Need::Question)
+    });
+    stands(OrderStanding::Acceptance, "the run to end", &|run| {
+        run.outcome == Outcome::Done && run.need == Some(Need::Acceptance)
+    });
+    stands(OrderStanding::Done, "the acceptance to settle it", &|run| {
+        run.need.is_none()
+    });
 }

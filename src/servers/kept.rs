@@ -1,11 +1,10 @@
-//! What an added server keeps for the user, its automations and accounts (E574, E575), as the settings' window asks for
-//! it: every question goes to the server without the main thread waiting, and a sign-in runs in a terminal there.
+//! The accounts an added server keeps for the user (E575), as the settings' window asks for them: every question goes
+//! to the server without the main thread waiting, and a sign-in runs in a terminal there.
 
 use ide_accounts::wire::Call as Accounts;
-use ide_automations::wire::Call as Automations;
 use ide_core::explain::Explained;
-use ide_ui_settings::model::kept::{Answer, Ask, Offers, Place};
-use ide_wire::capability::{ACCOUNTS, AUTOMATIONS};
+use ide_ui_settings::model::kept::Answer;
+use ide_wire::capability::ACCOUNTS;
 use ide_wire::{Call, Reply};
 use objc2::MainThreadMarker;
 use splat_i18n::tf;
@@ -14,60 +13,40 @@ use crate::app_host::AppHost;
 use crate::server_workspaces::Failure;
 use crate::window::AppContext;
 
-/// What server `key` offers to keep; none while it is not connected.
-pub(crate) fn offers(cx: &AppContext, key: &str) -> Option<Offers> {
-    let client = cx.servers().client(key)?;
-    Some(Offers {
-        accounts: client.can(ACCOUNTS),
-        automations: client.can(AUTOMATIONS),
-    })
+/// Whether server `key` keeps accounts; not known while it is not connected.
+pub(crate) fn has_accounts(cx: &AppContext, key: &str) -> bool {
+    cx.servers().client(key).is_some_and(|client| client.can(ACCOUNTS))
 }
 
 fn said(why: &impl std::fmt::Display) -> Explained {
     Explained(why.to_string())
 }
 
-/// What the server's reply says to `ask`.
-fn answer(ask: &Ask, reply: Result<Reply, Failure>) -> Result<Answer, Explained> {
+/// What the server's reply says to a call; `adds` where it asked for a sign-in.
+fn answer(adds: bool, reply: Result<Reply, Failure>) -> Result<Answer, Explained> {
     let content = match reply {
         Ok(Reply::Answer(Some(content))) => content,
         Ok(other) => return Err(said(&Failure::unexpected(&other))),
         Err(why) => return Err(said(&why)),
     };
-    let read = match ask {
-        Ask::Accounts(Accounts::Add { .. }) => content.read().map(Answer::Added),
-        Ask::Accounts(_) => content.read().map(Answer::Accounts),
-        Ask::Automations(Automations::Output { .. }) => content.read().map(Answer::Run),
-        Ask::Automations(_) => content.read().map(Answer::Automations),
+    let read = if adds {
+        content.read().map(Answer::Added)
+    } else {
+        content.read().map(Answer::Accounts)
     };
     read.map_err(|why| said(&why))
 }
 
 impl ide_ui_settings::KeptHost for AppHost {
-    fn offers(&self, server: &str) -> Option<Offers> {
-        offers(&self.context(), server)
+    fn has_accounts(&self, server: &str) -> bool {
+        has_accounts(&self.context(), server)
     }
 
-    fn places(&self, server: &str) -> Vec<Place> {
-        let sections = self.context().servers().sections();
-        let listed = sections.into_iter().find(|(key, _, _)| key == server);
-        let entries = listed.map(|(_, _, entries)| entries).unwrap_or_default();
-        (entries.into_iter())
-            .map(|entry| Place {
-                id: entry.id,
-                name: entry.name,
-            })
-            .collect()
-    }
-
-    fn ask_kept(&self, server: &str, ask: Ask, then: Box<dyn FnOnce(Result<Answer, Explained>)>) {
-        let call = match &ask {
-            Ask::Accounts(call) => Call::addon(ACCOUNTS, call),
-            Ask::Automations(call) => Call::addon(AUTOMATIONS, call),
-        };
-        match call {
+    fn ask_kept(&self, server: &str, ask: Accounts, then: Box<dyn FnOnce(Result<Answer, Explained>)>) {
+        let adds = matches!(ask, Accounts::Add { .. });
+        match Call::addon(ACCOUNTS, &ask) {
             Ok(call) => {
-                let answered = move |_: &_, reply| then(answer(&ask, reply));
+                let answered = move |_: &_, reply| then(answer(adds, reply));
                 crate::server_workspaces::ask_on(&self.context(), Some(server.to_owned()), call, answered);
             }
             Err(why) => then(Err(said(&why))),

@@ -3,6 +3,7 @@
 
 #![forbid(unsafe_code)]
 
+pub mod automation;
 pub mod board;
 pub mod change;
 pub mod detail;

@@ -23,7 +23,8 @@
 //!   ([`workflow::UserDefaults`], E183) into [`workflow::rules::Rules`], which only tighten and apply loosenings and
 //!   gate commands only with the confirmations the app stores (E190).
 //! - [`intake`] takes orders from issues (E176): the frozen origin, the task list as suggested criteria, and which
-//!   issues automatic intake takes; such orders always wait for G1, and their text goes into prompts as foreign text.
+//!   issues automatic intake takes; such orders wait for G1 unless a single agent carries out an issue a maintainer
+//!   released ([`release`], E600), and their text goes into prompts as foreign text.
 //! - [`publish`] brings an accepted order to GitHub or GitLab on the user's click only ([`InputKind::Publish`], E177):
 //!   the outgoing text scanned for secrets first, then push, merge request and the issue's comment as operations a
 //!   restart verifies by the branch's head and the order's marker on the service.
@@ -90,6 +91,7 @@ pub mod prompt;
 pub mod publish;
 pub mod quota;
 mod rate;
+pub mod release;
 pub mod relevance;
 pub mod reports;
 mod role;

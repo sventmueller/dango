@@ -448,7 +448,7 @@ fn panel_rows() -> TableRows<WorkspacesPanel> {
             table.rowHeight()
         }
     })
-    .row_views(|panel, _, _| Some(crate::row_view::WideRow::make(panel.mtm())))
+    .row_views(|panel, _, _| Some(ide_ui_common::panel::WideRow::make(panel.mtm())))
     .drag(
         |panel, _, row| {
             let dragged = panel.member_at(row.cast_signed())?.id;

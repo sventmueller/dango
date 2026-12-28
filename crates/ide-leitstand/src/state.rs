@@ -117,6 +117,8 @@ pub struct Leitstand {
     pub(super) bridge: Bridge,
     pub(super) intake: RefCell<Intake>,
     pub(super) last_order: Cell<u64>,
+    /// Automations' orders on their way to their factory through the git lane.
+    pub(super) arriving: RefCell<BTreeMap<OrderId, super::issue_orders::Arriving>>,
     /// The user's defaults as a client sent them, in place of the settings file.
     pub(super) sent_defaults: RefCell<Option<UserDefaults>>,
     #[cfg(feature = "selftest")]

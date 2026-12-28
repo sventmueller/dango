@@ -22,6 +22,7 @@ impl DocumentsHost for Documents {
                 .and_then(|(title, history)| Tab::new(&crate::debug::KeptConsole { title, history })),
             TabKind::Leitstand => Tab::new(&ide_ui_factory::KeptLeitstand {}),
             TabKind::Order => key.and_then(kept_order),
+            TabKind::Automation => key.and_then(|key| crate::automation::kept(controller, key)),
             TabKind::Preview => key.and_then(crate::preview::kept),
             TabKind::Editor
             | TabKind::Welcome
@@ -52,6 +53,7 @@ impl DocumentsHost for Documents {
         }
         crate::preview::reopen(controller, tab)
             .or_else(|| reopen_order(controller, tab))
+            .or_else(|| crate::automation::reopen(controller, tab))
             .or_else(|| reopen_console(controller, tab))
             .or_else(|| trusted.then(|| reopen_trusted(controller, root, tab)))
     }

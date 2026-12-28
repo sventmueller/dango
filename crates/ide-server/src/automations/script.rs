@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::Duration;
 
-use ide_automations::Outcome;
+use ide_automations::{Ending as RunEnding, Outcome};
 use ide_core::atomic_write;
 use ide_process::complete::{Failure, Limits, Run};
 use ide_process::{Ending, Kind, Supervisor};
@@ -15,9 +15,6 @@ use splat_i18n::{t, tf};
 
 use crate::automation_book::RunId;
 use crate::hub::Hub;
-
-/// How long a script may run.
-const LONGEST: Duration = Duration::from_secs(12 * 60 * 60);
 
 /// How much of the end of what it printed is read.
 const READ: u64 = 64 * 1024;
@@ -30,6 +27,8 @@ pub(super) struct Script {
     pub(super) text: String,
     pub(super) again_at_limit: bool,
     pub(super) folder: PathBuf,
+    /// How long it may run.
+    pub(super) longest: Duration,
 }
 
 /// Runs `script` to its end and tells the book how it went.
@@ -45,7 +44,12 @@ pub(super) fn run(hub: &Hub, run: &RunId, script: &Script) {
             state.scripts.swap_remove(at);
         }
     }
-    automations.end(run, outcome, &output);
+    let ending = if outcome == Outcome::Done {
+        RunEnding::done(output)
+    } else {
+        RunEnding::failed(output)
+    };
+    super::end(hub, run, ending);
 }
 
 fn attempt(hub: &Hub, run: &RunId, script: &Script) -> (Outcome, String) {
@@ -69,7 +73,7 @@ fn attempt(hub: &Hub, run: &RunId, script: &Script) -> (Outcome, String) {
         .envs(environment(hub));
     let ran = Run {
         supervisor: Supervisor::global(),
-        limits: Limits::new(LONGEST),
+        limits: Limits::new(script.longest),
         cancel: None,
     }
     .command(command, Kind::Tool, script.name.as_str(), None);

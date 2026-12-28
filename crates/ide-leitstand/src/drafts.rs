@@ -6,9 +6,12 @@
 use std::io;
 use std::path::{Component, Path, PathBuf};
 
+use crate::model::automation::ReleaseRefusal;
 use crate::model::draft::KeptFile;
 use crate::model::draft::{Draft, DraftFile};
-use ide_core::explain::Explain;
+use crate::model::words;
+use ide_ci::{Account, Standing};
+use ide_core::explain::{Explain, Explained};
 use ide_factory::options::{Attachment, OptionProblem};
 use ide_factory::order_files::{self, Source};
 use ide_factory::{OrderId, RestoreProblem};
@@ -215,8 +218,9 @@ pub fn discard_draft(leitstand: &Leitstand, root: &Path, id: &str) {
     leitstand.changed(root);
 }
 
-/// Starts `draft` of `root` as an order: freezes its files on the disk lane, then hands the order to the factory
-/// and drops the draft; the draft's tab hears the outcome through the host's `draft_started`.
+/// Starts `draft` of `root` as an order: for one from an issue asks the service first what the user's account may do,
+/// as starting it releases the issue, freezes its files on the disk lane, then hands the order to the factory and
+/// drops the draft; the draft's tab hears the outcome through the host's `draft_started`.
 pub fn start_draft(leitstand: &Leitstand, root: &Path, draft: Draft) {
     let order = leitstand.order_id(root);
     let owed = {
@@ -231,6 +235,45 @@ pub fn start_draft(leitstand: &Leitstand, root: &Path, draft: Draft) {
         return;
     };
     let root = root.to_path_buf();
+    if draft.issue().is_none() {
+        return freeze_files(leitstand, root, project, draft, order, owed);
+    }
+    let needed = draft.releases(&draft_context(leitstand, &root));
+    let services = leitstand.bridge.services();
+    let (back, at) = (leitstand.back(), leitstand.clock.now().wall);
+    let (service, folder) = (services.clone(), root.clone());
+    // An answer that is lost drops `owed`, which tells the draft's tab.
+    super::forge::on_lane(
+        &*services,
+        move || super::releases::account(service.client(&folder)),
+        move |account| {
+            let Some(account) = account else { return };
+            match released(draft.clone(), needed, &account, at) {
+                Ok(draft) => {
+                    back.with(|cx| freeze_files(cx.leitstand(), root, project, draft, order, owed));
+                }
+                Err(why) => owed.answer(Delivery::DraftFrozen(Box::new((root, draft, order, Err(vec![why.0]))))),
+            }
+        },
+    );
+}
+
+/// `draft` with its issue released by the user's `account`; without the release where the account is known to be below
+/// maintainer, or why it may not start where the order needs one.
+fn released(draft: Draft, needed: bool, account: &Account, at: u64) -> Result<Draft, Explained> {
+    if account.standing != Standing::Below {
+        return Ok(draft.released(account.name.as_deref(), at));
+    }
+    if needed {
+        let by = account.name.clone();
+        return Err(Explained(words::release_refusal(&ReleaseRefusal::BelowMaintainer {
+            by,
+        })));
+    }
+    Ok(draft)
+}
+
+fn freeze_files(leitstand: &Leitstand, root: PathBuf, project: PathBuf, draft: Draft, order: OrderId, owed: Owed) {
     leitstand.bridge.with_environment(move |login| {
         let queued = ide_core::lane::DISK.try_run(move || {
             let git = ide_git::Git::new(ide_process::Supervisor::global(), login.to_vec());

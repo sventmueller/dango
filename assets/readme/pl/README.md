@@ -32,6 +32,7 @@ Dango zbiera kod, agenty, które go zmieniają, i wszystko wokół nich w jednym
   - [Przekazywanie wątku](#przekazywanie-wątku)
   - [Konta](#konta)
 - [Software Factory](#software-factory)
+- [Automatyzacja](#automatyzacja)
 - [Aplikacja na iPhone’a](#aplikacja-na-iphonea)
   - [Instalowanie aplikacji na iPhonie](#instalowanie-aplikacji-na-iphonie)
 - [Edytor](#edytor)
@@ -61,8 +62,9 @@ Dango zbiera kod, agenty, które go zmieniają, i wszystko wokół nich w jednym
 - **Wszystkie agenty na jednej osi czasu.** Claude przez własne polecenie `claude`, Codex, Antigravity i OpenCode przez Agent Client Protocol, kolejne z rejestru ACP oraz agent wbudowany w aplikację dla Anthropic, OpenAI, Google Gemini, OpenRouter, Ollama i LM Studio. Odpowiedzi, wywołania narzędzi, prośby o pozwolenie, plany, listy do zrobienia, subagenty i zadania w tle wyglądają tak samo, niezależnie od agenta.
 - **Przeglądanie i przewijanie do tyłu.** Przed każdym promptem Dango zachowuje punkt kontrolny. To, co zmienił agent, można przejrzeć i przewinąć do tyłu dla każdej wiadomości, a wątek może pracować we własnym worktree Git i przekazać pracę przez scalenie lub cherry-pick.
 - **Agenty, które korzystają z Dango.** Każdy agent dostaje narzędzia Dango bez konfigurowania: uruchamia i śledzi inne agenty, pyta serwery języka, ogląda Twoją stronę we własnej karcie przeglądarki oraz czyta terminale i logi CI. Wszystko, co ma jakiś skutek, najpierw pyta Cię o zgodę. Wątek, który doszedł do limitu, idzie dalej z innym agentem.
-- **Obszary robocze, lokalne i zdalne.** Każdy projekt jest obszarem roboczym na pasku bocznym okna; jedno kliknięcie przełącza, a pozostałe działają dalej. Obszar roboczy może też znajdować się na serwerze: Dango łączy się przez Twoje własne `ssh`, uruchamia tam terminale, Git i agenty, a na Macu trzyma kopię tylko do odczytu. Pliki, terminale, strony WWW, wątki AI, różnice i podglądy są kartami macOS, a kartę można podzielić na okienka. Pasek boczny zawiera Obszary robocze, Pliki, Wyszukiwanie, Agenty, Software Factory, Git, Testy, Debugowanie, Kontenery i CI.
+- **Obszary robocze, lokalne i zdalne.** Każdy projekt jest obszarem roboczym na pasku bocznym okna; jedno kliknięcie przełącza, a pozostałe działają dalej. Obszar roboczy może też znajdować się na serwerze: Dango łączy się przez Twoje własne `ssh`, uruchamia tam terminale, Git i agenty, a na Macu trzyma kopię tylko do odczytu. Pliki, terminale, strony WWW, wątki AI, różnice i podglądy są kartami macOS, a kartę można podzielić na okienka. Pasek boczny zawiera Obszary robocze, Pliki, Wyszukiwanie, Agenty, Software Factory, Automatyzacja, Git, Testy, Debugowanie, Kontenery i CI.
 - **Software Factory.** Zlecenie to cel z kryteriami, które można sprawdzić. Agenty o stałych rolach planują je, budują i recenzują we własnym worktree; Ty zatwierdzasz plan i akceptujesz wynik, a bez Ciebie nic nie zostaje scalone.
+- **Automatyzacja.** Prompt dla agenta, skrypt lub zlecenie o wyznaczonych przez Ciebie porach, na tym Macu lub na serwerze, także gdy Dango jest zamknięte. Zgłoszenia z GitHuba i GitLaba są realizowane dopiero po dopuszczeniu przez maintainera.
 - **Aplikacja na iPhone’a.** Twoje obszary robocze, wątki agentów, zlecenia, Git, CI, terminale i pliki na telefonie, przez Twój własny iCloud: odpowiedz na pytanie agenta, wyślij prompt, zobacz, co zmienił, albo rozmawiaj z aplikacją w samochodzie. Nie ma jej jeszcze w App Store; zobacz [Instalowanie aplikacji na iPhonie](#instalowanie-aplikacji-na-iphonie).
 - **Prawdziwy edytor kodu.** Kolorowanie składni, wiele punktów wstawiania, zwijanie, `.editorconfig`, serwery języka dla 21 języków z uzupełnianiem, przejściem do definicji, odwołaniami, zmianą nazwy, szybkimi poprawkami i hierarchiami, a także przewidywanie podczas pisania z GitHub Copilot lub modelu lokalnego.
 - **Wbudowany debuger, Git i CI.** Punkty przerwania i praca krokowa dla Rust, C, C++, Swift, Go, JavaScript, TypeScript i Python; przygotowywanie pojedynczych fragmentów, gałęzie, stashe, konflikty i graf commitów; uruchomienia, joby i logi z GitHub Actions i GitLab CI.
@@ -125,7 +127,7 @@ Panel Obszary robocze u góry paska bocznego wyświetla projekty okna. Kliknięc
 | Inne agenty ACP | z rejestru ACP, pobieranego tylko na żądanie | to, co podaje wpis w rejestrze; wpisy bez sumy kontrolnej instalują się dopiero po Twoim potwierdzeniu |
 | Wbudowany agent | wbudowany w aplikację, z narzędziami do plików, wyszukiwania, poleceń, diagnostyki i żądań sieciowych | klucz API dla Anthropic, OpenAI, Google Gemini lub OpenRouter, przechowywany w pęku kluczy; Ollama lub LM Studio na tym Macu bez klucza; każdy serwer obsługujący API OpenAI lub Anthropic |
 
-**Ustawienia › Agenty** pokazuje, jakie agenty ma ten Mac, instaluje pozostałe i ich uaktualnienia oraz otwiera rejestr ACP. Agenty instalowane przez Dango są przypięte do przetestowanych wersji i sprawdzane według opublikowanych sum kontrolnych (npm integrity lub SHA-256); Dango nie uruchamia pakietów `npx` bez wersji.
+**Ustawienia › Agenty** pokazuje, jakie agenty ma ten Mac, instaluje i odinstalowuje pozostałe oraz ich uaktualnienia oraz otwiera rejestr ACP. Agenty instalowane przez Dango są przypięte do przetestowanych wersji i sprawdzane według opublikowanych sum kontrolnych (npm integrity lub SHA-256); Dango nie uruchamia pakietów `npx` bez wersji.
 
 ### Oś czasu
 
@@ -148,7 +150,7 @@ Agenty Twoich wątków dostają przy starcie własne narzędzia Dango przez loka
 - znajduje definicje, użycia, wywołujących, typy, implementacje, dokumentację i problemy za pomocą serwerów języka zainstalowanych przez Dango, uruchamiając właściwy, jeśli żaden nie działa, zmienia nazwy w całym projekcie, formatuje i przenosi pliki razem z ich importami;
 - uruchamia Twoje testy w panelu Testy i korzysta z debuggera: punkty przerwania, wykonywanie krok po kroku, zmienne i wyrażenia, w sesji, którą możesz obserwować;
 - korzysta z własnej przeglądarki z maksymalnie ośmioma kartami i bez żadnego z Twoich logowań: czyta strony, klika, przeciąga, pisze, wypełnia formularze, odpowiada na okna dialogowe, przesyła i pobiera pliki, uruchamia JavaScript, czyta konsolę i żądania sieciowe, odpowiada na żądania zamiast serwera oraz pokazuje stronę w innym rozmiarze, w trybie ciemnym lub jak przeglądarka iPhone’a. Robi zrzuty strony, całej albo jednego elementu, i zapisuje pliki PDF. Agent w zdalnym obszarze roboczym otwiera w niej `localhost` własnej maszyny;
-- otwiera terminale, pisze w nich i zamyka je, commituje, pushuje, ponownie uruchamia joby CI, kieruje zleceniami, a na serwerach bez Maca ustawia automatyzacje.
+- otwiera terminale, pisze w nich i zamyka je, commituje, pushuje, ponownie uruchamia joby CI, kieruje zleceniami i ustawia automatyzacje.
 
 Czytanie w projekcie samego agenta nie pyta o nic. Uruchamianie agentów, uruchamianie testów i programów, czytanie innego projektu i każda witryna poza tym Makiem pytają raz na projekt, a strony osadzone z innych witryn pozostają puste, dopóki ich witryna nie zostanie dozwolona; terminale, commity, pushe, CI, zlecenia, automatyzacje i każde przesłanie pliku na witrynę pytają za każdym razem. Przesyłać można tylko pliki projektu lub własnego folderu przeglądarki, i żadnych, które wyglądają na klucze lub hasła. Żadne narzędzie nie odpowiada na prośby o pozwolenie, nie przyjmuje zleceń, nie uznaje folderu za zaufany ani nie zmienia ustawień bezpieczeństwa. To, na co pozwoliłeś, można cofnąć w **Ustawienia › Agenty**, gdzie można też wyłączyć narzędzia, a osobno przeglądarkę, serwery języka oraz testy wraz z debuggerem.
 
@@ -164,9 +166,24 @@ Claude, Codex, OpenCode i Antigravity mogą używać tych narzędzi także z ka�
 
 ## Software Factory
 
-Software Factory (⌘9) realizuje zlecenia: cel z kryteriami, które można sprawdzić, napisany ręcznie albo przejęty ze zgłoszenia poleceniem **Przejmij jako zlecenie** w panelu CI. **Plik › Nowe zlecenie…** otwiera szkic, który przyjmuje pliki, obrazki i tekst, najpierw sprawdzone pod kątem sekretów. Z planowaniem planista pisze specyfikację, może zadać Ci pytania lub podzielić cel na dwa do ośmiu zleceń podrzędnych, a Ty ją zatwierdzasz; bezpośrednio wykonawca zaczyna od razu. Agenty o stałych rolach, planista, wykonawca, recenzent i pomocnik, pracują we własnym worktree Git, a kontrole projektu i recenzent działają, zanim zobaczysz wynik.
+Software Factory (⌘9) realizuje zlecenia: cel z kryteriami, które można sprawdzić, napisany ręcznie albo przejęty ze zgłoszenia poleceniem **Przejmij jako zlecenie** w panelu CI. **Plik › Nowe zlecenie…** otwiera szkic, który przyjmuje pliki, obrazki i tekst, najpierw sprawdzone pod kątem sekretów. Z planowaniem planista pisze specyfikację, może zadać Ci pytania lub podzielić cel na dwa do ośmiu zleceń podrzędnych, a Ty ją zatwierdzasz; bezpośrednio wykonawca zaczyna od razu. Proste zlecenie to lekka droga dla drobnych rzeczy: jeden agent bez planisty i recenzenta, kryteria tylko jeśli chcesz, potem kontrole projektu i Twoja akceptacja. Agenty o stałych rolach, planista, wykonawca, recenzent i pomocnik, pracują we własnym worktree Git, a kontrole projektu i recenzent działają, zanim zobaczysz wynik.
 
 Karta zlecenia pokazuje, co teraz działa, różnice z akceptowaniem i odrzucaniem dla każdego fragmentu oraz raport z testów. Ty akceptujesz wynik i dopiero wtedy zostaje on scalony; na życzenie fabryka wypycha gałąź, otwiera pull request lub merge request i komentuje zgłoszenie, gdy gitleaks nie znalazł żadnego sekretu. Pierwsze zlecenie w projekcie przygotowuje fabrykę próbnym uruchomieniem i tylko udane zapisuje `.dango/factory.toml`. **Ustawienia › Software Factory** ustalają budżet na zlecenie, ile zleceń działa jednocześnie i czy wstrzymane wznawiają się po ponownym uruchomieniu.
+
+## Automatyzacja
+
+Panel Automatyzacja pokazuje, co w projekcie działa samo, każdą pozycję z przełącznikiem, następnym terminem i wynikiem ostatniego uruchomienia. Wybranie pozycji otwiera kartę, w której ją ustawiasz, uruchamiasz od razu i czytasz jej 30 ostatnich uruchomień. Automatyzacja to jedna z czterech rzeczy:
+
+- **prompt** dla agenta we własnej karcie, w wybranym przez Ciebie trybie uprawnień;
+- **skrypt** ze środowiskiem Twojej powłoki logowania;
+- **zlecenie** Software Factory, proste albo z planistą i recenzentem; dopóki poprzednie jest otwarte, nie powstaje kolejne;
+- **dopuszczone zgłoszenia** z GitHuba, GitLaba, Forgejo lub Gitei, najwyżej tyle na uruchomienie, ile ustawisz, każde jako proste zlecenie.
+
+Działa co określoną liczbę minut, w wybrane dni tygodnia, raz w miesiącu albo jeden raz. Uruchamia ją Dango Server, na tym Macu albo na serwerze zdalnego obszaru roboczego, więc samo Dango może być zamknięte; Mac, który przespał termin, po obudzeniu nadrabia go jeden raz. Uruchomienie ma najdłuższy czas trwania, automatyzacja, która trzy razy z rzędu się nie powiedzie, sama się wyłącza, a **Wstrzymaj wszystkie** zatrzymuje wszystkie harmonogramy serwera.
+
+To, co wymaga Ciebie, stoi na górze panelu w sekcji **Czeka na ciebie**: pytania, zmiany do akceptacji, niepowodzenia i ustalenia. Agent, który nie znalazł niczego do zgłoszenia, milczy.
+
+**Zgłoszenie jest realizowane dopiero po dopuszczeniu przez maintainera.** Albo dopuszczasz je w panelu po przeczytaniu treści, albo, jeśli zezwolisz na to w projekcie, robi to etykieta na GitHubie i GitLabie. Dango sprawdza wtedy, kto ustawił etykietę, czy ta osoba ma teraz rolę maintainer lub wyższą oraz czy tytuł i treść od tego czasu się nie zmieniły; jeśli czegoś z tego nie da się ustalić, zgłoszenie czeka na Twoje kliknięcie. Komentarze nigdy nie są czytane i nic nie trafia do repozytorium, zanim tego nie zaakceptujesz. Skrypty i prompty działają z Twoimi uprawnieniami i bez piaskownicy; do pracy na tekście od innych użyj zlecenia.
 
 ## Aplikacja na iPhone’a
 
@@ -407,8 +424,8 @@ Claude przechowuje własne sesje w `~/.claude/projects`; Dango je odczytuje, aby
 ## Znane ograniczenia
 
 - **Brak App Sandbox** dla samej aplikacji, bo odziedziczyłyby ją terminale, Git, serwery języka i agenty; folder musi być zaufany, zanim uruchomi się cokolwiek, co konfiguruje. Antigravity i OpenCode nie mają piaskownicy, którą Dango mogłoby włączyć.
-- **Zdalne obszary robocze** nie oferują Software Factory, wbudowanego agenta, worktree dla wątków ani podglądu na żywo stron statycznych.
-- **Software Factory** działa tylko na tym Macu, a jej worktree znajdują się w folderze danych aplikacji.
+- **Zdalne obszary robocze** nie oferują wbudowanego agenta, worktree dla wątków ani podglądu na żywo stron statycznych.
+- **Software Factory** potrzebuje na serwerze z Linuksem programu bubblewrap (`bwrap`), a jej worktree znajdują się w folderze danych aplikacji.
 - **Narzędzia dla agentów** działają dalej, gdy Dango jest zamknięte, także w zdalnych obszarach roboczych; pytanie do Ciebie czeka wtedy w wątku. Otwartej aplikacji wymagają tylko przeglądarka, pokazywanie plików, serwery językowe, testy i debugger. Zlecenia nie dostają narzędzi.
 - **Aplikacji na iPhone’a** nie ma jeszcze w App Store, wymaga wybudzonego Maca z działającym Dango i nie ma widżetu ani wpisywania znak po znaku do terminala.
 - **Liczby zużycia i podział kontekstu Claude** opierają się na częściach jego protokołu oznaczonych jako eksperymentalne i są ukrywane, gdy ich brakuje.

@@ -793,7 +793,12 @@ fn prompt_text(rules: &Rules, scratch: Option<&Scratch>, order: &Order, kind: Pr
     if let Some(spec) = approved_spec(order, kind) {
         values.insert("spec", spec);
     }
-    values.insert("criteria", super::advance::criteria_text(order.criteria()));
+    let criteria = if order.criteria().is_empty() && !order.options().flow.is_reviewed() {
+        "None beyond the goal.".to_string()
+    } else {
+        super::advance::criteria_text(order.criteria())
+    };
+    values.insert("criteria", criteria);
     if let Some(origin) = &order.options().issue {
         let source = format!("the text of issue #{}", origin.number);
         values.insert("goal", untrusted(&source, order.goal()));

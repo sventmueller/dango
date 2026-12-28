@@ -60,8 +60,8 @@ fn an_automation_is_made_shown_and_removed_with_the_users_word_where_the_server_
     let nightly = || json!({"name": "Nightly", "script": "make test", "at": "03:00", "days": ["mon"]});
     let why = served
         .unasked(own(), "set_automation", nightly())
-        .expect_err("an app is on this Mac");
-    assert!(why.contains("without an app"), "{why}");
+        .expect_err("the server read none yet");
+    assert!(why.contains("could not read"), "{why}");
 
     crate::automations::start(&served.hub, served.dir.path().join("server-automations.json"));
     let listed = || served.unasked(own(), "automations", json!({})).expect("listed");

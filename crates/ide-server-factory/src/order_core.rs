@@ -170,7 +170,12 @@ fn edited(mut draft: Draft, edit: &DraftEdit) -> Draft {
         .map(str::to_owned)
         .collect();
     draft.set_criteria(criteria);
-    draft.set_flow(if edit.planned { Flow::Planned } else { Flow::Direct });
+    // The iPhone knows only with or without planning, so a single agent's draft stays one there.
+    if edit.planned {
+        draft.set_flow(Flow::Planned);
+    } else if !draft.is_single() {
+        draft.set_flow(Flow::Direct);
+    }
     draft
 }
 
@@ -502,6 +507,9 @@ mod tests {
         assert_eq!(draft.criteria(), ["CSV", "Header"]);
         let cx = ide_leitstand::model::draft::DraftContext::default();
         assert_eq!(draft.flow(&cx), Flow::Direct);
+        let mut single = Draft::new("d-2", 1);
+        single.set_flow(Flow::Single);
+        assert_eq!(edited(single, &edit).flow(&cx), Flow::Single);
     }
 
     #[test]

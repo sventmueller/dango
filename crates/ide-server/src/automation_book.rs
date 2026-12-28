@@ -1,11 +1,11 @@
-//! The automations a server without a Mac keeps (E574), what of them runs now, and the sleep of the thread that starts
+//! The automations a server keeps (E592), what of them runs now, and the sleep of the thread that starts
 //! them.
 
 use std::path::PathBuf;
 use std::sync::{Condvar, Mutex, MutexGuard, OnceLock};
 use std::time::Duration;
 
-use ide_automations::{Book, Outcome};
+use ide_automations::{Book, Ending};
 use ide_core::{IgnoringPoison, LockRepairing};
 
 /// How long the thread sleeps at most, so it notices a clock that was set and a machine that slept.
@@ -14,7 +14,7 @@ const NAP: Duration = Duration::from_secs(20);
 /// How often it looks after the agents that work.
 const LOOK: Duration = Duration::from_secs(2);
 
-/// The automations this server keeps; none on a Mac.
+/// The automations this server keeps; none until it reads them.
 #[derive(Default)]
 pub(crate) struct Automations {
     /// The folder of the scripts as they run and what they print.
@@ -29,6 +29,8 @@ pub(crate) struct State {
     pub(crate) working: Vec<Working>,
     /// The names of the scripts that run.
     pub(crate) scripts: Vec<String>,
+    /// When the orders of the runs are looked at again.
+    pub(crate) orders_due: Option<std::time::Instant>,
 }
 
 /// An agent that works on a prompt.
@@ -36,6 +38,8 @@ pub(crate) struct Working {
     pub(crate) run: RunId,
     pub(crate) tab: String,
     pub(crate) session: u64,
+    /// When the run has taken as long as it may, in seconds since 1970.
+    pub(crate) until: u64,
 }
 
 /// One run of an automation: its id and when it began.
@@ -63,9 +67,12 @@ impl Automations {
         self.state().scripts.clone()
     }
 
-    pub(crate) fn end(&self, run: &RunId, outcome: Outcome, output: &str) {
+    /// Keeps how `run` ended; the automation's name where that was one failure too many, which switched it off.
+    pub(crate) fn end(&self, run: &RunId, ending: Ending) -> Option<String> {
         let times = (run.started, now());
-        self.state().book.end(&run.automation, times, outcome, output);
+        let mut state = self.state();
+        let gave_up = state.book.end(&run.automation, times, ending);
+        gave_up.then(|| state.book.name(&run.automation)).flatten()
     }
 
     /// Sleeps until something may be due.

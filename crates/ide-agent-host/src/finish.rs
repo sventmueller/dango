@@ -4,7 +4,7 @@
 
 use std::time::Duration;
 
-use ide_thread::{Status, Thread};
+use ide_thread::{EntryKind, Lane, Status, Thread, actor};
 
 /// How long a session stays idle before it counts as finished: Claude starts the next turn by itself once a subagent,
 /// a background command or a stop hook hands it something, which leaves the session idle for a moment in between.
@@ -65,6 +65,17 @@ pub fn works(thread: &Thread) -> bool {
     thread.status() != Status::Idle || thread.busy() || delegates(thread)
 }
 
+/// Whether the server alone wrote to the session, as for an automation, whose result the server tells itself.
+pub fn asked_by_server(thread: &Thread) -> bool {
+    let entries = thread.entries(&Lane::Main);
+    let mut asked = entries.iter().filter_map(|entry| match &entry.kind {
+        EntryKind::UserMessage(message) => Some(message.actor.as_ref()),
+        _ => None,
+    });
+    let by_server = |actor: Option<&actor::Actor>| actor.is_some_and(|actor| actor.kind == actor::SERVER);
+    asked.next().is_some_and(by_server) && asked.all(by_server)
+}
+
 /// What a [`Watch`] saw happen in a session's thread.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Moment {
@@ -119,6 +130,28 @@ impl Watch {
 mod tests {
     use super::*;
     use ide_thread::{ThreadId, Update};
+
+    #[test]
+    fn only_a_thread_no_person_wrote_in_is_the_servers() {
+        let mut thread = Thread::new(ThreadId::new(), "claude", "/w");
+        assert!(!asked_by_server(&thread));
+        let mut write = |by: &str| {
+            let message = ide_thread::UserMessage {
+                actor: Some(actor::Actor::of(by)),
+                ..Default::default()
+            };
+            thread.apply(Update::Put {
+                lane: Lane::Main,
+                key: None,
+                at: std::time::SystemTime::UNIX_EPOCH,
+                entry: EntryKind::UserMessage(message),
+            });
+            asked_by_server(&thread)
+        };
+        assert!(write(actor::SERVER));
+        assert!(!write(actor::PHONE));
+        assert!(!write(actor::SERVER), "a prompt sent again after a restart");
+    }
 
     #[test]
     fn a_quiet_that_holds_is_one_finish() {

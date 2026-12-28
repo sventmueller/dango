@@ -1,0 +1,10 @@
+[
+{"method":"set","params":{"automation":{"id":"a","name":"text","workspace":"w","work":{"kind":"order","text":"text","criteria":"text","full":true},"schedule":{"every":"once","time":1},"on":true,"most_minutes":720}}},
+{"method":"set","params":{"automation":{"id":"a","name":"text","workspace":"w","work":{"kind":"issues","most":20},"schedule":{"every":"minutes","count":15},"on":true}}},
+{"method":"output","params":{"id":"a","started":1}},
+{"method":"runs","params":{"id":"a"}},
+{"method":"pause","params":{"on":true}},
+{"method":"seen","params":{"id":"a","started":1}},
+{"method":"project","params":{"workspace":"w"}},
+{"method":"release","params":{"workspace":"w","url":"u","hash":"h"}}
+]

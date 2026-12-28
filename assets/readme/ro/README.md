@@ -32,6 +32,7 @@ Dango aduce codul, agenții care îl modifică și tot ce îi înconjoară într
   - [Predarea unei conversații](#predarea-unei-conversații)
   - [Conturi](#conturi)
 - [Software Factory](#software-factory)
+- [Automatizare](#automatizare)
 - [Aplicația pentru iPhone](#aplicația-pentru-iphone)
   - [Instalarea aplicației pe iPhone](#instalarea-aplicației-pe-iphone)
 - [Editor](#editor)
@@ -61,8 +62,9 @@ Dango aduce codul, agenții care îl modifică și tot ce îi înconjoară într
 - **Toți agenții într-o singură cronologie.** Claude prin propria comandă `claude`, Codex, Antigravity și OpenCode prin Agent Client Protocol, alții din registrul ACP și un agent integrat în aplicație pentru Anthropic, OpenAI, Google Gemini, OpenRouter, Ollama și LM Studio. Răspunsurile, apelurile de instrumente, cererile de permisiune, planurile, listele De făcut, subagenții și sarcinile din fundal arată la fel, indiferent ce agent rulează.
 - **Examinare și derulare înapoi.** Înaintea fiecărui prompt, Dango păstrează un punct de control. Ce a modificat un agent poate fi examinat și derulat înapoi pentru fiecare mesaj, iar o conversație poate lucra într-un worktree Git propriu și își poate preda munca prin comasare sau cherry-pick.
 - **Agenți care folosesc Dango.** Fiecare agent primește instrumentele Dango fără nicio configurare: pornește alți agenți și îi urmărește, întreabă serverele de limbaj, se uită la pagina dvs. într-o filă de browser proprie și citește terminalele și jurnalele CI. Tot ce are un efect vă întreabă mai întâi. O conversație ajunsă la limită continuă cu alt agent.
-- **Spații de lucru, locale și la distanță.** Fiecare proiect este un spațiu de lucru în bara laterală a ferestrei; un clic comută, iar celelalte continuă să ruleze. Un spațiu de lucru se poate afla și pe un server: Dango se conectează cu propriul dvs. `ssh`, rulează acolo terminalele, Git și agenții și păstrează pe Mac o copie doar pentru citire. Fișierele, terminalele, paginile web, conversațiile IA, diferențele și previzualizările sunt file macOS, iar o filă se împarte în zone. Bara laterală conține Spații de lucru, Fișiere, Căutare, Agenți, Software Factory, Git, Teste, Depanare, Containere și CI.
+- **Spații de lucru, locale și la distanță.** Fiecare proiect este un spațiu de lucru în bara laterală a ferestrei; un clic comută, iar celelalte continuă să ruleze. Un spațiu de lucru se poate afla și pe un server: Dango se conectează cu propriul dvs. `ssh`, rulează acolo terminalele, Git și agenții și păstrează pe Mac o copie doar pentru citire. Fișierele, terminalele, paginile web, conversațiile IA, diferențele și previzualizările sunt file macOS, iar o filă se împarte în zone. Bara laterală conține Spații de lucru, Fișiere, Căutare, Agenți, Software Factory, Automatizare, Git, Teste, Depanare, Containere și CI.
 - **Software Factory.** Un ordin de lucru este un obiectiv cu criterii pe care le puteți verifica. Agenți cu roluri fixe îl planifică, îl construiesc și îl evaluează într-un worktree propriu; dvs. aprobați planul și acceptați rezultatul, iar nimic nu este comasat fără dvs.
+- **Automatizarea.** Promptul unui agent, un script sau un ordin de lucru la orele pe care le stabiliți, pe acest Mac sau pe un server, și când Dango este închis. Issue-urile din GitHub și GitLab sunt executate doar după ce un maintainer le-a dat undă verde.
 - **Aplicația pentru iPhone.** Spațiile de lucru, conversațiile agenților, ordinele de lucru, Git, CI, terminalele și fișierele pe telefon, prin propriul dvs. iCloud: răspundeți la întrebarea unui agent, trimiteți un prompt, vedeți ce a modificat sau vorbiți cu aplicația în mașină. Nu este încă în App Store; consultați [Instalarea aplicației pe iPhone](#instalarea-aplicației-pe-iphone).
 - **Un editor de cod adevărat.** Culori de sintaxă, mai multe puncte de inserare, pliere, `.editorconfig`, servere de limbaj pentru 21 de limbaje cu completare, salt la definiție, referințe, redenumire, corecturi rapide și ierarhii, plus predicții în timp ce tastați de la GitHub Copilot sau de la un model local.
 - **Depanator, Git și CI integrate.** Puncte de întrerupere și execuție pas cu pas pentru Rust, C, C++, Swift, Go, JavaScript, TypeScript și Python; pregătirea pentru commit a unor fragmente separate, ramuri, stash-uri, conflicte și un graf al commiturilor; rulări, joburi și jurnale din GitHub Actions și GitLab CI.
@@ -148,7 +150,7 @@ Agenții din conversațiile dvs. primesc instrumentele proprii ale Dango la porn
 - găsește definiții, utilizări, apelanți, tipuri, implementări, documentație și probleme cu serverele de limbaj instalate de Dango, pornindu-l pe cel potrivit dacă nu rulează niciunul, redenumește în tot proiectul, formatează și mută fișiere împreună cu importurile lor;
 - vă rulează testele în panoul Teste și folosește depanatorul: puncte de întrerupere, pași individuali, variabile și expresii, într-o sesiune pe care o urmăriți;
 - folosește un browser propriu, cu cel mult opt file și fără niciuna dintre autentificările dvs.: citește pagini, face clic, trage, tastează, completează formulare, răspunde la dialoguri, încarcă și descarcă fișiere, rulează JavaScript, citește consola și cererile de rețea, răspunde la cereri în locul serverului și afișează o pagină în altă dimensiune, în mod întunecat sau ca browserul unui iPhone. Face imagini ale paginii, întregi sau ale unui singur element, și salvează PDF-uri. Un agent dintr-un spațiu de lucru la distanță deschide acolo `localhost`-ul propriei mașini;
-- deschide terminale, tastează în ele și le închide, face commit-uri și push-uri, rulează din nou joburi CI, dirijează ordine de lucru și, pe servere fără Mac, configurează automatizări.
+- deschide terminale, tastează în ele și le închide, face commit-uri și push-uri, rulează din nou joburi CI, dirijează ordine de lucru și configurează automatizări.
 
 Citirea în proiectul propriu al agentului nu întreabă nimic. Pornirea de agenți, rularea testelor și a programelor, citirea altui proiect și fiecare site web din afara acestui Mac se întreabă o singură dată pentru fiecare proiect, iar paginile încorporate de pe alte site-uri rămân goale până când site-ul lor este permis; terminalele, commit-urile, push-urile, CI, ordinele de lucru, automatizările și fiecare încărcare pe un site web se întreabă de fiecare dată. La încărcare se acceptă doar fișiere din proiect sau din dosarul propriu al browserului și niciunul care arată ca o cheie sau o parolă. Niciun instrument nu răspunde la cereri de permisiune, nu acceptă ordine de lucru, nu acordă încredere unui dosar și nu schimbă configurările de securitate. Ce ați permis se poate retrage în **Configurări › Agenți**, unde instrumentele pot fi și dezactivate, iar browserul, serverele de limbaj și testele împreună cu depanatorul separat.
 
@@ -164,9 +166,24 @@ Claude, Codex, OpenCode și Antigravity pot folosi instrumentele și din orice a
 
 ## Software Factory
 
-Software Factory (⌘9) execută ordine de lucru: un obiectiv cu criterii pe care le puteți verifica, scris de mână sau preluat dintr-un issue cu **Preluați ca ordin de lucru** din panoul CI. **Fișier › Ordin de lucru nou…** deschide o ciornă care acceptă fișiere, imagini și text, verificate mai întâi pentru secrete. Cu planificare, un planificator scrie specificația, vă poate pune întrebări sau poate împărți obiectivul în două până la opt ordine secundare, iar dvs. o aprobați; direct, constructorul începe imediat. Agenți cu roluri fixe, planificator, constructor, evaluator și asistent, lucrează într-un worktree Git propriu, iar controalele proiectului și evaluatorul rulează înainte să vedeți rezultatul.
+Software Factory (⌘9) execută ordine de lucru: un obiectiv cu criterii pe care le puteți verifica, scris de mână sau preluat dintr-un issue cu **Preluați ca ordin de lucru** din panoul CI. **Fișier › Ordin de lucru nou…** deschide o ciornă care acceptă fișiere, imagini și text, verificate mai întâi pentru secrete. Cu planificare, un planificator scrie specificația, vă poate pune întrebări sau poate împărți obiectivul în două până la opt ordine secundare, iar dvs. o aprobați; direct, constructorul începe imediat. Un ordin simplu este calea ușoară pentru ceva mic: un singur agent, fără planificator și evaluator, criterii doar dacă doriți, apoi controalele proiectului și acceptarea dvs. Agenți cu roluri fixe, planificator, constructor, evaluator și asistent, lucrează într-un worktree Git propriu, iar controalele proiectului și evaluatorul rulează înainte să vedeți rezultatul.
 
 Fila ordinului de lucru arată ce rulează acum, diferențele cu acceptare și respingere pentru fiecare fragment și raportul de verificare. Dvs. acceptați rezultatul și abia atunci este comasat; la cerere, fabrica face push ramurii, deschide un pull request sau merge request și comentează la issue, după ce gitleaks nu a găsit niciun secret. Primul ordin de lucru dintr-un proiect configurează fabrica printr-o rulare de probă, iar doar una reușită scrie `.dango/factory.toml`. **Configurări › Software Factory** stabilește bugetul pentru fiecare ordin de lucru, câte rulează simultan și dacă cele întrerupte se reiau după o repornire.
+
+## Automatizare
+
+Panoul Automatizare listează ce rulează de la sine în proiect, fiecare element cu un comutator, următoarea oră și cum a decurs ultima dată. Selectarea unuia deschide o filă în care îl configurați, îl rulați acum și citiți ultimele 30 de rulări. O automatizare este unul dintre aceste patru lucruri:
+
+- **un prompt** pentru un agent într-o filă proprie, în modul de permisiuni pe care îl alegeți;
+- **un script** cu mediul shellului dvs. de autentificare;
+- **un ordin de lucru** din Software Factory, simplu sau cu planificator și evaluator; nu se creează niciunul cât timp cel anterior este încă deschis;
+- **issue-uri cu undă verde** din GitHub, GitLab, Forgejo sau Gitea, până la numărul pe rulare pe care îl stabiliți, fiecare ca ordin simplu.
+
+Rulează la fiecare câteva minute, în anumite zile ale săptămânii, o dată pe lună sau o singură dată. O rulează Dango Server, pe acest Mac sau pe serverul unui spațiu de lucru la distanță, așa că Dango poate fi închis; un Mac care era în repaus la ora respectivă recuperează rularea o singură dată la reactivare. O rulare are o durată maximă, o automatizare care eșuează de trei ori la rând se dezactivează, iar **Puneți totul în pauză** oprește toate planificările serverului.
+
+Ce are nevoie de dvs. stă în partea de sus a panoului, sub **Vă așteaptă**: întrebări, modificări de acceptat, eșecuri și constatări. Un agent care nu a găsit nimic de raportat rămâne tăcut.
+
+**Un issue este executat doar după ce un maintainer i-a dat undă verde.** Fie o dați dvs. în panou după ce îi citiți textul, fie, dacă permiteți acest lucru pentru proiect, o dă o etichetă pe GitHub și GitLab. Dango verifică atunci cine a pus eticheta, că persoana respectivă este acum maintainer sau mai mult și că titlul și textul nu s-au modificat de atunci; dacă ceva din toate acestea nu se poate stabili, issue-ul așteaptă clicul dvs. Comentariile nu sunt citite niciodată și nimic nu ajunge în depozit înainte să acceptați. Scripturile și prompturile rulează cu permisiunile dvs. și fără sandbox; pentru lucrul cu text de la alții folosiți un ordin de lucru.
 
 ## Aplicația pentru iPhone
 
@@ -407,9 +424,9 @@ Claude își păstrează propriile sesiuni în `~/.claude/projects`; Dango le ci
 ## Limitări cunoscute
 
 - **Fără App Sandbox** pentru aplicația însăși, deoarece terminalele, Git, serverele de limbaj și agenții l-ar moșteni; un dosar trebuie să fie de încredere înainte să ruleze ceva din ce configurează. Antigravity și OpenCode nu au un sandbox pe care Dango să-l poată activa.
-- **Spațiile de lucru la distanță** nu oferă nici Software Factory, nici agentul propriu, nici worktree-uri pentru conversații, nici previzualizarea în timp real a paginilor statice.
+- **Spațiile de lucru la distanță** nu oferă nici agentul propriu, nici worktree-uri pentru conversații, nici previzualizarea în timp real a paginilor statice.
 - **Instrumentele pentru agenți** funcționează în continuare când Dango este închis, și în spațiile de lucru la distanță; o întrebare pentru dvs. așteaptă atunci în conversație. Doar browserul, afișarea fișierelor, serverele de limbaj, testele și depanatorul au nevoie de aplicația deschisă. Ordinele de lucru nu primesc instrumente.
-- **Software Factory** rulează doar pe acest Mac, iar worktree-urile sale se află în dosarul de date al aplicației.
+- **Software Factory** are nevoie de bubblewrap (`bwrap`) pe un server Linux, iar worktree-urile sale se află în dosarul de date al aplicației.
 - **Aplicația pentru iPhone** nu este încă în App Store, are nevoie de Mac-ul treaz cu Dango pornit și nu are widget și nici tastare tastă cu tastă într-un terminal.
 - **Cifrele de consum și defalcarea contextului lui Claude** se bazează pe părți ale protocolului său marcate ca experimentale și sunt ascunse când acestea lipsesc.
 - **Derularea înapoi a discuției** funcționează pentru Claude, Codex și OpenCode; la ceilalți agenți se derulează înapoi doar codul.

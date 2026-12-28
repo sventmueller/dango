@@ -32,6 +32,7 @@ Dango đặt mã, các tác nhân thay đổi mã và mọi thứ xung quanh ch�
   - [Chuyển giao một luồng](#chuyển-giao-một-luồng)
   - [Tài khoản](#tài-khoản)
 - [Software Factory](#software-factory)
+- [Tự động hóa](#tự-động-hóa)
 - [Ứng dụng iPhone](#ứng-dụng-iphone)
   - [Cài ứng dụng lên iPhone của bạn](#cài-ứng-dụng-lên-iphone-của-bạn)
 - [Trình soạn thảo](#trình-soạn-thảo)
@@ -61,8 +62,9 @@ Dango đặt mã, các tác nhân thay đổi mã và mọi thứ xung quanh ch�
 - **Mọi tác nhân trong một dòng thời gian.** Claude qua lệnh `claude` riêng của nó, Codex, Antigravity và OpenCode qua Agent Client Protocol, thêm nhiều tác nhân khác từ sổ đăng ký ACP, và một tác nhân tích hợp sẵn trong ứng dụng cho Anthropic, OpenAI, Google Gemini, OpenRouter, Ollama và LM Studio. Câu trả lời, lệnh gọi công cụ, yêu cầu cấp quyền, kế hoạch, việc cần làm, tác nhân phụ và tác vụ nền trông giống nhau dù tác nhân nào đang chạy.
 - **Xem lại và tua lại.** Trước mỗi prompt, Dango lưu một điểm kiểm tra. Những gì tác nhân đã thay đổi có thể được xem lại và tua lại theo từng tin nhắn, và một luồng có thể làm việc trong Git worktree riêng rồi bàn giao công việc bằng hợp nhất hoặc cherry-pick.
 - **Tác nhân dùng được Dango.** Mọi tác nhân đều có các công cụ của Dango mà không cần thiết lập: nó khởi động và theo dõi các tác nhân khác, hỏi các máy chủ ngôn ngữ, xem trang của bạn trong tab trình duyệt riêng và đọc terminal cùng nhật ký CI. Bất cứ việc gì gây tác động đều hỏi bạn trước. Một luồng chạm giới hạn thì tiếp tục với tác nhân khác.
-- **Không gian làm việc, cục bộ và từ xa.** Mỗi dự án là một không gian làm việc trong thanh bên của cửa sổ; một cú bấm để chuyển, và các không gian khác vẫn tiếp tục chạy. Một không gian làm việc cũng có thể nằm trên máy chủ: Dango kết nối bằng `ssh` của chính bạn, chạy terminal, Git và tác nhân ở đó và giữ một bản sao chỉ đọc trên máy Mac. Tệp, terminal, trang trình duyệt, luồng AI, diff và bản xem trước là các tab macOS, và một tab có thể chia thành các ngăn. Thanh bên chứa Không gian làm việc, Tệp, Tìm kiếm, Tác nhân, Software Factory, Git, Kiểm thử, Gỡ lỗi, Container và CI.
+- **Không gian làm việc, cục bộ và từ xa.** Mỗi dự án là một không gian làm việc trong thanh bên của cửa sổ; một cú bấm để chuyển, và các không gian khác vẫn tiếp tục chạy. Một không gian làm việc cũng có thể nằm trên máy chủ: Dango kết nối bằng `ssh` của chính bạn, chạy terminal, Git và tác nhân ở đó và giữ một bản sao chỉ đọc trên máy Mac. Tệp, terminal, trang trình duyệt, luồng AI, diff và bản xem trước là các tab macOS, và một tab có thể chia thành các ngăn. Thanh bên chứa Không gian làm việc, Tệp, Tìm kiếm, Tác nhân, Software Factory, Tự động hóa, Git, Kiểm thử, Gỡ lỗi, Container và CI.
 - **Software Factory.** Một phiếu công việc là một mục tiêu với các tiêu chí có thể kiểm tra. Các tác nhân trong những vai trò cố định lập kế hoạch, xây dựng và xem xét nó trong một worktree riêng; bạn phê duyệt kế hoạch và nghiệm thu kết quả, và không có gì được hợp nhất nếu không có bạn.
+- **Tự động hóa.** Prompt cho tác nhân, tập lệnh hoặc phiếu công việc vào những thời điểm bạn đặt, trên máy Mac này hoặc trên máy chủ, kể cả khi Dango đã đóng. Issue của GitHub và GitLab chỉ được thực hiện sau khi maintainer bật đèn xanh.
 - **Ứng dụng iPhone.** Không gian làm việc, luồng tác nhân, phiếu công việc, Git, CI, terminal và tệp của bạn trên điện thoại, qua iCloud của chính bạn: trả lời câu hỏi của tác nhân, gửi prompt, xem những gì nó đã thay đổi, hoặc nói chuyện với ứng dụng khi đang lái xe. Ứng dụng chưa có trên App Store; xem [Cài ứng dụng lên iPhone của bạn](#cài-ứng-dụng-lên-iphone-của-bạn).
 - **Một trình soạn thảo mã thực thụ.** Tô màu cú pháp, nhiều con trỏ, thu gọn khối mã, `.editorconfig`, máy chủ ngôn ngữ cho 21 ngôn ngữ với tự động hoàn thành, đi tới định nghĩa, tham chiếu, đổi tên, sửa nhanh và phân cấp, cùng dự đoán chỉnh sửa từ GitHub Copilot hoặc một mô hình cục bộ.
 - **Tích hợp sẵn trình gỡ lỗi, Git và CI.** Điểm ngắt và chạy từng bước cho Rust, C, C++, Swift, Go, JavaScript, TypeScript và Python; stage từng khối thay đổi, nhánh, stash, xung đột và biểu đồ commit; các lần chạy, job và nhật ký từ GitHub Actions và GitLab CI.
@@ -148,7 +150,7 @@ Các tác nhân trong luồng của bạn nhận công cụ riêng của Dango n
 - tìm định nghĩa, nơi sử dụng, nơi gọi, kiểu, phần triển khai, tài liệu và vấn đề bằng các máy chủ ngôn ngữ Dango đã cài, khởi động máy chủ phù hợp nếu chưa có máy chủ nào chạy, đổi tên trên toàn dự án, định dạng và di chuyển tệp cùng các import của chúng;
 - chạy các bài kiểm thử của bạn trong bảng Kiểm thử và dùng trình gỡ lỗi: điểm dừng, từng bước, biến và biểu thức, trong một phiên mà bạn theo dõi được;
 - dùng trình duyệt riêng với tối đa tám tab và không có thông tin đăng nhập nào của bạn: đọc trang, nhấp, kéo, gõ, điền biểu mẫu, trả lời hộp thoại, tải tệp lên và xuống, chạy JavaScript, đọc bảng điều khiển và các yêu cầu mạng, trả lời yêu cầu thay cho máy chủ, và hiển thị trang ở kích thước khác, chế độ tối hoặc như trình duyệt của iPhone. Nó chụp ảnh trang, cả trang hoặc một phần tử, và lưu PDF. Tác nhân trong không gian làm việc từ xa mở `localhost` của chính máy mình ở đó;
-- mở terminal, gõ vào và đóng chúng, commit, push, chạy lại các job CI, điều khiển phiếu công việc và, trên máy chủ không có Mac, thiết lập các tự động hóa.
+- mở terminal, gõ vào và đóng chúng, commit, push, chạy lại các job CI, điều khiển phiếu công việc và thiết lập các tự động hóa.
 
 Việc đọc trong dự án của chính tác nhân không hỏi gì. Khởi động tác nhân, chạy kiểm thử và chương trình, đọc dự án khác và mỗi trang web bên ngoài máy Mac này được hỏi một lần cho mỗi dự án, và các trang nhúng từ trang web khác vẫn để trống cho đến khi trang web của chúng được cho phép; terminal, commit, push, CI, phiếu công việc, tự động hóa và mỗi lần tải lên một trang web hỏi mọi lần. Chỉ tải lên được tệp của dự án hoặc của thư mục riêng của trình duyệt, và không tệp nào trông giống khóa hay mật khẩu. Không công cụ nào trả lời yêu cầu cấp quyền, nghiệm thu phiếu công việc, tin cậy thư mục hay thay đổi cài đặt bảo mật. Những gì bạn đã cho phép có thể được thu hồi trong **Cài đặt › Tác nhân**, nơi cũng có thể tắt các công cụ, riêng trình duyệt, máy chủ ngôn ngữ và kiểm thử cùng trình gỡ lỗi tắt được độc lập.
 
@@ -164,9 +166,24 @@ Claude, Codex, OpenCode và Antigravity cũng dùng được các công cụ nà
 
 ## Software Factory
 
-Software Factory (⌘9) thực hiện các phiếu công việc: một mục tiêu với các tiêu chí có thể kiểm tra, do bạn tự viết hoặc lấy từ một issue bằng **Chuyển thành phiếu công việc** trong khung CI. **Tệp › Phiếu công việc mới…** mở một bản nháp, nhận tệp, hình ảnh và văn bản, sau khi kiểm tra thông tin bí mật trước. Khi có lập kế hoạch, người lập kế hoạch viết bản đặc tả, có thể hỏi bạn hoặc chia mục tiêu thành hai đến tám phiếu con, và bạn phê duyệt nó; khi làm trực tiếp, người xây dựng bắt đầu ngay. Các tác nhân trong những vai trò cố định, người lập kế hoạch, người xây dựng, người xem xét và người trợ giúp, làm việc trong một Git worktree riêng, và các bước kiểm tra của dự án cùng người xem xét chạy trước khi bạn thấy kết quả.
+Software Factory (⌘9) thực hiện các phiếu công việc: một mục tiêu với các tiêu chí có thể kiểm tra, do bạn tự viết hoặc lấy từ một issue bằng **Chuyển thành phiếu công việc** trong khung CI. **Tệp › Phiếu công việc mới…** mở một bản nháp, nhận tệp, hình ảnh và văn bản, sau khi kiểm tra thông tin bí mật trước. Khi có lập kế hoạch, người lập kế hoạch viết bản đặc tả, có thể hỏi bạn hoặc chia mục tiêu thành hai đến tám phiếu con, và bạn phê duyệt nó; khi làm trực tiếp, người xây dựng bắt đầu ngay. Phiếu công việc đơn là cách làm gọn nhẹ cho việc nhỏ: một tác nhân, không có người lập kế hoạch hay người xem xét, tiêu chí chỉ khi bạn muốn, rồi đến các bước kiểm tra của dự án và việc bạn nghiệm thu. Các tác nhân trong những vai trò cố định, người lập kế hoạch, người xây dựng, người xem xét và người trợ giúp, làm việc trong một Git worktree riêng, và các bước kiểm tra của dự án cùng người xem xét chạy trước khi bạn thấy kết quả.
 
 Tab của phiếu công việc hiển thị những gì đang chạy, diff với nút nhận và bỏ cho từng khối thay đổi, và báo cáo kiểm tra. Bạn nghiệm thu kết quả, và chỉ khi đó nó mới được hợp nhất; theo yêu cầu, factory đẩy nhánh lên, mở một pull request hoặc merge request và bình luận trên issue, sau khi gitleaks không tìm thấy thông tin bí mật nào. Phiếu công việc đầu tiên trong một dự án thiết lập factory bằng một lần chạy thử, và chỉ một lần chạy thành công mới ghi `.dango/factory.toml`. **Cài đặt › Software Factory** đặt ngân sách cho mỗi phiếu công việc, số phiếu chạy cùng lúc, và việc các phiếu đang tạm dừng có tiếp tục sau khi khởi động lại hay không.
+
+## Tự động hóa
+
+Khung Tự động hóa liệt kê những gì tự chạy trong dự án, mỗi mục có một công tắc, thời điểm tiếp theo và kết quả lần gần nhất. Chọn một mục sẽ mở một tab để bạn thiết lập, chạy ngay và đọc 30 lần chạy gần nhất. Một mục tự động hóa là một trong bốn thứ:
+
+- **một prompt** gửi cho tác nhân trong tab riêng, ở chế độ quyền bạn chọn;
+- **một tập lệnh** với môi trường của shell đăng nhập của bạn;
+- **một phiếu công việc** của Software Factory, đơn hoặc có người lập kế hoạch và người xem xét; không phiếu mới nào được tạo khi phiếu trước còn mở;
+- **các issue đã bật đèn xanh** của GitHub, GitLab, Forgejo hoặc Gitea, tối đa theo số lượng mỗi lần chạy bạn đặt, mỗi issue là một phiếu công việc đơn.
+
+Mục này chạy sau mỗi số phút nhất định, vào các ngày trong tuần, mỗi tháng một lần hoặc chỉ một lần. Dango Server chạy nó, trên máy Mac này hoặc trên máy chủ của một không gian làm việc từ xa, nên có thể đóng Dango; thời điểm bị lỡ vì máy Mac đang ngủ sẽ được chạy bù một lần khi máy thức dậy. Mỗi lần chạy có thời lượng tối đa, mục tự động hóa thất bại ba lần liên tiếp sẽ tự tắt, và **Tạm dừng tất cả** giữ lại mọi lịch chạy của máy chủ.
+
+Những gì cần đến bạn nằm ở đầu khung, dưới **Đang chờ bạn**: câu hỏi, thay đổi cần nghiệm thu, thất bại và phát hiện. Tác nhân không thấy gì cần báo thì giữ im lặng.
+
+**Issue chỉ được thực hiện sau khi maintainer bật đèn xanh.** Hoặc bạn tự bật đèn xanh trong khung sau khi đọc nội dung, hoặc, nếu bạn cho phép đối với dự án, một nhãn sẽ làm việc đó trên GitHub và GitLab. Khi đó Dango kiểm tra ai đã gắn nhãn, người đó hiện có vai trò maintainer trở lên, và tiêu đề cùng nội dung không thay đổi từ đó; nếu không xác định được bất kỳ điều nào, issue sẽ chờ bạn bấm. Nhận xét không bao giờ được đọc, và không gì được đưa vào kho lưu trữ trước khi bạn nghiệm thu. Tập lệnh và prompt chạy với quyền của bạn và không có sandbox; với công việc trên văn bản của người khác, hãy dùng phiếu công việc.
 
 ## Ứng dụng iPhone
 
@@ -407,8 +424,8 @@ Claude giữ các phiên của riêng nó trong `~/.claude/projects`; Dango đ�
 ## Giới hạn đã biết
 
 - **Không có App Sandbox** cho chính ứng dụng, vì terminal, Git, máy chủ ngôn ngữ và tác nhân sẽ thừa hưởng nó; bạn phải tin cậy một thư mục trước khi bất cứ thứ gì nó cấu hình được chạy. Antigravity và OpenCode không có sandbox mà Dango có thể bật.
-- **Không gian làm việc từ xa** không có Software Factory, tác nhân tích hợp, worktree cho luồng hay xem trước trực tiếp trang tĩnh.
-- **Software Factory** chỉ chạy trên máy Mac này, và các worktree của nó nằm trong thư mục dữ liệu của ứng dụng.
+- **Không gian làm việc từ xa** không có tác nhân tích hợp, worktree cho luồng hay xem trước trực tiếp trang tĩnh.
+- **Software Factory** cần bubblewrap (`bwrap`) trên máy chủ Linux, và các worktree của nó nằm trong thư mục dữ liệu của ứng dụng.
 - **Công cụ cho tác nhân** vẫn hoạt động khi Dango đã đóng, kể cả trong không gian làm việc từ xa; câu hỏi dành cho bạn khi đó chờ trong luồng. Chỉ trình duyệt, việc hiển thị tệp, các máy chủ ngôn ngữ, kiểm thử và trình gỡ lỗi cần ứng dụng đang mở. Phiếu công việc không nhận được công cụ.
 - **Ứng dụng iPhone** chưa có trên App Store, cần máy Mac thức và Dango đang chạy, và không có widget cũng như không gõ từng phím vào terminal được.
 - **Số liệu sử dụng và phân tích ngữ cảnh của Claude** dựa vào các phần trong giao thức của nó được đánh dấu là thử nghiệm và bị ẩn khi các phần đó không có.
