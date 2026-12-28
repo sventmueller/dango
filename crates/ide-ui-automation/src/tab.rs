@@ -17,7 +17,8 @@ use objc2::rc::{Retained, Weak};
 use objc2::runtime::{AnyObject, NSObject, ProtocolObject};
 use objc2::{DefinedClass, MainThreadOnly, define_class, msg_send, sel};
 use objc2_app_kit::{
-    NSControlTextEditingDelegate, NSScrollView, NSTextDelegate, NSTextFieldDelegate, NSTextViewDelegate, NSView,
+    NSControlTextEditingDelegate, NSScrollView, NSStackView, NSTextDelegate, NSTextFieldDelegate, NSTextViewDelegate,
+    NSView,
 };
 use objc2_foundation::{NSNotification, NSObjectNSDelayedPerforming, NSObjectProtocol, NSSize};
 use serde::{Deserialize, Serialize};
@@ -90,6 +91,39 @@ fn show(state: &Rc<State>, window: Workspace, id: &str, new: bool) -> bool {
     true
 }
 
+/// Keep headings on the leading edge and make all groups follow the available width.
+/// Labels keep their natural width. Hidden validation labels may already be detached by AppKit.
+fn section_stack(mtm: objc2::MainThreadMarker, views: &[Retained<NSView>]) -> Retained<NSStackView> {
+    let stack = page::stack(mtm, views);
+    for view in views {
+        if view.downcast_ref::<objc2_app_kit::NSTextField>().is_some() {
+            continue;
+        }
+        view.widthAnchor()
+            .constraintEqualToAnchor(&stack.widthAnchor())
+            .setActive(true);
+    }
+    stack
+}
+
+fn acknowledge(current: &mut Option<Draft>, sent: &Draft) {
+    if current.as_ref() == Some(sent) {
+        current.take();
+    }
+}
+
+#[test]
+fn acknowledging_a_save_keeps_later_edits() {
+    let sent = Draft::new("one".into(), "w".into(), "claude".into(), 1);
+    let mut latest = sent.clone();
+    latest.text = "still typing".into();
+    let mut current = Some(latest.clone());
+    acknowledge(&mut current, &sent);
+    assert_eq!(current.as_ref(), Some(&latest));
+    acknowledge(&mut current, &latest);
+    assert!(current.is_none());
+}
+
 pub(crate) struct Ivars {
     state: rc::Weak<State>,
     window: Workspace,
@@ -106,6 +140,7 @@ pub(crate) struct Ivars {
     history: OnceCell<History>,
     document: OnceCell<Retained<NSView>>,
     waits: Cell<bool>,
+    list_revision: Cell<u64>,
 }
 
 define_class!(
@@ -142,6 +177,12 @@ define_class!(
             guarded((), || self.edited());
         }
 
+        // The File menu sends its Save command up the first responder chain.
+        #[unsafe(method(ideSave:))]
+        fn save_document(&self, _sender: Option<&AnyObject>) {
+            guarded((), || self.save());
+        }
+
         #[unsafe(method(ideAutomationSave:))]
         fn save_action(&self, _sender: Option<&AnyObject>) {
             guarded((), || self.save());
@@ -149,7 +190,7 @@ define_class!(
 
         #[unsafe(method(ideAutomationRevert:))]
         fn revert_action(&self, _sender: Option<&AnyObject>) {
-            guarded((), || self.revert());
+            guarded((), || self.confirm_revert());
         }
 
         #[unsafe(method(ideAutomationRunNow:))]
@@ -176,6 +217,11 @@ define_class!(
                     self.show_run(&run);
                 }
             });
+        }
+
+        #[unsafe(method(ideAutomationOrder:))]
+        fn order_action(&self, sender: Option<&AnyObject>) {
+            guarded((), || crate::open_order(self.ivars().window, sender));
         }
 
         #[unsafe(method(ideAutomationRunSeen:))]
@@ -216,6 +262,7 @@ impl AutomationTab {
             history: OnceCell::new(),
             document: OnceCell::new(),
             waits: Cell::new(false),
+            list_revision: Cell::new(0),
         };
         // SAFETY: NSView's initializer, called once on the newly allocated object.
         let tab: Retained<AutomationTab> = unsafe { msg_send![super(Self::alloc(mtm).set_ivars(ivars)), init] };
@@ -223,12 +270,16 @@ impl AutomationTab {
         document.setTranslatesAutoresizingMaskIntoConstraints(false);
         let scroll = NSScrollView::new(mtm);
         scroll.setHasVerticalScroller(true);
+        scroll.setHasHorizontalScroller(true);
+        scroll.setAutohidesScrollers(true);
         scroll.setDrawsBackground(false);
         scroll.setDocumentView(Some(&document));
-        document
+        // Below the minimum for a row of controls, let the user reach both edges.
+        let width = document
             .widthAnchor()
-            .constraintEqualToAnchor(&scroll.contentView().widthAnchor())
-            .setActive(true);
+            .constraintEqualToAnchor(&scroll.contentView().widthAnchor());
+        width.setPriority(999.0);
+        width.setActive(true);
         tab.addSubview(&scroll);
         ide_ui_common::util::auto_layout(&[&scroll]);
         pin_edges(&scroll, &tab);
@@ -249,7 +300,7 @@ impl AutomationTab {
         host().place(self.ivars().window.id())
     }
 
-    /// Shows `views` in place of what the tab showed, centred in its width.
+    /// Shows `views` in place of what the tab showed, with equal margins on both sides.
     fn fill(&self, views: &[Retained<NSView>]) {
         let Some(document) = self.ivars().document.get() else {
             return;
@@ -257,7 +308,11 @@ impl AutomationTab {
         for old in document.subviews().iter() {
             old.removeFromSuperview();
         }
-        let content = page::page(self.mtm(), &page::stack(self.mtm(), views));
+        let content = section_stack(self.mtm(), views);
+        content
+            .widthAnchor()
+            .constraintGreaterThanOrEqualToConstant(360.0)
+            .setActive(true);
         ide_ui_common::scale::follow(&content);
         document.addSubview(&content);
         ide_ui_common::util::auto_layout(&[&content]);
@@ -265,10 +320,15 @@ impl AutomationTab {
             content
                 .topAnchor()
                 .constraintEqualToAnchor_constant(&document.topAnchor(), style::space::L),
-            content.bottomAnchor().constraintEqualToAnchor(&document.bottomAnchor()),
             content
-                .centerXAnchor()
-                .constraintEqualToAnchor(&document.centerXAnchor()),
+                .bottomAnchor()
+                .constraintEqualToAnchor_constant(&document.bottomAnchor(), -style::space::L),
+            content
+                .leadingAnchor()
+                .constraintEqualToAnchor_constant(&document.leadingAnchor(), style::space::L),
+            content
+                .trailingAnchor()
+                .constraintEqualToAnchor_constant(&document.trailingAnchor(), -style::space::L),
         ]);
     }
 
@@ -311,8 +371,11 @@ impl AutomationTab {
         unsafe {
             object.performSelector_withObject_afterDelay(sel!(ideAutomationTabAgain), None, AGAIN.as_secs_f64());
         }
-        self.ask(Call::List {}, |me, answer| match answer {
-            Ok(Answer::List(listed)) => me.listed(listed),
+        let revision = self.ivars().list_revision.get();
+        self.ask(Call::List {}, move |me, answer| match answer {
+            Ok(Answer::List(listed)) if revision == me.ivars().list_revision.get() && !me.ivars().waits.get() => {
+                me.listed(listed)
+            }
             Ok(_) => {}
             Err(why) if me.ivars().form.borrow().is_none() => me.say(&why.0),
             Err(_) => {}
@@ -421,6 +484,7 @@ impl AutomationTab {
         }
         let unsaved = ivars.draft.borrow().clone().filter(|_| self.unsaved());
         self.keep(unsaved);
+        self.say_problem(None);
         self.arrange();
     }
 
@@ -444,8 +508,12 @@ impl AutomationTab {
     fn arrange(&self) {
         let (form, draft) = (self.ivars().form.borrow(), self.ivars().draft.borrow());
         if let (Some(form), Some(draft)) = (form.as_ref(), draft.as_ref()) {
-            let new = self.ivars().new.get();
-            form.arrange(draft, (new || self.unsaved()) && !self.ivars().waits.get(), new);
+            let waiting = self.ivars().waits.get();
+            let dirty = self.unsaved();
+            form.arrange(draft, dirty, waiting);
+            if let Some(history) = self.ivars().history.get() {
+                history.allow_run(!dirty && !waiting);
+            }
         }
     }
 
@@ -453,6 +521,32 @@ impl AutomationTab {
         if let Some(form) = self.ivars().form.borrow().as_ref() {
             form.say(problem);
         }
+    }
+
+    fn confirm_revert(&self) {
+        let ivars = self.ivars();
+        if ivars.waits.get() {
+            return;
+        }
+        let Some(window) = ivars.window.window() else { return };
+        let name = ivars
+            .saved
+            .borrow()
+            .as_ref()
+            .map(|saved| saved.name.clone())
+            .unwrap_or_else(|| t("Neue Automation").to_owned());
+        let me = Weak::from(self);
+        ide_ui_common::alert::confirm_delete(
+            &window,
+            &tf("Ungesicherte Änderungen an „{}“ verwerfen?", &[&name]),
+            t("Ohne Sichern gehen deine Änderungen verloren."),
+            t("Verwerfen"),
+            move || {
+                if let Some(me) = me.load() {
+                    me.revert();
+                }
+            },
+        );
     }
 
     fn revert(&self) {
@@ -468,20 +562,29 @@ impl AutomationTab {
 
     /// Has the server keep the automation as the form shows it.
     fn save(&self) {
+        if self.ivars().waits.get() || !self.unsaved() {
+            return;
+        }
         self.edited();
-        let made = self.ivars().draft.borrow().as_ref().map(Draft::automation);
-        let automation = match made {
-            Some(Ok(automation)) => automation,
-            Some(Err(missing)) => return self.say_problem(Some(missing)),
-            None => return,
+        let Some(sent) = self.ivars().draft.borrow().clone() else {
+            return;
+        };
+        let automation = match sent.checked() {
+            Ok(automation) => automation,
+            Err((field, why)) => {
+                if let Some(form) = self.ivars().form.borrow().as_ref() {
+                    form.invalid(field, why);
+                }
+                return;
+            }
         };
         self.say_problem(None);
         self.ivars().waits.set(true);
         self.arrange();
-        self.ask(Call::Set { automation }, |me, answer| {
+        self.ask(Call::Set { automation }, move |me, answer| {
             me.ivars().waits.set(false);
             match answer {
-                Ok(Answer::List(listed)) => me.saved(listed),
+                Ok(Answer::List(listed)) => me.saved(listed, &sent),
                 Ok(_) => me.arrange(),
                 Err(why) => {
                     me.arrange();
@@ -491,13 +594,19 @@ impl AutomationTab {
         });
     }
 
-    fn saved(&self, listed: AutomationList) {
+    fn saved(&self, listed: AutomationList, sent: &Draft) {
         let ivars = self.ivars();
-        self.keep(None);
+        ivars.list_revision.set(ivars.list_revision.get().wrapping_add(1));
         ivars.new.set(false);
         ivars.saved.take();
-        ivars.draft.take();
+        // Keep the live form (including focus) if typing continued while the request was in flight.
+        acknowledge(&mut ivars.draft.borrow_mut(), sent);
+        self.keep(ivars.draft.borrow().clone());
+        if let Some(form) = ivars.form.borrow().as_ref() {
+            form.saved();
+        }
         self.listed(listed);
+        self.arrange();
         self.changed();
     }
 
@@ -536,6 +645,7 @@ impl AutomationTab {
                 .as_ref()
                 .is_some_and(|listed| listed.paused);
             history.show(self, entry.as_ref(), paused, &self.runs());
+            history.allow_run(!self.unsaved() && !self.ivars().waits.get());
         }
     }
 

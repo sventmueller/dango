@@ -56,6 +56,7 @@ pub(super) fn view(owner: &AutomationPanel, line: &Line, place: usize) -> Retain
             NSLayoutConstraintOrientation::Horizontal,
         );
     }
+    title.setToolTip(Some(&ns(&line.title)));
     detail.setToolTip(Some(&ns(&line.detail)));
     let texts = build::column(mtm, 1.0, &[&title, &detail]);
     let row = build::row(mtm, style::space::S, &[]);

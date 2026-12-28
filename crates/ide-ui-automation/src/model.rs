@@ -98,10 +98,14 @@ pub fn detail(entry: &ListedAutomation, paused: bool, words: &Words) -> String {
 
 /// What stands under the name of `entry` in the narrow panel, whose clock says that a time alone is the next one.
 pub fn short(entry: &ListedAutomation, paused: bool, words: &Words) -> String {
-    let running = entry.last.as_ref().is_some_and(Run::is_running);
-    match entry.next {
-        Some(next) if entry.automation.on && !entry.gave_up && !paused && !running => (words.time)(next),
+    let next = match entry.next {
+        Some(next) if entry.automation.on && !entry.gave_up && !paused => (words.time)(next),
         _ => detail(entry, paused, words),
+    };
+    match &entry.last {
+        Some(run) if run.is_running() => went(run, words),
+        Some(run) if !entry.gave_up => format!("{} · {next}", outcome(run.outcome)),
+        _ => next,
     }
 }
 
@@ -110,6 +114,9 @@ pub fn wants(run: &Run) -> String {
     let last_line = || run.output.lines().rfind(|line| !line.trim().is_empty()).map(str::trim);
     match run.need {
         Some(Need::Question) => t("Wartet auf deine Antwort").to_owned(),
+        Some(Need::Acceptance) if run.outcome == Outcome::Failed => {
+            format!("{} · {}", t("Änderungen warten auf deine Abnahme"), t("Fehlgeschlagen"))
+        }
         Some(Need::Acceptance) => t("Änderungen warten auf deine Abnahme").to_owned(),
         Some(Need::Failure) => last_line().map_or_else(|| t("Fehlgeschlagen").to_owned(), str::to_owned),
         Some(Need::Finding | Need::Unknown) | None => match report(&run.output) {
@@ -228,6 +235,16 @@ pub struct Draft {
     pub most: String,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Field {
+    Name,
+    Text,
+    Minutes,
+    Days,
+    Time,
+    Duration,
+}
+
 impl Draft {
     /// A new automation under `id` in `workspace`, whose prompts go to `agent`; `time` is offered for a single run.
     pub fn new(id: String, workspace: String, agent: String, time: u64) -> Draft {
@@ -314,17 +331,22 @@ impl Draft {
 
     /// The automation the tab's values make, or what is missing.
     pub fn automation(&self) -> Result<Automation, &'static str> {
+        self.checked().map_err(|(_, message)| message)
+    }
+
+    pub(crate) fn checked(&self) -> Result<Automation, (Field, &'static str)> {
         if self.name.trim().is_empty() {
-            return Err(t("Die Automation braucht einen Namen."));
+            return Err((Field::Name, t("Die Automation braucht einen Namen.")));
         }
         if self.kind.has_text() && self.text.trim().is_empty() {
-            return Err(t("Es fehlt noch, was laufen soll."));
+            return Err((Field::Text, t("Es fehlt noch, was laufen soll.")));
         }
         let schedule = match self.every {
             Every::Minutes => Schedule::Minutes {
-                count: (self.minutes.trim().parse()).map_err(|_| t("Der Abstand ist eine ganze Zahl von Minuten."))?,
+                count: (self.minutes.trim().parse())
+                    .map_err(|_| (Field::Minutes, t("Der Abstand ist eine ganze Zahl von Minuten.")))?,
             },
-            Every::Day if self.days.is_empty() => return Err(t("Wähle mindestens einen Wochentag.")),
+            Every::Day if self.days.is_empty() => return Err((Field::Days, t("Wähle mindestens einen Wochentag."))),
             Every::Day => Schedule::Day {
                 at: self.at,
                 days: if self.days.len() == Weekday::ALL.len() {
@@ -340,14 +362,22 @@ impl Draft {
             Every::Once => Schedule::Once { time: self.time },
         };
         if !schedule.is_valid() {
-            return Err(t("Diesen Zeitplan gibt es nicht."));
+            return Err(if self.every == Every::Minutes {
+                (Field::Minutes, t("Gib einen Abstand von 1 bis 44640 Minuten ein."))
+            } else {
+                (Field::Time, t("Diesen Zeitplan gibt es nicht."))
+            });
         }
         let most_minutes = match self.most.trim() {
+            _ if matches!(self.kind, Kind::Order | Kind::Issues) => None,
             "" => None,
             typed => Some(
                 (typed.parse().ok())
                     .filter(|minutes| (1..=LONGEST_RUN).contains(minutes))
-                    .ok_or(t("Ein Lauf darf zwischen 1 Minute und 12 Stunden dauern."))?,
+                    .ok_or((
+                        Field::Duration,
+                        t("Ein Lauf darf zwischen 1 Minute und 12 Stunden dauern."),
+                    ))?,
             ),
         };
         let text = self.text.clone();
@@ -457,6 +487,7 @@ mod tests {
         };
         assert_eq!(detail(&entry, false, &words), "Nächster Lauf: t9");
         assert_eq!(detail(&entry, true, &words), "Pausiert");
+        assert_eq!(short(&entry, false, &words), "Fehlgeschlagen · t9");
         entry.last = Some(Run::started(4));
         assert_eq!(detail(&entry, false, &words), "Läuft seit t4");
         entry.last = None;
@@ -475,6 +506,11 @@ mod tests {
         assert_eq!(wants(&run(Need::Finding, "Looked.\nRESULT: Two leaks.")), "Two leaks.");
         assert_eq!(wants(&run(Need::Failure, "one\nno disk\n")), "no disk");
         assert_eq!(wants(&run(Need::Failure, "")), "Fehlgeschlagen");
+        let mixed = Run {
+            outcome: Outcome::Failed,
+            ..run(Need::Acceptance, "failed")
+        };
+        assert_eq!(wants(&mixed), "Änderungen warten auf deine Abnahme · Fehlgeschlagen");
         assert!(wants(&run(Need::Finding, "done")).contains("ohne ein Ergebnis"));
         let days = days();
         let words = Words {
@@ -533,6 +569,20 @@ mod tests {
             ..draft().automation().unwrap()
         };
         assert_eq!(Draft::of(&unknown, "claude".into(), 77), None);
+    }
+
+    #[test]
+    fn validation_targets_only_visible_fields() {
+        let mut d = draft();
+        d.most = "0".into();
+        assert_eq!(d.checked().unwrap_err().0, Field::Duration);
+        d.kind = Kind::Order;
+        assert_eq!(d.checked().unwrap().most_minutes, None);
+        d.every = Every::Minutes;
+        d.minutes = "0".into();
+        assert_eq!(d.checked().unwrap_err().0, Field::Minutes);
+        d.name.clear();
+        assert_eq!(d.checked().unwrap_err().0, Field::Name);
     }
 
     #[test]

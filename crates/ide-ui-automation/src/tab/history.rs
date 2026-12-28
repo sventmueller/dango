@@ -10,7 +10,7 @@ use ide_ui_settings::form::{self as page, Row};
 use objc2::rc::Retained;
 use objc2::runtime::Sel;
 use objc2::{MainThreadMarker, MainThreadOnly, sel};
-use objc2_app_kit::{NSButton, NSStackView, NSView};
+use objc2_app_kit::{NSAccessibility, NSButton, NSStackView, NSView};
 use splat_i18n::t;
 
 use super::AutomationTab;
@@ -19,15 +19,28 @@ use crate::when::{day_and_time, weekdays};
 
 pub(super) struct History {
     column: Retained<NSStackView>,
+    run: RefCell<Option<Retained<NSButton>>>,
     /// What it shows, so the same again leaves the buttons as they are.
     shown: RefCell<Option<(String, bool, Vec<Run>)>>,
 }
 
 impl History {
     pub(super) fn new(mtm: MainThreadMarker) -> History {
+        let column = page::stack(mtm, &[]);
         History {
-            column: page::stack(mtm, &[]),
+            column,
+            run: RefCell::default(),
             shown: RefCell::default(),
+        }
+    }
+
+    pub(super) fn allow_run(&self, clean: bool) {
+        if let Some(button) = self.run.borrow().as_ref() {
+            let running = self.shown.borrow().as_ref().is_some_and(|(_, running, _)| *running);
+            button.setEnabled(clean && !running);
+            let why = (!clean).then(|| ns(t("Sichere die Änderungen vor dem Probelauf.")));
+            button.setToolTip(why.as_deref());
+            button.setAccessibilityHelp(why.as_deref());
         }
     }
 
@@ -52,26 +65,27 @@ impl History {
         for old in self.column.arrangedSubviews().iter() {
             old.removeFromSuperview();
         }
+        self.run.take();
         if entry.is_none() {
             return;
         }
         let mtm = tab.mtm();
         let run = build::push_button(mtm, t("Jetzt ausführen"), tab, sel!(ideAutomationRunNow:));
-        run.setEnabled(!running);
-        let next = page::grid(mtm, &[Row::new(mtm, t("Probelauf"), &run).detail(mtm, &stands)]);
+        *self.run.borrow_mut() = Some(run.clone());
+        let next = page::flexible_grid(mtm, &[Row::new(mtm, t("Probelauf"), &run).detail(mtm, &stands)]);
         let rows: Vec<Row> = (runs.iter().enumerate())
             .map(|(place, run)| row(tab, place, run, &words))
             .collect();
         let runs = if rows.is_empty() {
             page::note(mtm, t("Noch kein Lauf."))
         } else {
-            page::grid(mtm, &rows)
+            page::flexible_grid(mtm, &rows)
         };
         let views = [page::heading(mtm, t("Verlauf")), next, runs];
         // A stack inside the page's stack, whose own rooms between the views the form's helper sets.
-        let inner = page::stack(mtm, &views);
+        let inner = super::section_stack(mtm, &views);
         ide_ui_common::scale::follow(&inner);
-        self.column.addArrangedSubview(&inner);
+        build::add_full_width(&self.column, &inner);
     }
 }
 
@@ -89,7 +103,18 @@ fn row(tab: &AutomationTab, place: usize, run: &Run, words: &Words) -> Row {
     if matches!(run.need, Some(Need::Finding | Need::Failure | Need::Unknown)) {
         buttons.push(button(t("Erledigt"), sel!(ideAutomationRunSeen:)));
     }
-    if run.tab.is_some() || !run.orders.is_empty() {
+    if run.orders.len() > 1 {
+        let count = splat_i18n::tf("{} Aufträge", &[&run.orders.len().to_string()]);
+        let orders = objc2_app_kit::NSPopUpButton::new(mtm);
+        orders.setPullsDown(true);
+        orders.setControlSize(objc2_app_kit::NSControlSize::Small);
+        orders.addItemWithTitle(&ns(&count));
+        set_label(&orders, Some(&format!("{count}, {title}")));
+        if let Some(menu) = orders.menu() {
+            crate::add_orders(tab, &menu, run);
+        }
+        buttons.push(orders.into_super());
+    } else if run.tab.is_some() || !run.orders.is_empty() {
         buttons.push(button(t("Öffnen"), sel!(ideAutomationShowRun:)));
     }
     if !run.output.trim().is_empty() {

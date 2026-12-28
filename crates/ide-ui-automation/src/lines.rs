@@ -71,6 +71,11 @@ impl Line {
     }
 }
 
+/// The same item after a refresh, even if an inbox row appeared or went away.
+pub(crate) fn position(rows: &[Line], subject: &Subject) -> Option<usize> {
+    rows.iter().position(|row| row.subject == *subject)
+}
+
 fn look_of(run: &Run) -> Look {
     match run.need {
         Some(Need::Question) => Look::Question,
@@ -235,9 +240,14 @@ mod tests {
         assert_eq!(rows[1].detail, "no disk");
         assert_eq!(status(&rows), Some("3 warten auf dich".into()));
 
+        let selected = rows[5].subject.clone();
+        let cleared = rows[1].subject.clone();
+        assert_eq!(position(&rows, &selected), Some(5));
         project = ProjectOrders::default();
         listed.automations.truncate(1);
         let rows = lines(&listed, &project, "w", &words);
+        assert_eq!(position(&rows, &selected), Some(0));
+        assert_eq!(position(&rows, &cleared), None);
         assert_eq!(rows.len(), 1, "one kind of rows needs no heading");
         assert_eq!((rows[0].on, rows[0].detail.as_str()), (Some(true), "t9"));
         assert_eq!(status(&rows), None);

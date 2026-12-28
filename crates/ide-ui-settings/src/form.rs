@@ -280,16 +280,27 @@ pub fn rows_stack(mtm: MainThreadMarker) -> Retained<NSStackView> {
 
 /// `content` in a group's rounded box, as wide as every group.
 pub fn boxed(mtm: MainThreadMarker, content: &NSView) -> Retained<NSBox> {
-    let frame = ide_ui_agent::framed(
+    let frame = group_frame(mtm, content);
+    frame.widthAnchor().constraintEqualToConstant(WIDTH).setActive(true);
+    frame
+}
+
+/// A grouped form in a resizable document. The enclosing stack supplies the width.
+pub fn flexible_grid(mtm: MainThreadMarker, rows: &[Row]) -> Retained<NSView> {
+    let group = rows_stack(mtm);
+    fill_rows(&group, rows, true);
+    group_frame(mtm, &group).into_super()
+}
+
+fn group_frame(mtm: MainThreadMarker, content: &NSView) -> Retained<NSBox> {
+    ide_ui_agent::framed(
         mtm,
         content,
         &NSColor::clearColor(),
         Some(&paint::fill()),
         RADIUS,
         build::even_insets(0.0),
-    );
-    frame.widthAnchor().constraintEqualToConstant(WIDTH).setActive(true);
-    frame
+    )
 }
 
 /// A line between two rows of a group, short of its edges.
@@ -303,6 +314,10 @@ pub fn separator(mtm: MainThreadMarker) -> Retained<NSView> {
 
 /// Lays `rows` out in `group`, an empty column of [`rows_stack`], with a line between each two.
 pub fn fill(group: &NSStackView, rows: &[Row]) {
+    fill_rows(group, rows, false);
+}
+
+fn fill_rows(group: &NSStackView, rows: &[Row], flexible: bool) {
     let mtm = group.mtm();
     let mut last: Option<Retained<NSStackView>> = None;
     for row in rows {
@@ -312,7 +327,13 @@ pub fn fill(group: &NSStackView, rows: &[Row]) {
             add_under(view, &row.content);
             continue;
         }
-        if last.is_some() {
+        if last.is_some() && flexible {
+            let rule = build::line(mtm);
+            group.addArrangedSubview(&rule);
+            rule.widthAnchor()
+                .constraintEqualToAnchor_constant(&group.widthAnchor(), -2.0 * PADDING)
+                .setActive(true);
+        } else if last.is_some() {
             group.addArrangedSubview(&separator(mtm));
         }
         let view = row_view(mtm, row);

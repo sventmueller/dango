@@ -3064,6 +3064,8 @@
 "Der Testdienst „{}“ ist nicht gestartet: {}" = "The test service “{}” did not start: {}";
 "Die Testdienste brauchen Docker, das hier fehlt." = "The test services need Docker, which is missing here.";
 "Unter Linux erreichen Prüfbefehle ihre Testdienste nur mit Netz (gates.network)." = "Under Linux, check commands reach their test services only with network access (gates.network).";
+"Gib einen Abstand von 1 bis 44640 Minuten ein." = "Enter an interval between 1 and 44,640 minutes.";
+"Sichere die Änderungen vor dem Probelauf." = "Save your changes before running the automation.";
 "Probelauf" = "Trial Run";
 "Probelauf bestanden in {}" = "Trial run passed in {}";
 "Probelauf bestanden: {} Tests in {}" = "Trial run passed: {} tests in {}";

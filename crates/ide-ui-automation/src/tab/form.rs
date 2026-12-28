@@ -11,15 +11,15 @@ use objc2::rc::Retained;
 use objc2::runtime::AnyObject;
 use objc2::{MainThreadMarker, MainThreadOnly, Message, sel};
 use objc2_app_kit::{
-    NSAccessibility, NSAutoresizingMaskOptions, NSButton, NSDatePicker, NSDatePickerElementFlags, NSDatePickerStyle,
-    NSPopUpButton, NSScrollView, NSSegmentSwitchTracking, NSSegmentedControl, NSSwitch, NSTextField, NSTextView,
-    NSView,
+    NSAccessibility, NSAutoresizingMaskOptions, NSButton, NSControlSize, NSDatePicker, NSDatePickerElementFlags,
+    NSDatePickerStyle, NSPopUpButton, NSProgressIndicator, NSScrollView, NSSegmentSwitchTracking, NSSegmentedControl,
+    NSSwitch, NSTextField, NSTextView, NSView,
 };
 use objc2_foundation::{NSArray, NSDate, NSPoint, NSRect, NSSize, NSString, NSTimeZone};
 use splat_i18n::{t, tf};
 
 use super::AutomationTab;
-use crate::model::{Draft, Every, Kind, modes, zone};
+use crate::model::{Draft, Every, Field, Kind, modes, zone};
 use crate::when::weekdays;
 
 const TEXT_HEIGHT: f64 = 150.0;
@@ -41,6 +41,7 @@ pub(super) struct Form {
     kinds: Vec<Kind>,
     agents: Vec<PromptAgent>,
     views: Vec<Retained<NSView>>,
+    title: Retained<NSTextField>,
     pub(super) name: Retained<NSTextField>,
     pub(super) kind: Retained<NSPopUpButton>,
     agent: Retained<NSPopUpButton>,
@@ -50,6 +51,7 @@ pub(super) struct Form {
     again: Retained<NSSwitch>,
     pub(super) text: Retained<NSTextView>,
     text_scroll: Retained<NSScrollView>,
+    text_title: Retained<NSTextField>,
     note: Retained<NSTextField>,
     criteria: Retained<NSTextView>,
     criteria_note: Retained<NSTextField>,
@@ -61,6 +63,9 @@ pub(super) struct Form {
     at: Retained<NSDatePicker>,
     time: Retained<NSDatePicker>,
     most: Retained<NSTextField>,
+    invalid: Retained<NSTextField>,
+    text_error: Retained<NSTextField>,
+    progress: Retained<NSProgressIndicator>,
     problem: Retained<NSTextField>,
     revert: Retained<NSButton>,
     save: Retained<NSButton>,
@@ -68,7 +73,13 @@ pub(super) struct Form {
 
 fn field(tab: &AutomationTab, text: &str, width: f64) -> Retained<NSTextField> {
     let field = NSTextField::textFieldWithString(&ns(text), tab.mtm());
-    build::fixed_width(&field, width);
+    let size = field.widthAnchor().constraintEqualToConstant(width);
+    size.setPriority(850.0);
+    size.setActive(true);
+    field
+        .widthAnchor()
+        .constraintGreaterThanOrEqualToConstant(width.min(120.0))
+        .setActive(true);
     // SAFETY: The tab keeps the field in its form, and the field its delegate as a zeroing weak reference.
     unsafe { field.setDelegate(Some(tab.as_field_delegate())) };
     field
@@ -96,9 +107,24 @@ fn text_view(tab: &AutomationTab, text: &str, height: f64) -> (Retained<NSTextVi
     scroll.setHasVerticalScroller(true);
     scroll.setBorderType(objc2_app_kit::NSBorderType::BezelBorder);
     scroll.setDocumentView(Some(&view));
-    build::fixed_width(&scroll, page::WIDTH);
+    scroll.setAutohidesScrollers(true);
     build::fixed_height(&scroll, height);
     (view, scroll)
+}
+
+/// A stack detaches hidden editors, removing their width constraints along with them.
+fn show_editor(editor: &NSScrollView, shown: bool) {
+    let returning = shown && editor.isHidden();
+    page::show(editor, shown);
+    if returning {
+        // SAFETY: The editor and its enclosing stack live on the main thread.
+        if let Some(stack) = unsafe { editor.superview() } {
+            editor
+                .widthAnchor()
+                .constraintEqualToAnchor(&stack.widthAnchor())
+                .setActive(true);
+        }
+    }
 }
 
 fn date_field(tab: &AutomationTab, elements: NSDatePickerElementFlags) -> Retained<NSDatePicker> {
@@ -208,6 +234,14 @@ impl Form {
         let first = |index: usize| index.saturating_sub(1);
         let mut form = Form {
             views: Vec::new(),
+            title: build::wrapping(
+                mtm,
+                if about.new {
+                    t("Neue Automation")
+                } else {
+                    t("Automation")
+                },
+            ),
             name: field(tab, &draft.name, FIELD),
             kind: page::popup(
                 mtm,
@@ -232,6 +266,7 @@ impl Form {
             again: page::switch(mtm, tab, sel!(ideAutomationChoice:), draft.again_at_limit),
             text,
             text_scroll,
+            text_title: build::wrapping(mtm, ""),
             note: page::note_field(mtm, "", page::WIDTH),
             criteria,
             criteria_note: page::note_field(
@@ -259,6 +294,9 @@ impl Form {
             at: clock_field(tab, draft.at),
             time: time_field(tab, draft.time),
             most: field(tab, &draft.most, 80.0),
+            invalid: page::problem(mtm),
+            text_error: page::problem(mtm),
+            progress: build::spinner(mtm, NSControlSize::Small),
             problem: page::problem(mtm),
             revert: build::push_button(
                 mtm,
@@ -270,6 +308,7 @@ impl Form {
             kinds,
             agents,
         };
+        form.again.setControlSize(NSControlSize::Mini);
         form.most.setPlaceholderString(Some(&ns(&LONGEST_RUN.to_string())));
         form.views = form.lay_out(tab, about);
         form
@@ -287,32 +326,32 @@ impl Form {
 
     fn lay_out(&self, tab: &AutomationTab, about: &About) -> Vec<Retained<NSView>> {
         let mtm = tab.mtm();
-        let title = if about.new {
-            t("Neue Automation")
-        } else {
-            t("Automation")
-        };
+        let title = page::heading_of(&self.title);
         set_label(&self.save, Some(t("Sichern")));
-        self.save.setKeyEquivalent(&ns("\r"));
-        let buttons = build::row(mtm, space::M, &[&build::spacer(mtm), &self.revert, &self.save]);
-        build::fixed_width(&buttons, page::WIDTH);
+        self.progress.setAccessibilityLabel(Some(&ns(t("Sichern"))));
+        let buttons = build::row(
+            mtm,
+            space::M,
+            &[&title, &build::spacer(mtm), &self.progress, &self.revert, &self.save],
+        );
         vec![
-            page::heading(mtm, title),
+            buttons.into_super(),
+            self.problem.retain().into_super().into_super(),
             self.work(mtm),
+            page::heading_of(&self.text_title),
             self.text_scroll.retain().into_super(),
+            self.text_error.retain().into_super().into_super(),
+            self.note.retain().into_super().into_super(),
             self.criteria_note.retain().into_super().into_super(),
             self.criteria_scroll.retain().into_super(),
-            self.note.retain().into_super().into_super(),
             page::heading(mtm, t("Zeitplan")),
             self.schedule(mtm, about),
             page::note(mtm, sleeps(about)),
-            self.problem.retain().into_super().into_super(),
-            buttons.into_super(),
         ]
     }
 
     fn work(&self, mtm: MainThreadMarker) -> Retained<NSView> {
-        page::grid(
+        page::flexible_grid(
             mtm,
             &[
                 Row::new(mtm, t("Name"), &self.name),
@@ -346,7 +385,7 @@ impl Form {
             Some(tf("In der Zeit des Servers, {}", &[&zone(about.offset)]))
         };
         let at = Row::new(mtm, t("Uhrzeit"), &self.at);
-        page::grid(
+        page::flexible_grid(
             mtm,
             &[
                 Row::new(mtm, t("Wiederholung"), &self.every),
@@ -401,7 +440,7 @@ impl Form {
     }
 
     /// Shows the rows that go with the chosen kind of work and schedule, and whether there is something to save.
-    pub(super) fn arrange(&self, draft: &Draft, saves: bool, new: bool) {
+    pub(super) fn arrange(&self, draft: &Draft, dirty: bool, waiting: bool) {
         let kind = draft.kind;
         page::show(&self.agent, kind == Kind::Prompt);
         page::show(&self.mode, draft.has_modes());
@@ -410,9 +449,10 @@ impl Form {
         page::show(&self.again, kind == Kind::Script);
         // The Software Factory has limits of its own.
         page::show(&self.most, matches!(kind, Kind::Prompt | Kind::Script));
-        page::show(&self.text_scroll, kind.has_text());
+        page::show(&self.text_title, kind.has_text());
+        show_editor(&self.text_scroll, kind.has_text());
         page::show(&self.criteria_note, kind == Kind::Order);
-        page::show(&self.criteria_scroll, kind == Kind::Order);
+        show_editor(&self.criteria_scroll, kind == Kind::Order);
         page::show(&self.minutes, draft.every == Every::Minutes);
         page::show(&self.days, draft.every == Every::Day);
         page::show(&self.day, draft.every == Every::Month);
@@ -424,16 +464,68 @@ impl Form {
             style::body()
         };
         ide_ui_common::ui_size::set_text_font(&self.text, &font);
-        self.text.setAccessibilityLabel(Some(&ns(kind.words())));
+        let title = match kind {
+            Kind::Prompt => t("Anweisungen"),
+            Kind::Script => t("Skript"),
+            Kind::Order => t("Ziel"),
+            Kind::Issues => "",
+        };
+        self.text_title.setStringValue(&ns(title));
+        self.text.setAccessibilityLabel(Some(&ns(title)));
         self.note.setStringValue(&ns(kind.note()));
-        self.save.setEnabled(saves);
-        self.revert.setEnabled(new || saves);
+        self.save.setEnabled(dirty && !waiting);
+        self.revert.setEnabled(dirty && !waiting);
+        build::spin(&self.progress, waiting);
+    }
+
+    /// The first save may have finished while the user was already editing again.
+    pub(super) fn saved(&self) {
+        self.title.setStringValue(&ns(t("Automation")));
+        self.revert.setTitle(&ns(t("Zurücksetzen")));
+    }
+
+    pub(super) fn invalid(&self, field: Field, why: &str) {
+        self.say(None);
+        let control: &NSView = match field {
+            Field::Name => &self.name,
+            Field::Text => &self.text,
+            Field::Days => &self.days,
+            Field::Minutes => &self.minutes,
+            Field::Time => &self.time,
+            Field::Duration => &self.most,
+        };
+        let message = if field == Field::Text {
+            &self.text_error
+        } else {
+            page::place_under(control, &self.invalid);
+            &self.invalid
+        };
+        if let Some(window) = control.window() {
+            window.makeFirstResponder(Some(control));
+        }
+        reveal(message, why);
     }
 
     pub(super) fn say(&self, problem: Option<&str>) {
-        self.problem.setStringValue(&ns(problem.unwrap_or("")));
-        page::show(&self.problem, problem.is_some());
+        for field in [&self.invalid, &self.text_error, &self.problem] {
+            if !field.isHidden() {
+                page::show(field, false);
+            }
+        }
+        if let Some(why) = problem {
+            reveal(&self.problem, why);
+        }
     }
+}
+
+fn reveal(field: &NSTextField, why: &str) {
+    field.setStringValue(&ns(why));
+    page::show(field, true);
+    if let Some(content) = field.window().and_then(|window| window.contentView()) {
+        content.layoutSubtreeIfNeeded();
+    }
+    field.scrollRectToVisible(field.bounds());
+    ide_ui_common::panel::announce(field.mtm(), why);
 }
 
 /// What becomes of a time the server's machine sleeps through.

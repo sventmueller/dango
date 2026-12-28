@@ -46,3 +46,44 @@ pub fn window_closed(state: &State, window: Workspace) {
     }
     state.panels.detach(window);
 }
+
+fn choose_order(
+    target: &objc2::runtime::AnyObject,
+    view: &objc2_app_kit::NSView,
+    rect: objc2_foundation::NSRect,
+    run: &ide_automations::Run,
+) {
+    use objc2::MainThreadOnly;
+    let menu = objc2_app_kit::NSMenu::new(view.mtm());
+    add_orders(target, &menu, run);
+    let y = if view.isFlipped() {
+        rect.origin.y + rect.size.height
+    } else {
+        rect.origin.y
+    };
+    menu.popUpMenuPositioningItem_atLocation_inView(None, objc2_foundation::NSPoint::new(rect.origin.x, y), Some(view));
+}
+
+/// Each entry keeps the order id it was built for even if the next poll changes the list.
+fn add_orders(target: &objc2::runtime::AnyObject, menu: &objc2_app_kit::NSMenu, run: &ide_automations::Run) {
+    use ide_ui_common::util::{item, ns, set_target};
+    use objc2::MainThreadOnly;
+    let mtm = menu.mtm();
+    for order in &run.orders {
+        let entry = item(mtm, &order.title, Some(objc2::sel!(ideAutomationOrder:)), "");
+        // SAFETY: Each menu item retains the NSString that open_order reads back.
+        unsafe { entry.setRepresentedObject(Some(&ns(&order.id))) };
+        set_target(&entry, target);
+        menu.addItem(&entry);
+    }
+}
+
+fn open_order(window: Workspace, sender: Option<&objc2::runtime::AnyObject>) {
+    if let Some(entry) = sender.and_then(|s| s.downcast_ref::<objc2_app_kit::NSMenuItem>())
+        && let Some(id) = entry
+            .representedObject()
+            .and_then(|s| s.downcast::<objc2_foundation::NSString>().ok())
+    {
+        host::host().show_order(window.id(), &id.to_string());
+    }
+}

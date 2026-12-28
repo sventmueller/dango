@@ -107,7 +107,7 @@ define_class!(
         #[unsafe(method(ideAutomationOpenRow:))]
         fn open_row_action(&self, _sender: Option<&AnyObject>) {
             guarded((), || {
-                if let Some(subject) = self.views().and_then(|views| self.subject_at(views.table.clickedRow())) {
+                if let Some(subject) = self.chosen() {
                     self.open(&subject);
                 }
             });
@@ -120,6 +120,11 @@ define_class!(
                     self.open(&subject);
                 }
             });
+        }
+
+        #[unsafe(method(ideAutomationOrder:))]
+        fn order_action(&self, sender: Option<&AnyObject>) {
+            guarded((), || crate::open_order(self.ivars().window, sender));
         }
 
         #[unsafe(method(ideAutomationSeen:))]
@@ -392,7 +397,7 @@ impl AutomationPanel {
                 }
             }
             Err(why) => {
-                me.reload();
+                me.reload(me.views().and_then(|views| me.subject_at(views.table.selectedRow())));
                 me.tell(t("Das hat der Server nicht ausgeführt"), &why.0);
             }
         });
@@ -427,8 +432,8 @@ impl AutomationPanel {
         ivars
             .window
             .set_symbol_status(Panel::Automation, lines::status(&rows).as_deref());
-        let same = ivars.rows.replace(rows.clone()) == rows;
         let Some(views) = self.views() else { return };
+        let selection = self.subject_at(views.table.selectedRow());
         let problem = ivars.problem.borrow().clone();
         let note = (problem.clone())
             .or_else(|| paused.then(|| t("Alle Automationen dieses Servers sind pausiert.").to_owned()))
@@ -448,20 +453,23 @@ impl AutomationPanel {
         set_label(&views.pause, Some(words));
         views.pause.setEnabled(read && problem.is_none());
         let caught_up = ivars.held.catch_up(&views.table);
-        if !ivars.held.holds(&views.table) && (!same || caught_up) {
-            self.reload();
+        // Keep the table's indices bound to the displayed rows until the reload actually happens.
+        if !ivars.held.holds(&views.table) && (caught_up || *ivars.rows.borrow() != rows) {
+            ivars.rows.replace(rows);
+            self.reload(selection);
         }
     }
 
-    fn reload(&self) {
-        if let Some(views) = self.views() {
-            let selected = views.table.selectedRow();
-            views.table.reloadData();
-            if selected >= 0 && selected < views.table.numberOfRows() {
-                let selected = usize::try_from(selected).unwrap_or(0);
-                let set = objc2_foundation::NSIndexSet::indexSetWithIndex(selected);
-                views.table.selectRowIndexes_byExtendingSelection(&set, false);
-            }
+    fn reload(&self, selection: Option<Subject>) {
+        let Some(views) = self.views() else { return };
+        let selected = selection.and_then(|subject| lines::position(&self.ivars().rows.borrow(), &subject));
+        views.table.reloadData();
+        if let Some(selected) = selected {
+            let set = objc2_foundation::NSIndexSet::indexSetWithIndex(selected);
+            views.table.selectRowIndexes_byExtendingSelection(&set, false);
+        } else {
+            // SAFETY: AppKit permits a nil sender for this action.
+            unsafe { views.table.deselectAll(None) };
         }
     }
 
@@ -531,6 +539,17 @@ impl AutomationPanel {
         let run = entry.needs.iter().find(|run| run.started == started);
         let shown = run.is_some_and(|run| match run.need {
             Some(Need::Question | Need::Acceptance) => {
+                if run.orders.len() > 1
+                    && let Some(views) = self.views()
+                {
+                    let table = &views.table;
+                    let row = table.clickedRow();
+                    let row = if row >= 0 { row } else { table.selectedRow() };
+                    if row >= 0 {
+                        crate::choose_order(self, table, table.rectOfRow(row), run);
+                        return true;
+                    }
+                }
                 (run.orders.first()).is_some_and(|order| host().show_order(window.id(), &order.id))
                     || (run.tab.as_ref()).is_some_and(|tab| host().show_tab(window.id(), tab))
             }
