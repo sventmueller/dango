@@ -562,6 +562,15 @@ fn gitlab_retries_and_plays_a_job_starts_a_pipeline_and_lists_merge_requests_and
 }
 
 #[test]
+fn a_truncated_list_cannot_decide_the_oldest_release() {
+    let url = format!("{GITHUB}/issues?state=open&labels=factory&sort=created&direction=asc&per_page=50");
+    let link = format!("<{url}>; rel=\"next\"");
+    let recorded = Recorded::new().answer(Method::Get, &url, 200, "[]", &[("link", &link)]);
+    let (client, _) = github(recorded, Some("t"));
+    assert!(matches!(client.labelled_issues("factory"), Err(Error::Decode(_))));
+}
+
+#[test]
 fn github_reads_an_issue_with_text_and_labels_and_a_label_s_open_issues_without_pull_requests() {
     let (client, recorded) = github(
         Recorded::new()

@@ -28,9 +28,12 @@ impl Leitstand {
         if self.shared.borrow().quitting && !matches!(kind, InputKind::Quit) {
             return;
         }
-        if let InputKind::NewOrder { id, .. } = &kind {
+        let incoming = if let InputKind::NewOrder { id, .. } = &kind {
             self.arriving.borrow_mut().remove(id);
-        }
+            Some(id.clone())
+        } else {
+            None
+        };
         let at = self.clock.now();
         let step = {
             let mut folders = self.folders.borrow_mut();
@@ -45,6 +48,13 @@ impl Leitstand {
             }
             step
         };
+        if let Some(id) = incoming
+            && !step.log.iter().any(|entry| entry.order == id)
+            && let Some(state) = self.intake.borrow_mut().folders.get_mut(root)
+            && let Some(url) = state.claimed.remove(&id)
+        {
+            state.refused.insert(id, url);
+        }
         let ended = learned::ended(&step.log);
         self.after(cx, root, step);
         self.folders.stop_setups(root);
@@ -68,6 +78,18 @@ impl Leitstand {
         let Some(project) = self.folders.borrow().get(root).map(|f| f.project.clone()) else {
             return;
         };
+        let claims: Vec<_> = self
+            .intake
+            .borrow()
+            .folders
+            .get(root)
+            .map(|state| {
+                log.iter()
+                    .filter(|entry| entry.seq == 0)
+                    .filter_map(|entry| Some((entry.order.clone(), state.claimed.get(&entry.order)?.clone())))
+                    .collect()
+            })
+            .unwrap_or_default();
         let groups = store::group(&project, &log);
         let unwritten = store::Appended {
             failed: groups.iter().map(store::Group::failure).collect(),
@@ -78,6 +100,7 @@ impl Leitstand {
         let back = self.back();
         let queued = ide_core::lane::DISK.try_run(move || {
             let appended = store::append_all(&groups);
+            super::intake::commit_claims(&project, claims, &appended);
             let effects = effects_for_job;
             back.deliver(Delivery::Logs(root_for_job, LogNews::Written { effects, appended }));
         });

@@ -1,9 +1,9 @@
 //! Automatic intake from issues (E176, E190, R63): while the app runs, the open issues of each trusted folder whose
 //! workflow file names an intake label and allowed authors, and whose loosening the user confirmed on this Mac, are
 //! read every few minutes through the CI panel's client and token. Each new issue of an allowed author with the label
-//! that a maintainer released (E600) becomes an order once: the issues taken are kept beside the folder's logs before their orders are handed over, so
-//! after a restart none is taken twice. A rate limit holds the folder's reads until the service says. Nothing is
-//! written to GitHub or GitLab (O2).
+//! that a maintainer released (E600) becomes an order once: the first durable order log commits the claim. A restart
+//! restores those orders even if the separate index was not updated yet. A rate limit holds the folder's reads
+//! until the service says. Nothing is written to GitHub or GitLab (O2).
 //!
 //! The same reads, and a read of the one issue when its order's tab opens, tell the factory when the issue of an open
 //! order reads differently from what the order froze; the order changes only once the user takes the change over.
@@ -13,7 +13,6 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use ide_core::explain::Explained;
 use ide_factory::intake::{IssueOrigin, issue_order, wanted};
 use ide_factory::options::{NewOrder, check_new_order};
 use ide_factory::release::IssueRelease;
@@ -22,11 +21,9 @@ use ide_factory::{InputKind, Order, OrderId};
 use serde::{Deserialize, Serialize};
 
 use super::issue_reads::Intake;
-use super::not_run::NotRun;
 use super::releases::{self, Judged, Look, Releases};
-use super::reply::Reply;
 use super::state::Folders;
-use super::{Back, Command, Leitstand, forge, store};
+use super::{Back, Leitstand, forge, store};
 use crate::Host;
 
 /// How often the issues are read; modest, since every read counts against the service's rate limit.
@@ -171,12 +168,12 @@ impl Leitstand {
     pub(super) fn known_issues(&self, root: &Path) -> BTreeSet<String> {
         let mut known = self.folders.issues_of(root);
         if let Some(state) = self.intake.borrow().folders.get(root) {
-            known.extend(state.claimed.iter().cloned());
+            known.extend(state.claimed.values().cloned());
         }
         known
     }
 
-    /// Takes in the new issues `read` found for `root`; the issues it takes are kept before their orders start.
+    /// Takes in the new issues `read` found for `root`; the orders reserve their issues until the factory answers.
     fn intake_read(&self, cx: &dyn Host, root: &Path, mut read: Option<Read>) {
         let failure = {
             let mut intake = self.intake.borrow_mut();
@@ -209,55 +206,21 @@ impl Leitstand {
         if orders.is_empty() {
             return;
         }
-        let asked = root.to_path_buf();
-        self.claim_issues(root, pages(&orders), taken, move |cx, kept| {
-            if kept.is_ok() {
-                for order in orders {
-                    cx.leitstand().command(cx, &asked, Command::New(order));
-                }
-            }
-        });
+        for order in orders {
+            self.start_issue(root, order);
+        }
     }
 
-    /// Keeps `issues`, by their page, beside those `taken`, on disk before `then` may start their orders; it hears
-    /// why they were not kept. From now on no other read takes them.
-    pub(super) fn claim_issues(
-        &self,
-        root: &Path,
-        issues: Vec<String>,
-        mut taken: BTreeSet<String>,
-        then: impl FnOnce(&dyn Host, Result<(), Explained>) + Send + 'static,
-    ) {
-        let Some(project) = self.folders.borrow().get(root).map(|f| f.project.clone()) else {
-            return;
-        };
-        {
+    /// The main thread reserves the page before the asynchronous git read. A refusal releases it.
+    pub(super) fn start_issue(&self, root: &Path, order: NewOrder) -> OrderId {
+        let id = self.order_id(root);
+        if let Some(issue) = &order.issue {
             let mut intake = self.intake.borrow_mut();
-            let claimed = &mut intake.folders.entry(root.to_path_buf()).or_default().claimed;
-            claimed.extend(issues.iter().cloned());
-            taken.extend(claimed.iter().cloned());
+            let state = intake.folders.entry(root.to_path_buf()).or_default();
+            state.claimed.insert(id.clone(), issue.url.clone());
         }
-        let (root, back) = (root.to_path_buf(), self.back());
-        let ended = move |kept: Result<(), Explained>| {
-            back.with(|cx| {
-                if let Err(why) = &kept {
-                    ide_core::diag::report("keeping the issues taken in", why);
-                    let mut intake = cx.leitstand().intake.borrow_mut();
-                    if let Some(state) = intake.folders.get_mut(&root) {
-                        state.claimed.retain(|url| !issues.contains(url));
-                    }
-                }
-                then(cx, kept);
-            });
-        };
-        let ended = Reply::new(
-            Box::new(move |kept| ide_core::main_thread::main_soon(move || ended(kept))),
-            Err(Explained::of(&NotRun::Lost)),
-        );
-        // Without a place on the lane the answer is dropped, which says so.
-        let _ = ide_core::lane::DISK.try_run(move || {
-            ended.give(save_taken(&project, taken).map_err(|error| Explained::of(&error)));
-        });
+        self.new_order_as(root, id.clone(), order);
+        id
     }
 }
 
@@ -421,10 +384,27 @@ impl Leitstand {
     }
 }
 
-/// The pages of the issues `orders` come from.
-pub(super) fn pages(orders: &[NewOrder]) -> Vec<String> {
-    let urls = orders.iter().filter_map(|o| o.issue.as_ref());
-    urls.map(|issue| issue.url.clone()).collect()
+pub(super) fn commit_claims(
+    project: &Path,
+    claims: impl IntoIterator<Item = (OrderId, String)>,
+    appended: &store::Appended,
+) {
+    for (id, url) in claims {
+        if appended.written.iter().any(|(order, _)| *order == id)
+            && let Err(error) = remember(project, url)
+        {
+            ide_core::diag::report("keeping the issues taken in", error);
+        }
+    }
+}
+
+/// Merge on the serial disk lane. Never write the stale snapshot from before the network read.
+pub(super) fn remember(project: &Path, url: String) -> std::io::Result<()> {
+    let mut taken = load_taken(project)?;
+    if taken.insert(url) {
+        save_taken(project, taken)?;
+    }
+    Ok(())
 }
 
 /// The order `issue` makes under `release`.
@@ -470,6 +450,25 @@ pub(crate) mod selftest_probe;
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_durable_orders_commit_their_pages() {
+        let project = ide_core::testing::scratch("leitstand-durable");
+        let a = OrderId("a".into());
+        let b = OrderId("b".into());
+        let claims = [(a.clone(), "one".into()), (b.clone(), "two".into())];
+        let written = store::Appended {
+            written: vec![(a, 1)],
+            refused: vec![b],
+            ..Default::default()
+        };
+        remember(&project, "earlier".into()).unwrap();
+        commit_claims(&project, claims, &written);
+        assert_eq!(
+            load_taken(&project).unwrap(),
+            BTreeSet::from(["earlier".into(), "one".into()])
+        );
+    }
 
     #[test]
     fn a_damaged_record_of_taken_issues_is_not_an_empty_one() {

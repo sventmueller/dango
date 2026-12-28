@@ -4285,5 +4285,7 @@
 "Titel oder Text haben sich geändert, seit das Label gesetzt wurde." = "The title or text has changed since the label was set.";
 "Titel und Beschreibung stammen aus Issue #{}. Der Text geht als Fremdtext an den Agenten. Mit dem Start gibst du das Issue so, wie es hier steht, zur Umsetzung frei." = "The title and description come from issue #{}. The text goes to the agent as foreign text. Starting releases the issue for work as it reads here.";
 "Von dir freigegeben" = "Released by you";
+"Die Software Factory hat den Auftrag abgelehnt." = "The Software Factory refused the order.";
+"Die Rolle deines Kontos konnte nicht geprüft werden. Versuche die Freigabe erneut." = "Your account role could not be verified. Try releasing the issue again.";
 "Welche Rolle die Person hat, die das Label gesetzt hat, ist nicht bekannt." = "It is not known which role the person who set the label has.";
 "Wer das Label gesetzt hat, ist nicht bekannt." = "It is not known who set the label.";

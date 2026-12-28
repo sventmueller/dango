@@ -13,7 +13,7 @@ use ide_factory::release::IssueRelease;
 use ide_factory::workflow::IssueIntake;
 use ide_factory::workflow::rules::Loosening;
 
-use super::intake::{kept_releases, load_taken, pages, released_order};
+use super::intake::{kept_releases, load_taken, released_order};
 use super::not_run::NotRun;
 use super::releases::{self, Judged, Look};
 use super::reply::Reply;
@@ -47,7 +47,6 @@ fn lost() -> String {
 struct Found {
     /// The oldest release first.
     released: Vec<(Issue, IssueRelease)>,
-    taken: BTreeSet<String>,
     judged: Judged,
     stopped: Option<ide_ci::Error>,
 }
@@ -86,10 +85,13 @@ fn find_released(
         match client.labelled_issues(&intake.label) {
             Ok(issues) => {
                 for issue in issues {
+                    if look.stopped.is_some() {
+                        break;
+                    }
                     let seen = released.iter().any(|(other, _)| other.url() == issue.url());
                     if new(issue.url())
                         && !seen
-                        && let Ok(release) = look.release(&issue)
+                        && let Ok(release) = look.release_for_batch(&issue)
                     {
                         released.push((issue, release));
                     }
@@ -102,7 +104,6 @@ fn find_released(
     released.sort_by_key(|(issue, release)| (release.at, issue.number()));
     Ok(Found {
         released,
-        taken,
         judged,
         stopped,
     })
@@ -367,6 +368,11 @@ impl Leitstand {
             }
         };
         self.looked(root, found.judged, found.stopped.as_ref());
+        if let Some(error) = found.stopped {
+            return done.give(nothing(NoOrder::Failed {
+                message: failed(&error),
+            }));
+        }
         // Another call may have made an order while the service was asked.
         if let Err(why) = self.may_make(root, automation) {
             return done.give(nothing(why));
@@ -384,44 +390,39 @@ impl Leitstand {
             })
             .collect();
         if orders.is_empty() {
-            return done.give(nothing(match &found.stopped {
-                Some(error) => NoOrder::Failed { message: failed(error) },
-                None => NoOrder::NothingReleased,
-            }));
+            return done.give(nothing(NoOrder::NothingReleased));
         }
-        // An issue counts as taken once it is kept, so an order that may not start is refused before.
+        // Validate the entire batch before starting any git reads. No asynchronous gap between
+        // validation and reservation. A later factory refusal is visible through order_states.
         if let Some(why) = orders.iter().find_map(|order| self.may_start(root, order).err()) {
             return done.give(nothing(why));
         }
-        let asked = root.to_path_buf();
-        self.claim_issues(root, pages(&orders), found.taken, move |cx, kept| {
-            if let Err(Explained(message)) = kept {
-                return done.give(Made::Nothing {
-                    why: NoOrder::Failed { message },
-                });
-            }
-            let mut made = Vec::new();
-            let mut refused = None;
-            for order in orders {
-                match cx.leitstand().make_one(cx, &asked, order) {
-                    Ok(order) => made.push(order),
-                    Err(why) => refused = Some(why),
-                }
-            }
-            done.give(match refused {
-                Some(why) if made.is_empty() => Made::Nothing { why },
-                _ => Made::Orders { orders: made },
-            });
-        });
+        let orders = orders
+            .into_iter()
+            .map(|order| MadeOrder {
+                title: order.title.trim().to_owned(),
+                id: self.start_issue(root, order),
+            })
+            .collect();
+        done.give(Made::Orders { orders });
     }
 
-    /// Where the orders `ids` of `root` stand; one that was deleted or refused when it came in is left out. `None`
+    /// Where the orders `ids` of `root` stand; deleted orders are left out. `None`
     /// while the folder has no factory.
     pub fn order_states(&self, root: &Path, ids: &[OrderId]) -> Option<Vec<OrderState>> {
         let folders = self.folders.borrow();
         let factory = &folders.get(root)?.factory;
         let arriving = self.arriving.borrow();
+        let intake = self.intake.borrow();
         let state = |id: &OrderId| {
+            if let Some(url) = intake.folders.get(root).and_then(|state| state.refused.get(id)) {
+                return Some(OrderState {
+                    id: id.clone(),
+                    title: url.clone(),
+                    standing: crate::model::automation::OrderStanding::Failed,
+                    reason: splat_i18n::t("Die Software Factory hat den Auftrag abgelehnt.").into(),
+                });
+            }
             let coming = || arriving.get(id).map(|a| OrderState::arriving(id, &a.title));
             factory.order(id).map(OrderState::of).or_else(coming)
         };

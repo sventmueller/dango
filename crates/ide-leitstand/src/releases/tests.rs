@@ -77,17 +77,19 @@ fn a_label_counts_only_when_everything_about_it_is_known_and_fits() {
 }
 
 #[test]
-fn a_click_counts_unless_the_account_is_known_to_be_below_maintainer() {
+fn a_click_requires_a_confirmed_maintainer() {
     let issue = issue("Crash", "Fix it.", "open");
     let hash = state_hash("Crash", "Fix it.");
     let account = |standing| Account {
         name: Some("sam".into()),
         standing,
     };
-    for standing in [Standing::Maintainer, Standing::Unknown] {
-        let release = click(&issue, URL, &hash, &account(standing), 7).unwrap();
-        assert_eq!((release.by.as_deref(), release.how), (Some("sam"), ReleaseHow::Click));
-    }
+    assert!(matches!(
+        click(&issue, URL, &hash, &account(Standing::Unknown), 7),
+        Err(ReleaseRefusal::Failed { .. })
+    ));
+    let release = click(&issue, URL, &hash, &account(Standing::Maintainer), 7).unwrap();
+    assert_eq!((release.by.as_deref(), release.how), (Some("sam"), ReleaseHow::Click));
     assert_eq!(
         click(&issue, URL, &hash, &account(Standing::Below), 7),
         Err(ReleaseRefusal::BelowMaintainer { by: Some("sam".into()) })
@@ -174,8 +176,12 @@ fn a_look_asks_about_a_label_only_where_it_may_count_and_not_twice_for_an_unchan
     intake.label_releases = true;
     let mut look = Look::new(&client, Some(&intake), &kept, Judged::default(), 1000);
     assert_eq!(look.release(&issue), Err(NotReleased::BelowMaintainer));
-    let asked = recorded.asked().len();
     let judged = look.judged;
+    let mut batch = Look::new(&client, Some(&intake), &kept, Judged::default(), 1000);
+    batch.asked = MOST;
+    assert_eq!(batch.release(&issue), Err(NotReleased::NotAsked));
+    assert_eq!(batch.release_for_batch(&issue), Err(NotReleased::BelowMaintainer));
+    let asked = recorded.asked().len();
     let mut look = Look::new(&client, Some(&intake), &kept, judged.clone(), 1000 + HOLDS - 1);
     assert_eq!(look.release(&issue), Err(NotReleased::BelowMaintainer));
     assert_eq!(recorded.asked().len(), asked, "nothing changed");

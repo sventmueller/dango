@@ -103,6 +103,27 @@ impl Client {
         what: &str,
         read: impl Fn(&Response) -> Result<Vec<T>>,
     ) -> Result<Vec<T>> {
+        self.collect_pages(enough, url, what, read, false)
+    }
+
+    /// A partial list cannot establish which issue was released first.
+    pub(crate) fn complete_pages<T>(
+        &self,
+        url: &str,
+        what: &str,
+        read: impl Fn(&Response) -> Result<Vec<T>>,
+    ) -> Result<Vec<T>> {
+        self.collect_pages(usize::MAX, url, what, read, true)
+    }
+
+    fn collect_pages<T>(
+        &self,
+        enough: usize,
+        url: &str,
+        what: &str,
+        read: impl Fn(&Response) -> Result<Vec<T>>,
+        complete: bool,
+    ) -> Result<Vec<T>> {
         let mut items = Vec::new();
         let mut next = Some(url.to_string());
         for _ in 0..MAX_PAGES {
@@ -113,9 +134,20 @@ impl Client {
                 items.truncate(enough);
                 break;
             }
-            next = http::next_page(&response)
+            let link = http::next_page(&response);
+            next = link
+                .as_ref()
                 .filter(|page| same_origin(page, &self.forge.api))
+                .cloned()
                 .or_else(|| http::next_numbered_page(&url, &response));
+            if complete && link.is_some() && next.is_none() {
+                return Err(Error::Decode(format!("unreachable next page of {what}")));
+            }
+        }
+        if complete && next.is_some() {
+            return Err(Error::Decode(format!(
+                "incomplete list of {what} after {MAX_PAGES} pages"
+            )));
         }
         Ok(items)
     }

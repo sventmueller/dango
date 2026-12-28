@@ -110,8 +110,23 @@ pub(super) fn judge(issue: &Issue, evidence: &LabelEvidence) -> Result<IssueRele
     }
 }
 
-/// The user's click on `issue`, which they saw at `url` in the state `hash`: their release at wall-clock `at`, unless
-/// their account is known to be below maintainer. An account the service does not tell is taken at its word.
+/// Only a confirmed role may replace the manual approval of an issue.
+pub(super) fn maintainer(account: &Account) -> Result<(), ReleaseRefusal> {
+    match account.standing {
+        Standing::Maintainer => Ok(()),
+        Standing::Below => Err(ReleaseRefusal::BelowMaintainer {
+            by: account.name.clone(),
+        }),
+        Standing::Unknown => Err(ReleaseRefusal::Failed {
+            message: splat_i18n::t(
+                "Die Rolle deines Kontos konnte nicht geprüft werden. Versuche die Freigabe erneut.",
+            )
+            .into(),
+        }),
+    }
+}
+
+/// The user's click on `issue`, which they saw at `url` in the state `hash`.
 pub(super) fn click(
     issue: &Issue,
     url: &str,
@@ -125,10 +140,7 @@ pub(super) fn click(
     if state_hash(issue.title(), issue.body()) != hash {
         return Err(ReleaseRefusal::TextChanged);
     }
-    if account.standing == Standing::Below {
-        let by = account.name.clone();
-        return Err(ReleaseRefusal::BelowMaintainer { by });
-    }
+    maintainer(account)?;
     let by = account.name.as_deref();
     Ok(IssueRelease::new(
         by,
@@ -220,6 +232,15 @@ impl<'a> Look<'a> {
             asked: 0,
             stopped: None,
         }
+    }
+
+    /// The oldest release can be anywhere in the service's list. Only a background batch
+    /// continues past the interactive budget, stopping on the first service error.
+    pub(super) fn release_for_batch(&mut self, issue: &Issue) -> Result<IssueRelease, NotReleased> {
+        if self.asked == MOST {
+            self.asked = 0;
+        }
+        self.release(issue)
     }
 
     /// The release of `issue`: the user's, else its label's where the project takes that for one.

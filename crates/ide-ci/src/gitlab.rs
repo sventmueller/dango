@@ -266,7 +266,7 @@ pub(crate) fn labelled_issues(client: &Client, label: &str) -> Result<Vec<Issue>
         project_url(client),
         encode(label)
     );
-    client.pages(&url, "issues", |response| {
+    client.complete_pages(&url, "issues", |response| {
         let raw: Vec<RawIssue> = http::json(response)?;
         Ok(raw.into_iter().map(RawIssue::issue).collect())
     })

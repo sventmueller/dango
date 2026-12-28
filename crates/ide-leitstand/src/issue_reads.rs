@@ -25,7 +25,8 @@ pub(super) struct FolderIntake {
     /// The orders whose issue is being read again.
     pub(super) checking: BTreeSet<OrderId>,
     /// The issues whose orders are on their way, which the record of taken ones on disk may not name yet.
-    pub(super) claimed: BTreeSet<String>,
+    pub(super) claimed: BTreeMap<OrderId, String>,
+    pub(super) refused: BTreeMap<OrderId, String>,
     pub(super) judged: Judged,
 }
 

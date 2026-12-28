@@ -163,12 +163,13 @@ fn starting_a_draft_from_an_issue_needs_the_role_only_where_it_replaces_the_appr
     };
     for (standing, needed, want) in [
         (Standing::Maintainer, true, Ok(Some("sam"))),
-        (Standing::Unknown, true, Ok(Some("sam"))),
+        (Standing::Unknown, true, Err(())),
+        (Standing::Unknown, false, Ok(None)),
         (Standing::Below, true, Err(())),
         (Standing::Below, false, Ok(None)),
     ] {
         let got = released(draft.clone(), needed, &account(standing), 9);
-        let got = got.map(by).map_err(|why| assert!(why.0.contains("sam"), "{why}"));
+        let got = got.map(by).map_err(|why| assert!(!why.0.is_empty()));
         assert_eq!(got, want.map(|name| name.map(str::to_string)), "{standing:?} {needed}");
     }
 }

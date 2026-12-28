@@ -338,7 +338,7 @@ pub(crate) fn labelled_issues(client: &Client, label: &str) -> Result<Vec<Issue>
         repo(client),
         encode(label)
     );
-    read_issues(client, &url)
+    client.complete_pages(&url, "issues", texts)
 }
 
 /// The open issues with their text, last changed first.

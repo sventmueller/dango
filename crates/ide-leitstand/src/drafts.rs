@@ -6,11 +6,10 @@
 use std::io;
 use std::path::{Component, Path, PathBuf};
 
-use crate::model::automation::ReleaseRefusal;
 use crate::model::draft::KeptFile;
 use crate::model::draft::{Draft, DraftFile};
 use crate::model::words;
-use ide_ci::{Account, Standing};
+use ide_ci::Account;
 use ide_core::explain::{Explain, Explained};
 use ide_factory::options::{Attachment, OptionProblem};
 use ide_factory::order_files::{self, Source};
@@ -258,19 +257,13 @@ pub fn start_draft(leitstand: &Leitstand, root: &Path, draft: Draft) {
     );
 }
 
-/// `draft` with its issue released by the user's `account`; without the release where the account is known to be below
-/// maintainer, or why it may not start where the order needs one.
+/// Only a confirmed maintainer releases the issue. Other accounts can use the full workflow with G1.
 fn released(draft: Draft, needed: bool, account: &Account, at: u64) -> Result<Draft, Explained> {
-    if account.standing != Standing::Below {
-        return Ok(draft.released(account.name.as_deref(), at));
+    match super::releases::maintainer(account) {
+        Ok(()) => Ok(draft.released(account.name.as_deref(), at)),
+        Err(why) if needed => Err(Explained(words::release_refusal(&why))),
+        Err(_) => Ok(draft),
     }
-    if needed {
-        let by = account.name.clone();
-        return Err(Explained(words::release_refusal(&ReleaseRefusal::BelowMaintainer {
-            by,
-        })));
-    }
-    Ok(draft)
 }
 
 fn freeze_files(leitstand: &Leitstand, root: PathBuf, project: PathBuf, draft: Draft, order: OrderId, owed: Owed) {

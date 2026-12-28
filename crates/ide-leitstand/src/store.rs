@@ -73,7 +73,21 @@ pub(super) fn delete_order(project: &Path, order: &OrderId) -> io::Result<()> {
         Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(()),
         other => other,
     };
-    gone(std::fs::remove_file(log_file(project, order)))?;
+    // If the server stopped between appending Created and updating intake.json, the restored
+    // order kept the page out of intake. Preserve that protection before removing its log.
+    let log = log_file(project, order);
+    if log.try_exists()? {
+        use std::io::BufRead;
+        let mut first = String::new();
+        std::io::BufReader::new(std::fs::File::open(&log)?).read_line(&mut first)?;
+        if let Some(entry) = ide_factory::log::read(&first).entries.first()
+            && let ide_factory::event::Event::Created { options, .. } = &entry.event
+            && let Some(issue) = options.issue.as_ref().filter(|issue| issue.release().is_some())
+        {
+            super::intake::remember(project, issue.url.clone())?;
+        }
+    }
+    gone(std::fs::remove_file(log))?;
     gone(std::fs::remove_file(spec_file(project, order)))?;
     gone(std::fs::remove_dir_all(frozen(project, order)))?;
     ide_factory::order_files::remove_dir(&attachments(project, order))?;
