@@ -147,37 +147,62 @@ impl Book {
     /// The automations `file` keeps, which takes every change from now on; a run the server's end cut off failed, but
     /// one whose orders the Software Factory takes up again goes on.
     pub fn open(file: PathBuf, now: u64) -> std::io::Result<Book> {
+        Self::open_reporting(file, now, |_, _| {})
+    }
+
+    /// Reports each automation disabled during recovery once the recovered file is durable.
+    pub fn open_reporting(file: PathBuf, now: u64, mut disabled: impl FnMut(&str, &str)) -> std::io::Result<Book> {
+        let mut stopped = Vec::new();
         let (paused, mut kept) = match atomic_write::read_json(&file)? {
             Some(Stored::List(kept)) => (false, kept),
             Some(Stored::Book { paused, automations }) => (paused, automations),
             None => (false, Vec::new()),
         };
+        let mut recovered = false;
         for kept in &mut kept {
             kept.runs.extend(kept.last.take());
+            let interrupted = kept
+                .runs
+                .last()
+                .is_some_and(|run| run.is_running() && run.orders.is_empty());
             let cut_off = |run: &&mut Run| run.is_running() && run.orders.is_empty();
             for run in kept.runs.iter_mut().filter(cut_off) {
                 let why = t("Der Server wurde währenddessen beendet.").to_owned();
                 *run = run.clone().ended(now, Outcome::Failed, why);
                 run.need = Some(Need::Failure);
+                recovered = true;
+            }
+            if interrupted && kept.count(Outcome::Failed, Some(Need::Failure)) {
+                stopped.push((kept.automation.id.clone(), kept.automation.name.clone()));
             }
         }
-        Ok(Book {
+        let book = Book {
             file: Some(file),
             kept,
             paused,
-        })
+        };
+        if recovered {
+            book.write()?;
+        }
+        for (id, name) in stopped {
+            disabled(&id, &name);
+        }
+        Ok(book)
+    }
+
+    fn write(&self) -> std::io::Result<()> {
+        let Some(file) = &self.file else { return Ok(()) };
+        atomic_write::write_json(
+            file,
+            &Written {
+                paused: self.paused,
+                automations: &self.kept,
+            },
+        )
     }
 
     fn save(&self) {
-        if let Some(file) = &self.file
-            && let Err(why) = atomic_write::write_json(
-                file,
-                &Written {
-                    paused: self.paused,
-                    automations: &self.kept,
-                },
-            )
-        {
+        if let Err(why) = self.write() {
             ide_core::diag::report("keeping the automations", why);
         }
     }
@@ -399,6 +424,29 @@ impl Book {
             .collect()
     }
 
+    /// After acceptance, surface a failed sibling even if the user deleted its order in the meantime.
+    /// Only a new failure of the latest run may change the consecutive failure count.
+    pub fn settle_orders(&mut self, id: &str, started: u64, failure: Option<String>) -> bool {
+        let Some(kept) = self.find(id) else { return false };
+        let latest = kept.runs.last().is_some_and(|run| run.started == started);
+        let Some(run) = kept
+            .runs
+            .iter_mut()
+            .rfind(|run| run.started == started && run.need == Some(Need::Acceptance))
+        else {
+            return false;
+        };
+        let new_failure = failure.is_some() && run.outcome != Outcome::Failed;
+        if let Some(reason) = failure {
+            run.outcome = Outcome::Failed;
+            run.output = tail(&reason, OUTPUT).to_owned();
+        }
+        run.need = (run.outcome == Outcome::Failed).then_some(Need::Failure);
+        let disabled = latest && new_failure && kept.count(Outcome::Failed, Some(Need::Failure));
+        self.save();
+        disabled
+    }
+
     /// The run of `id` that began at `started` wants `need` of the user now, or nothing.
     pub fn wants(&mut self, id: &str, started: u64, need: Option<Need>) {
         let run = (self.find(id)).and_then(|kept| kept.runs.iter_mut().rfind(|run| run.started == started));
@@ -438,7 +486,7 @@ impl Kept {
     /// Counts how the last run ended; whether it was one failure too many, which switches the automation off. A
     /// failure before a run that worked, or before another failure, no longer waits for the user.
     fn count(&mut self, outcome: Outcome, need: Option<Need>) -> bool {
-        let fails = need == Some(Need::Failure);
+        let fails = outcome == Outcome::Failed || need == Some(Need::Failure);
         if outcome != Outcome::Done && !fails {
             return false;
         }
@@ -484,6 +532,25 @@ mod tests {
             schedule: Schedule::Minutes { count: 10 },
             on: true,
             most_minutes: None,
+        }
+    }
+
+    #[test]
+    fn interrupted_runs_count_once_across_restarts() {
+        let dir = ide_core::testing::Scratch::new("automation-interruptions");
+        let file = dir.path().join("book.json");
+        let mut book = Book::open(file.clone(), 0).unwrap();
+        book.set(automation("a"), 0).unwrap();
+        for n in 1..=3 {
+            book.begin("a", n).unwrap();
+            let mut notices = Vec::new();
+            book = Book::open_reporting(file.clone(), n + 1, |id, _| notices.push(id.to_owned())).unwrap();
+            assert_eq!(notices.len(), usize::from(n == 3));
+            assert_eq!(book.last("a").unwrap().ended, Some(n + 1));
+            book = Book::open(file.clone(), n + 2).unwrap();
+            assert_eq!(u64::from(book.kept[0].failed), n);
+            assert_eq!(book.next().is_none(), n == 3);
+            assert_eq!(book.listed(0).automations[0].needs.len(), 1);
         }
     }
 
@@ -613,6 +680,22 @@ mod tests {
         );
         book.wants("a", 1300, None);
         assert!(needs(&book).is_empty());
+    }
+
+    #[test]
+    fn mixed_results_count_once_and_keep_the_error_after_acceptance() {
+        let mut book = Book::default();
+        book.set(automation("a"), 0).unwrap();
+        for n in 1..=3 {
+            book.begin("a", n).unwrap();
+            let mut end = Ending::failed("failure");
+            end.need = Some(Need::Acceptance);
+            book.end("a", (n, n + 1), end);
+            assert!(!book.settle_orders("a", n, Some("failure".into())));
+            assert_eq!(book.last("a").unwrap().need, Some(Need::Failure));
+            assert_eq!(u64::from(book.kept[0].failed), n);
+            assert_eq!(book.next().is_none(), n == 3);
+        }
     }
 
     #[test]

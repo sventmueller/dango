@@ -108,7 +108,7 @@ enum Look {
     Goes(Option<Need>),
     Ends(Ending),
     /// The run ended before, and nothing of it waits for the user any more.
-    Settled,
+    Settled(Option<String>),
 }
 
 fn line(state: &OrderState) -> String {
@@ -119,11 +119,17 @@ fn line(state: &OrderState) -> String {
 fn stands(run: &Run, states: &[OrderState]) -> Look {
     let any = |standing| states.iter().any(|state| state.standing == standing);
     let works = any(OrderStanding::Working) || any(OrderStanding::Question);
+    let failed = any(OrderStanding::Failed);
+    let summary = || {
+        let mut lines: Vec<_> = states.iter().collect();
+        lines.sort_by_key(|state| state.standing == OrderStanding::Failed);
+        lines.into_iter().map(line).collect::<Vec<_>>().join("\n")
+    };
     if !run.is_running() {
         return if works || any(OrderStanding::Acceptance) {
             Look::Goes(Some(Need::Acceptance))
         } else {
-            Look::Settled
+            Look::Settled(failed.then(summary))
         };
     }
     if any(OrderStanding::Question) {
@@ -132,15 +138,14 @@ fn stands(run: &Run, states: &[OrderState]) -> Look {
     if works {
         return Look::Goes(None);
     }
-    let said: Vec<String> = states.iter().map(line).collect();
-    let said = said.join("\n");
+    let said = summary();
     Look::Ends(if any(OrderStanding::Acceptance) {
         Ending {
-            outcome: Outcome::Done,
+            outcome: if failed { Outcome::Failed } else { Outcome::Done },
             output: said,
             need: Some(Need::Acceptance),
         }
-    } else if any(OrderStanding::Failed) {
+    } else if failed {
         Ending::failed(said)
     } else if said.is_empty() {
         Ending::done(t("Den Auftrag gibt es nicht mehr."))
@@ -173,7 +178,18 @@ pub(super) fn look(hub: &Hub, automations: &Automations) {
         };
         match stands(&run, &states) {
             Look::Goes(need) => (automations.state().book).wants(&id.automation, id.started, need),
-            Look::Settled => (automations.state().book).wants(&id.automation, id.started, None),
+            Look::Settled(failure) => {
+                let disabled = automations
+                    .state()
+                    .book
+                    .settle_orders(&id.automation, id.started, failure);
+                if disabled {
+                    let name = automations.state().book.name(&id.automation);
+                    if let Some(name) = name {
+                        super::notify_disabled(hub, &id.automation, &name);
+                    }
+                }
+            }
             Look::Ends(ending) => super::end(hub, &id, ending),
         }
     }
@@ -280,7 +296,7 @@ mod tests {
             Look::Ends(ending) => (ending.outcome, ending.need),
             other => panic!("{other:?}"),
         };
-        assert_eq!(ends(&[Acceptance, Failed]), (Outcome::Done, Some(Need::Acceptance)));
+        assert_eq!(ends(&[Acceptance, Failed]), (Outcome::Failed, Some(Need::Acceptance)));
         assert_eq!(ends(&[Done, Failed]), (Outcome::Failed, Some(Need::Failure)));
         assert_eq!(ends(&[Done, Aborted]), (Outcome::Done, None));
         assert_eq!(ends(&[]), (Outcome::Done, None), "the user deleted it");
@@ -292,8 +308,12 @@ mod tests {
         for goes in [OrderStanding::Acceptance, OrderStanding::Working] {
             assert_eq!(stands(&waits, &at(&[goes])), Look::Goes(Some(Need::Acceptance)));
         }
+        assert!(matches!(
+            stands(&waits, &at(&[OrderStanding::Done, OrderStanding::Failed])),
+            Look::Settled(Some(_))
+        ));
         for settled in [OrderStanding::Done, OrderStanding::Aborted] {
-            assert_eq!(stands(&waits, &at(&[settled])), Look::Settled);
+            assert_eq!(stands(&waits, &at(&[settled])), Look::Settled(None));
         }
     }
 

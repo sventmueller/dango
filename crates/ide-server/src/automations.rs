@@ -25,7 +25,7 @@ use crate::tabs::place::{self, Place};
 /// Keeps the automations of `hub` in `file` and runs them from now on.
 pub(crate) fn start(hub: &Arc<Hub>, file: PathBuf) {
     let automations = Arc::clone(hub.automations());
-    let book = match Book::open(file.clone(), now()) {
+    let book = match Book::open_reporting(file.clone(), now(), |id, name| notify_disabled(hub, id, name)) {
         Ok(book) => book,
         Err(why) => {
             // Without its file the next change would replace what it holds.
@@ -79,20 +79,22 @@ fn end(hub: &Hub, run: &RunId, ending: Ending) {
         Some(Need::Failure) => Some(tf("Fehlgeschlagen: {}", &[&last_line])),
         _ => None,
     };
-    let gave_up = automations.end(run, ending);
-    let notice = match (gave_up, told, name) {
-        (Some(name), _, _) => (
-            tf("Automation „{}“ ausgeschaltet", &[&name]),
-            t("Sie ist mehrmals in Folge fehlgeschlagen.").to_owned(),
-        ),
-        (None, Some(told), Some(name)) => (name, told),
-        _ => return,
-    };
-    let (title, body) = notice;
+    if let Some(name) = automations.end(run, ending) {
+        notify_disabled(hub, &run.automation, &name);
+    } else if let (Some(title), Some(body)) = (name, told) {
+        hub.agents().post_notice(&Notice {
+            key: format!("automation {}", run.automation),
+            title,
+            body,
+        });
+    }
+}
+
+fn notify_disabled(hub: &Hub, id: &str, name: &str) {
     hub.agents().post_notice(&Notice {
-        key: format!("automation {}", run.automation),
-        title,
-        body,
+        key: format!("automation {id}"),
+        title: tf("Automation „{}“ ausgeschaltet", &[name]),
+        body: t("Sie ist mehrmals in Folge fehlgeschlagen.").to_owned(),
     });
 }
 
