@@ -47,6 +47,9 @@ fn main() -> ExitCode {
 fn dispatch(command: &str, rest: &[String], endpoint: &Endpoint) -> Result<Option<i32>, CliError> {
     let done = match command {
         "run" => return run::run(endpoint, rest).map(Some),
+        ide_server::inside::JOIN => return Ok(Some(ide_server::inside::join(rest)?)),
+        ide_server::inside::TOOLS => return Ok(ide_server::inside::tools(rest).map(|()| None)?),
+        ide_server::inside::LOOK => return Ok(Some(ide_server::inside::look(rest)?)),
         "close" => run::close(endpoint, rest),
         "serve" => serve(endpoint),
         "status" => status(endpoint),
@@ -64,6 +67,7 @@ fn dispatch(command: &str, rest: &[String], endpoint: &Endpoint) -> Result<Optio
         "setup" => service::setup(),
         "uninstall" => service::uninstall(),
         ide_server::tools::COMMAND => Ok(ide_server::tools::serve_agent(rest)?),
+        ide_server::LIMITED_FILES => Ok(ide_server::serve_limited_files()?),
         "version" => {
             println!("{}", ide_product::VERSION);
             Ok(())
@@ -102,8 +106,11 @@ fn serve(endpoint: &Endpoint) -> Result<(), CliError> {
     // A self-test's server on this Mac stands for one on another machine.
     if cfg!(not(target_vendor = "apple")) || std::env::var_os(ide_server::HOME_VAR).is_some() {
         ide_server::serve_alone(&hub);
+        ide_server::await_central(&hub, &ide_server::state_file());
     }
+    ide_server::keep_connectors(&hub, &ide_server::state_file());
     ide_server::keep_automations(&hub, &ide_server::state_file());
+    ide_server::keep_servers(&hub, &ide_server::state_file());
     // The Mac's server app runs the factory itself; this program serves alone only off the Mac.
     let factory = cfg!(not(target_vendor = "apple")).then(|| ide_server::factory::standalone::start(&hub));
     let ending = serve_until_ended(listening, &hub, &end);

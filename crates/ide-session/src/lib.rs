@@ -129,10 +129,14 @@ pub mod stand_in;
 mod start;
 mod tool_server;
 pub mod turn;
+#[cfg(feature = "orders")]
+pub mod turns;
 pub mod words;
 
 pub use command::{Command, Reply};
-pub use driver::{AnswerError, Delivery, Driver, Gate, PermissionReply, Prompt, SendError, StreamState, TrustGate};
+pub use driver::{
+    AnswerError, Delivery, Driver, Gate, PermissionReply, Prompt, SendError, StreamState, TrustGate, Wait,
+};
 pub use feed::{Batch, Delta, FeedMark, Marked, Signal};
 pub use freedom::Freedom;
 pub use handle::{Handle, HandleCall, HandleLink, HandleReply, no_session_to_sign_in};

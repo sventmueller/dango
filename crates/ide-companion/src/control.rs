@@ -366,6 +366,10 @@ pub struct Request {
     /// offers; false from an older Mac.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub declinable: bool,
+    /// Whether leave given to a permission request only lets the agent read, which speech may give; false from an older
+    /// Mac.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub reads: bool,
 }
 
 impl Request {
@@ -465,6 +469,9 @@ pub struct Command {
     /// When it was sent, in milliseconds since 1970.
     pub sent: f64,
     pub action: Action,
+    /// Whether it came by speech, so that it may do no more than [`crate::spoken`] lets it.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub spoken: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -706,6 +713,10 @@ pub enum Action {
     },
     #[serde(alias = "TrustWorkspace")]
     TrustWorkspace { workspace: String, trusted: bool },
+    /// Says `text` to the central agent of the server that `server` names, [`crate::server_target`]. It only waits in
+    /// the iPhone's outbox under this name: it goes over the paired connection as a call of the add-on `central`, never
+    /// over iCloud, and as a command it is refused.
+    Say { server: String, text: String },
     /// What a newer iPhone asks of `target` and this version does not know, which it refuses; only [`crate::commands`]
     /// makes it.
     #[serde(skip)]

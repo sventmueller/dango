@@ -290,6 +290,7 @@ fn open_requests_leave_the_history_and_answers_wait_for_the_mac() {
         questions: Vec::new(),
         token: "t2".into(),
         declinable: false,
+        reads: false,
     };
     let lines = vec![line(1, Role::Agent, "hi"), line(2, Role::Request, "Edit")];
     let mut feed = Feed::default();
@@ -349,6 +350,7 @@ fn a_typed_message_answers_only_the_one_request_that_waits_and_names_its_token()
         questions: Vec::new(),
         token: token.into(),
         declinable: true,
+        reads: false,
     };
     let mut feed = Feed::default();
     feed.show(Some(view(vec![], vec![request(1, "a")], Status::Waiting)), 0.0);

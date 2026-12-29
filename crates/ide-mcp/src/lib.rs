@@ -2,12 +2,13 @@
 //! the Model Context Protocol with it over stdin and stdout ([`protocol`]); the program hands each call to the running
 //! app over a socket only the user may open ([`link`]), and the app carries it out. [`catalog`] holds the tools,
 //! [`policy`] what an agent may do without asking the user, [`harness`] how the program is registered with an agent
-//! the app does not start itself, [`place`] what the app leaves beside the program for the time it does not run, and [`settings`] who gets the tools.
+//! the app does not start itself, [`code`] how the language tools are answered wherever their servers run, [`place`] what the app leaves beside the program for the time it does not run, and [`settings`] who gets the tools.
 
 #![forbid(unsafe_code)]
 
 pub mod catalog;
 pub mod client;
+pub mod code;
 pub mod harness;
 pub mod link;
 pub mod opencode_file;

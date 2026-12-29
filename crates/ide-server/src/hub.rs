@@ -1,6 +1,7 @@
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex, Weak};
 
+use ide_agent_host::notify::Notifier;
 use ide_core::LockIgnoringPoison;
 use ide_core::clock::now_ms;
 use ide_wire::{Capabilities, ClientInfo, Content, Event, OrdersInfo, Status, capability};
@@ -43,6 +44,10 @@ pub struct Hub {
     ci_hosts: crate::ci_hosts::CiHosts,
     accounts: crate::accounts::Accounts,
     automations: Arc<crate::automation_book::Automations>,
+    connectors: crate::tool_book::Connectors,
+    central: Arc<crate::central_book::Central>,
+    links: Arc<crate::linked_book::Links>,
+    mac_sources: crate::mac_sources_book::MacSources,
     companion: Companion,
     gate: Gate,
     tool_server: crate::tool_book::ToolServer,
@@ -71,6 +76,10 @@ impl Hub {
             ci_hosts: crate::ci_hosts::CiHosts::default(),
             accounts: crate::accounts::Accounts::default(),
             automations: Arc::default(),
+            connectors: crate::tool_book::Connectors::default(),
+            central: Arc::default(),
+            links: Arc::default(),
+            mac_sources: crate::mac_sources_book::MacSources::default(),
             companion: Companion::default(),
             gate: Gate::default(),
             tool_server: crate::tool_book::ToolServer::default(),
@@ -165,15 +174,24 @@ impl Hub {
     pub fn end(&self, ending: Ending) {
         self.gate.close();
         self.agents().flush_once();
+        self.tabs().flush();
+        self.tool_server().proofs.flush();
         self.companion.once().flush();
         self.clients.broadcast(&Event::Ending);
+        self.tool_server().code.close();
         (self.end)(ending);
     }
 
     /// Posts the notices of the agent sessions through `notifier` while no Mac client is connected; the server app
-    /// installs the system's notifications, a server without them logs each notice.
-    pub fn set_notifier(&self, notifier: Arc<dyn ide_agent_host::notify::Notifier>) {
-        self.agents().set_notifier(notifier);
+    /// installs the system's notifications, a server without them logs each notice. What comes in the quiet hours of the
+    /// central workspace waits for their end.
+    pub fn set_notifier(&self, notifier: Arc<dyn Notifier>) {
+        self.agents().set_notifier(self.central.gate(notifier));
+    }
+
+    /// Posts through whatever [`Hub::set_notifier`] set last, for a part of the server that posts by itself.
+    pub fn notices(self: &Arc<Hub>) -> Arc<dyn Notifier> {
+        Arc::new(hosts::ThroughHub(Arc::downgrade(self)))
     }
 
     /// Lets the status report iCloud and push as `report` finds them; a server without a profile never sets it.
@@ -197,6 +215,18 @@ impl Hub {
         }
         if self.automations.are_kept() {
             offers = offers.with(&[capability::AUTOMATIONS]);
+        }
+        if self.connectors.desk().is_some() {
+            offers = offers.with(&[capability::CONNECTORS]);
+        }
+        if self.central.is_kept() {
+            offers = offers.with(&[capability::CENTRAL]);
+        }
+        if self.links.are_kept() {
+            offers = offers.with(&[capability::SERVERS]);
+        }
+        if self.mac_sources.are_kept() {
+            offers = offers.with(&[capability::MAC_SOURCES]);
         }
         if self.cloud().is_some() {
             offers = offers.with(&[capability::CLOUD]);
@@ -229,6 +259,22 @@ impl Hub {
         &self.automations
     }
 
+    pub(crate) fn connectors(&self) -> &crate::tool_book::Connectors {
+        &self.connectors
+    }
+
+    pub(crate) fn central(&self) -> &Arc<crate::central_book::Central> {
+        &self.central
+    }
+
+    pub(crate) fn links(&self) -> &Arc<crate::linked_book::Links> {
+        &self.links
+    }
+
+    pub(crate) fn mac_sources(&self) -> &crate::mac_sources_book::MacSources {
+        &self.mac_sources
+    }
+
     /// Keeps the workspaces and tabs Mac clients report in `file`, the server's own state, starting with what it holds,
     /// and beside it the commands the iPhone sent and the user's CI host rules.
     pub fn keep_tabs(&self, file: std::path::PathBuf) {
@@ -239,6 +285,8 @@ impl Hub {
         self.agents().keep_once_in(calls, now);
         let prompts = file.with_file_name("server-prompts");
         self.ci_hosts.keep_in(file.with_file_name("server-ci-hosts.json"));
+        // Also where this server has no central workspace, as another on the same data folder may have one.
+        self.tabs().keep_apart(&crate::central_book::folder(&file));
         self.tabs().keep_in(file);
         self.agents().keep_prompts_in(prompts, || self.gate.enter());
     }
@@ -288,8 +336,10 @@ impl Hub {
         self.agents().forget(id);
         self.tabs().client_gone(id);
         self.companion.changed();
+        self.central.stir();
         self.factory.client_left(id);
         let gone = self.clients.remove(id);
+        self.tool_server().code.app_left(id);
         // The last report of a client with windows replaces another's, so those that stay say again what they show.
         if gone.as_ref().is_some_and(|client| client.has_windows()) {
             (self.clients).tell_windows(capability::WINDOW, &ide_companion::wire::WindowEvent::ReportAgain);

@@ -1,8 +1,10 @@
 //! What each part of the server reaches of the others through the hub.
 
 use std::path::Path;
+use std::sync::Weak;
 use std::time::SystemTime;
 
+use ide_agent_host::notify::{Notice, Notifier};
 use ide_ci::HostRule;
 use ide_core::explain::Explained;
 use ide_server_cloud::host::Admitted;
@@ -25,6 +27,17 @@ use crate::tabs::place::Place;
 use crate::tabs::workspace_list::Asker;
 use crate::terminals::{self, Terminals};
 use crate::{tab_calls, workspaces};
+
+/// Posts notices as the sessions of the hub post theirs.
+pub(super) struct ThroughHub(pub(super) Weak<Hub>);
+
+impl Notifier for ThroughHub {
+    fn post(&self, notice: &Notice) {
+        if let Some(hub) = self.0.upgrade() {
+            hub.agents().post_notice(notice);
+        }
+    }
+}
 
 impl terminals::Host for Hub {
     fn terminals(&self) -> &Terminals {
@@ -65,11 +78,28 @@ impl agents::Host for Hub {
     }
 
     fn prompt_waits(&self, key: &str, prompt: &Prompt) {
+        self.links().note_waiting(key);
         prompt_lines::note_waiting(self.companion().once(), key, prompt);
     }
 
     fn tools(&self, thread: &ide_thread::ThreadId, folder: &Path) -> Option<ide_session::ToolServer> {
-        crate::tool_book::for_thread(self.tool_server(), self.tabs(), thread, folder)
+        let mut tools = crate::tool_book::for_thread(self.tool_server(), self.tabs(), thread, folder)?;
+        tools.known =
+            crate::known_services::to_thread(self.tool_server(), self.connectors(), self.tabs(), (thread, folder));
+        Some(tools)
+    }
+
+    fn begins(&self, thread: &ide_thread::ThreadId, resumes: Option<&str>) {
+        // A conversation may go on in a thread with a new name.
+        let earlier = resumes.and_then(|conversation| {
+            let index = ide_thread::ThreadIndex::open(&ide_thread::ThreadIndex::default_dir());
+            index.of_session(conversation).map(|entry| entry.id.to_string())
+        });
+        if let Some(earlier) = &earlier {
+            self.links().pass(earlier, thread.as_str());
+        }
+        let Some(desk) = self.connectors().desk() else { return };
+        (desk.threads()).begin(thread.as_str(), resumes.is_some(), earlier.as_deref());
     }
 
     fn proof(&self, thread: &str) -> Option<(String, String)> {
@@ -109,6 +139,10 @@ impl cloud::Host for Hub {
 
     fn try_enter(&self) -> Option<Admitted> {
         Some(Box::new(self.gate.try_enter()?))
+    }
+
+    fn keeps_quiet(&self) -> bool {
+        self.central().is_quiet()
     }
 
     fn ci_rules(&self) -> Vec<HostRule> {

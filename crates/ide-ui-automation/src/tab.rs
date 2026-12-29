@@ -2,13 +2,14 @@
 //! user saves it; what is not saved yet stays with the app until then.
 
 use std::cell::{Cell, OnceCell, RefCell};
-use std::rc::{self, Rc};
+use std::rc::Rc;
 use std::time::Duration;
 
 use ide_automations::Run;
-use ide_automations::wire::{AutomationList, Call, ListedAutomation};
+use ide_automations::wire::{AutomationList, Call, ListedAutomation, Targets};
 use ide_core::explain::Explained;
 use ide_ui_common::alert::{Alert, Role};
+use ide_ui_common::registry::Registry;
 use ide_ui_common::style;
 use ide_ui_common::util::{flipped, guarded, pin_edges};
 use ide_ui_common::workspace_host::{TabId, TabKind, Tabs, Workspace};
@@ -20,18 +21,25 @@ use objc2_app_kit::{
     NSControlTextEditingDelegate, NSScrollView, NSStackView, NSTextDelegate, NSTextFieldDelegate, NSTextViewDelegate,
     NSView,
 };
-use objc2_foundation::{NSNotification, NSObjectNSDelayedPerforming, NSObjectProtocol, NSSize};
+use objc2_foundation::{NSNotification, NSObjectNSDelayedPerforming, NSObjectProtocol};
 use serde::{Deserialize, Serialize};
 use splat_i18n::{t, tf};
 
-use crate::host::{Answer, Place, State, changed, host};
-use crate::model::Draft;
+use crate::draft::{Draft, Field};
+use crate::host::{Answer, Place, host, new_id};
+use crate::services::Services;
+use crate::shared::Shared;
 
+mod distant;
 mod form;
 mod history;
+mod schedule;
+mod services;
+mod use_sheet;
 
 use form::{About, Form};
 use history::History;
+use use_sheet::UseSheet;
 
 /// How often a tab in view reads its automation, whose runs begin and end by themselves.
 const AGAIN: Duration = Duration::from_secs(5);
@@ -50,43 +58,62 @@ fn tab_key(id: &str) -> String {
     format!("automation:{id}")
 }
 
-/// What the layout keeps of the tab with `key`; none for a new automation nobody saved.
-pub fn kept_tab(state: &State, key: &str) -> Option<KeptAutomation> {
-    let id = key.strip_prefix("automation:")?;
-    let is_new = |tab: &Retained<AutomationTab>| tab.ivars().id == id && tab.ivars().saved.borrow().is_none();
-    let unsaved = state.tabs.live().iter().any(is_new) && state.drafts.borrow().contains_key(id);
-    (!unsaved).then(|| KeptAutomation {
-        automation: id.to_owned(),
-    })
+/// The tabs of automations in every window.
+#[derive(Default)]
+pub(crate) struct OpenTabs {
+    pub(crate) shared: Rc<Shared>,
+    open: Registry<Weak<AutomationTab>>,
 }
 
-/// Opens the tab of `kept` that came back with the layout; whether it opened.
-pub fn reopen(state: &Rc<State>, window: Workspace, kept: &KeptAutomation) -> bool {
-    show(state, window, &kept.automation, false)
+impl OpenTabs {
+    /// What the layout keeps of the tab with `key`; none for a new automation nobody saved.
+    pub(crate) fn kept(&self, key: &str) -> Option<KeptAutomation> {
+        let id = key.strip_prefix("automation:")?;
+        let is_new = |tab: &Retained<AutomationTab>| tab.ivars().id == id && tab.ivars().saved.borrow().is_none();
+        let unsaved = self.open.live().iter().any(is_new) && self.shared.draft(id).is_some();
+        (!unsaved).then(|| KeptAutomation {
+            automation: id.to_owned(),
+        })
+    }
+
+    /// The tab opened last.
+    #[cfg(feature = "selftest")]
+    pub(crate) fn last(&self) -> Option<Retained<AutomationTab>> {
+        self.open.live().into_iter().last()
+    }
 }
 
 /// Opens the tab of a new automation.
-pub(crate) fn add(state: &Rc<State>, window: Workspace) {
-    show(state, window, &crate::new_id(), true);
+pub(crate) fn add(tabs: &OpenTabs, window: Workspace) {
+    show(tabs, window, &new_id(), true);
 }
 
-/// Opens the tab of the automation `id`, or brings it to the front.
-pub(crate) fn open(state: &Rc<State>, window: Workspace, id: &str) {
-    show(state, window, id, false);
+/// Opens the tab of a new automation filled in with `draft`, which counts as unsaved.
+pub(crate) fn add_filled(tabs: &OpenTabs, window: Workspace, draft: Draft) {
+    let id = draft.id.clone();
+    tabs.shared.keep(&id, Some(draft));
+    show(tabs, window, &id, true);
 }
 
-fn show(state: &Rc<State>, window: Workspace, id: &str, new: bool) -> bool {
+/// Opens the tab of the automation `id`, or brings it to the front; whether it is open.
+pub(crate) fn open(tabs: &OpenTabs, window: Workspace, id: &str) -> bool {
+    show(tabs, window, id, false)
+}
+
+fn show(tabs: &OpenTabs, window: Workspace, id: &str, new: bool) -> bool {
     let key = tab_key(id);
     if window.select_tab(&key) {
         return true;
     }
-    let tab = AutomationTab::new(state, window, id.to_owned(), new);
+    let tab = AutomationTab::new(tabs.shared.clone(), window, id.to_owned(), new);
     let title = if new { t("Neue Automation") } else { t("Automation") };
     let Some(shown) = window.add_tab(TabKind::Automation, Some(key), title, Retained::into_super(tab.clone())) else {
         return false;
     };
     tab.ivars().tab.set(Some(shown));
-    state.tabs.insert(state.tabs.next_id(), Weak::from_retained(&tab));
+    let weak = Weak::from_retained(&tab);
+    tabs.shared.follow(move || weak.load().map(|tab| tab.read()).is_some());
+    tabs.open.insert(tabs.open.next_id(), Weak::from_retained(&tab));
     tab.read();
     true
 }
@@ -125,7 +152,7 @@ fn acknowledging_a_save_keeps_later_edits() {
 }
 
 pub(crate) struct Ivars {
-    state: rc::Weak<State>,
+    shared: Rc<Shared>,
     window: Workspace,
     id: String,
     /// Nobody saved it yet.
@@ -141,6 +168,14 @@ pub(crate) struct Ivars {
     document: OnceCell<Retained<NSView>>,
     waits: Cell<bool>,
     list_revision: Cell<u64>,
+    /// What the server has connected; none until it answered, and not read for work that uses none of it.
+    services: RefCell<Option<Services>>,
+    /// The projects of other servers that take orders; none until the server answered.
+    targets: RefCell<Option<Targets>>,
+    targets_asked: Cell<bool>,
+    services_problem: RefCell<Option<String>>,
+    services_asked: Cell<bool>,
+    sheet: RefCell<Option<Retained<UseSheet>>>,
 }
 
 define_class!(
@@ -195,10 +230,22 @@ define_class!(
 
         #[unsafe(method(ideAutomationRunNow:))]
         fn run_action(&self, _sender: Option<&AnyObject>) {
-            guarded((), || {
-                let id = self.ivars().id.clone();
-                self.change(Call::Run { id, once: crate::new_id() });
-            });
+            guarded((), || self.run(false));
+        }
+
+        #[unsafe(method(ideAutomationTrial:))]
+        fn trial_action(&self, _sender: Option<&AnyObject>) {
+            guarded((), || self.run(true));
+        }
+
+        #[unsafe(method(ideAutomationTurn:))]
+        fn turn_action(&self, sender: Option<&AnyObject>) {
+            guarded((), || self.turn(page::is_on(sender)));
+        }
+
+        #[unsafe(method(ideAutomationSentText:))]
+        fn sent_text_action(&self, sender: Option<&AnyObject>) {
+            guarded((), || self.show_sent(sender));
         }
 
         #[unsafe(method(ideAutomationOutput:))]
@@ -221,7 +268,7 @@ define_class!(
 
         #[unsafe(method(ideAutomationOrder:))]
         fn order_action(&self, sender: Option<&AnyObject>) {
-            guarded((), || crate::open_order(self.ivars().window, sender));
+            guarded((), || crate::orders::open_order(self.ivars().window, sender));
         }
 
         #[unsafe(method(ideAutomationRunSeen:))]
@@ -232,6 +279,36 @@ define_class!(
                     self.change(Call::Seen { id, started: run.started });
                 }
             });
+        }
+
+        #[unsafe(method(ideAutomationAgree:))]
+        fn agree_action(&self, _sender: Option<&AnyObject>) {
+            guarded((), || self.agree());
+        }
+
+        #[unsafe(method(ideAutomationServices:))]
+        fn services_action(&self, _sender: Option<&AnyObject>) {
+            guarded((), || self.show_services());
+        }
+
+        #[unsafe(method(ideAutomationUseAdd:))]
+        fn use_add_action(&self, sender: Option<&AnyObject>) {
+            guarded((), || self.add_use(sender));
+        }
+
+        #[unsafe(method(ideAutomationPlacePick:))]
+        fn place_action(&self, sender: Option<&AnyObject>) {
+            guarded((), || self.pick_place(sender));
+        }
+
+        #[unsafe(method(ideAutomationUseEdit:))]
+        fn use_edit_action(&self, sender: Option<&AnyObject>) {
+            guarded((), || self.edit_use(sender));
+        }
+
+        #[unsafe(method(ideAutomationUseRemove:))]
+        fn use_remove_action(&self, sender: Option<&AnyObject>) {
+            guarded((), || self.remove_use(sender));
         }
 
         #[unsafe(method(ideAutomationTabAgain))]
@@ -246,10 +323,10 @@ define_class!(
 );
 
 impl AutomationTab {
-    fn new(state: &Rc<State>, window: Workspace, id: String, new: bool) -> Retained<AutomationTab> {
+    fn new(shared: Rc<Shared>, window: Workspace, id: String, new: bool) -> Retained<AutomationTab> {
         let mtm = window.mtm();
         let ivars = Ivars {
-            state: Rc::downgrade(state),
+            shared,
             window,
             id,
             new: Cell::new(new),
@@ -263,6 +340,12 @@ impl AutomationTab {
             document: OnceCell::new(),
             waits: Cell::new(false),
             list_revision: Cell::new(0),
+            services: RefCell::default(),
+            targets: RefCell::default(),
+            targets_asked: Cell::new(false),
+            services_problem: RefCell::default(),
+            services_asked: Cell::new(false),
+            sheet: RefCell::default(),
         };
         // SAFETY: NSView's initializer, called once on the newly allocated object.
         let tab: Retained<AutomationTab> = unsafe { msg_send![super(Self::alloc(mtm).set_ivars(ivars)), init] };
@@ -380,6 +463,7 @@ impl AutomationTab {
             Err(why) if me.ivars().form.borrow().is_none() => me.say(&why.0),
             Err(_) => {}
         });
+        self.read_services();
         if self.ivars().new.get() {
             return;
         }
@@ -421,18 +505,21 @@ impl AutomationTab {
                     *ivars.saved.borrow_mut() = Some(saved.clone());
                 }
                 if !same && !unsaved {
-                    let kept = (ivars.state.upgrade()).and_then(|state| state.drafts.borrow().get(&ivars.id).cloned());
-                    self.edit(kept.unwrap_or(saved));
+                    self.edit(ivars.shared.draft(&ivars.id).unwrap_or(saved));
+                } else if !same {
+                    self.follow_switch(saved.on);
                 }
             }
             None => {
                 let workspace = self.place().map(|place| place.workspace).unwrap_or_default();
                 if ivars.draft.borrow().is_none() {
-                    self.edit(Draft::new(ivars.id.clone(), workspace, agent, soon));
+                    let kept = ivars.shared.draft(&ivars.id);
+                    self.edit(kept.unwrap_or_else(|| Draft::new(ivars.id.clone(), workspace, agent, soon)));
                 }
             }
         }
         self.name_tab();
+        self.arrange_services(self.unsaved(), ivars.waits.get());
         self.draw_history();
     }
 
@@ -445,6 +532,7 @@ impl AutomationTab {
 
     /// Fills the form with `draft`.
     fn edit(&self, draft: Draft) {
+        let place = self.place();
         let about = {
             let listed = self.ivars().listed.borrow();
             let Some(listed) = listed.as_ref() else { return };
@@ -453,7 +541,8 @@ impl AutomationTab {
                 offset: listed.offset,
                 agents: listed.agents.clone(),
                 orders: listed.orders,
-                on_this_mac: self.place().is_some_and(|place| place.server.is_none()),
+                on_this_mac: place.as_ref().is_some_and(|place| place.server.is_none()),
+                no_services: place.as_ref().and_then(|place| host().refuses_services(place)),
             }
         };
         let form = Form::new(self, &draft, &about);
@@ -466,6 +555,8 @@ impl AutomationTab {
         *self.ivars().draft.borrow_mut() = Some(draft);
         *self.ivars().form.borrow_mut() = Some(form);
         self.arrange();
+        self.read_services();
+        self.read_targets();
     }
 
     fn unsaved(&self) -> bool {
@@ -486,23 +577,15 @@ impl AutomationTab {
         self.keep(unsaved);
         self.say_problem(None);
         self.arrange();
+        if ivars.services.borrow().is_none() {
+            self.read_services();
+        }
+        self.read_targets();
     }
 
     /// Keeps `draft` as what the user has not saved yet; none forgets it.
     fn keep(&self, draft: Option<Draft>) {
-        let ivars = self.ivars();
-        let Some(state) = ivars.state.upgrade() else { return };
-        let mut drafts = state.drafts.borrow_mut();
-        match draft {
-            Some(draft) => drafts.insert(ivars.id.clone(), draft),
-            None => drafts.remove(&ivars.id),
-        };
-    }
-
-    fn changed(&self) {
-        if let Some(state) = self.ivars().state.upgrade() {
-            changed(&state);
-        }
+        self.ivars().shared.keep(&self.ivars().id, draft);
     }
 
     fn arrange(&self) {
@@ -511,9 +594,23 @@ impl AutomationTab {
             let waiting = self.ivars().waits.get();
             let dirty = self.unsaved();
             form.arrange(draft, dirty, waiting);
+            self.arrange_services(dirty, waiting);
             if let Some(history) = self.ivars().history.get() {
-                history.allow_run(!dirty && !waiting);
+                history.allow_run(self.held());
             }
+        }
+    }
+
+    /// Why no run can start now; empty while the server takes a change in.
+    fn held(&self) -> Option<&'static str> {
+        if self.ivars().waits.get() {
+            Some("")
+        } else if self.unsaved() {
+            Some(t("Sichere die Änderungen vor dem Probelauf."))
+        } else if self.waits_for_user() {
+            Some(t("Bestätige die Automation vor dem Probelauf."))
+        } else {
+            None
         }
     }
 
@@ -566,18 +663,30 @@ impl AutomationTab {
             return;
         }
         self.edited();
-        let Some(sent) = self.ivars().draft.borrow().clone() else {
-            return;
-        };
+        let sent = self.ivars().draft.borrow().clone();
+        if let Some(sent) = sent {
+            self.send(sent);
+        }
+    }
+
+    /// Has the server keep `sent`, which the form shows; the user agrees to it thereby.
+    fn send(&self, sent: Draft) {
         let automation = match sent.checked() {
             Ok(automation) => automation,
             Err((field, why)) => {
                 if let Some(form) = self.ivars().form.borrow().as_ref() {
-                    form.invalid(field, why);
+                    form.invalid(field, &why);
                 }
                 return;
             }
         };
+        let refused = (self.ivars().services.borrow().as_ref()).and_then(|services| services.refuses(&sent));
+        if let Some(why) = refused {
+            if let Some(form) = self.ivars().form.borrow().as_ref() {
+                form.invalid(Field::Uses, &why);
+            }
+            return;
+        }
         self.say_problem(None);
         self.ivars().waits.set(true);
         self.arrange();
@@ -607,13 +716,19 @@ impl AutomationTab {
         }
         self.listed(listed);
         self.arrange();
-        self.changed();
+        if sent.templated.is_some() {
+            self.show_history();
+        }
+        ivars.shared.changed();
     }
 
     fn change(&self, call: Call) {
         self.ask(call, |me, answer| match answer {
-            Ok(_) => me.changed(),
-            Err(why) => me.tell(t("Das hat der Server nicht ausgeführt"), &why.0),
+            Ok(_) => me.ivars().shared.changed(),
+            Err(why) => {
+                me.settle_switch();
+                me.tell(t("Das hat der Server nicht ausgeführt"), &why.0);
+            }
         });
     }
 
@@ -625,75 +740,6 @@ impl AutomationTab {
                 .button(t("OK"), Role::Plain)
                 .sheet(&window, |_| {});
         }
-    }
-
-    /// The runs the tab lists, the latest first.
-    fn runs(&self) -> Vec<Run> {
-        match &*self.ivars().runs.borrow() {
-            Some(runs) => runs.clone(),
-            None => self.entry().and_then(|entry| entry.last).into_iter().collect(),
-        }
-    }
-
-    fn draw_history(&self) {
-        if let Some(history) = self.ivars().history.get() {
-            let entry = self.entry();
-            let paused = self
-                .ivars()
-                .listed
-                .borrow()
-                .as_ref()
-                .is_some_and(|listed| listed.paused);
-            history.show(self, entry.as_ref(), paused, &self.runs());
-            history.allow_run(!self.unsaved() && !self.ivars().waits.get());
-        }
-    }
-
-    /// The run whose row the button `sender` is in.
-    fn run_of(&self, sender: Option<&AnyObject>) -> Option<Run> {
-        let place = ide_ui_common::build::place_of(sender)?;
-        self.runs().into_iter().nth(place)
-    }
-
-    fn show_run(&self, run: &Run) {
-        let window = self.ivars().window.id();
-        let shown = (run.orders.first()).is_some_and(|order| host().show_order(window, &order.id))
-            || (run.tab.as_ref()).is_some_and(|tab| host().show_tab(window, tab));
-        if !shown {
-            self.tell(
-                t("Der Tab dieses Laufs ist nicht mehr offen"),
-                t("Der nächste Lauf ersetzt den Tab des vorigen. Die Ausgabe bleibt im Verlauf."),
-            );
-        }
-    }
-
-    fn show_output(&self, started: u64) {
-        let id = self.ivars().id.clone();
-        let started = Some(started);
-        self.ask(Call::Output { id, started }, |me, answer| match answer {
-            Ok(Answer::Run(run)) => me.show_text(&run.output),
-            Ok(_) => {}
-            Err(why) => me.tell(t("Das hat der Server nicht ausgeführt"), &why.0),
-        });
-    }
-
-    fn show_text(&self, output: &str) {
-        let Some(window) = self.ivars().window.window() else {
-            return;
-        };
-        let mtm = self.mtm();
-        let text = if output.trim().is_empty() {
-            t("Keine Ausgabe.")
-        } else {
-            output
-        };
-        let font = style::mono(style::SMALL);
-        let field = ide_ui_common::alert::text::field(mtm, NSSize::new(480.0, 260.0), &font, text, Some(t("Ausgabe")));
-        let name = self.entry().map(|entry| entry.automation.name).unwrap_or_default();
-        Alert::new(mtm, &tf("Ausgabe von „{}“", &[&name]))
-            .accessory(&field)
-            .button(t("OK"), Role::Plain)
-            .sheet(&window, |_| {});
     }
 
     fn as_text_delegate(&self) -> &ProtocolObject<dyn NSTextViewDelegate> {

@@ -71,6 +71,16 @@ impl Shown for SettingsWindow {
         self.sidebar.select(index);
     }
 
+    fn show_connectors(&self, server: Option<&str>) {
+        self.select(crate::state::CONNECTORS_TAB);
+        self.controller.ivars().connectors.show_server(server);
+    }
+
+    fn show_models(&self, server: Option<&str>) {
+        self.select(crate::state::CONNECTORS_TAB);
+        self.controller.ivars().connectors.show_models(server);
+    }
+
     fn reload(&self, state: &State, changed: Changed) {
         let controller = &self.controller;
         match changed {
@@ -200,7 +210,14 @@ fn pages(
             t("Erweiterungen"),
             "puzzlepiece.extension",
         ),
+        of(|c| c.ivars().connectors.view(), t("Konnektoren"), "powerplug.portrait"),
         of(|c| c.ivars().server.view(), t("Server"), "server.rack"),
+        of(|c| c.ivars().central.view(), t("Zentrale"), "tray"),
+        of(
+            |c| c.ivars().mac_sources.view(),
+            t("Mac-Quellen"),
+            "calendar.badge.clock",
+        ),
         of(
             |c| c.ivars().editor.view(),
             t("Editor"),

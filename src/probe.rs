@@ -2,11 +2,13 @@
 //! controls run. The `selftest_probe` modules of the production files behind it are its implementation, which no
 //! scenario names (`cargo xtask rules`); the UI crates have probe surfaces of their own.
 
+pub(crate) use crate::central::selftest_probe::*;
 pub(crate) use crate::companion::grant::selftest_probe::*;
 pub(crate) use crate::feedback::selftest_probe::*;
 pub(crate) use crate::health::selftest_probe::*;
 pub(crate) use crate::leitstand::selftest_probe::*;
 pub(crate) use crate::leitstand_ui::selftest_probe::*;
+pub(crate) use crate::mac_sources::selftest_probe::*;
 pub(crate) use crate::mcp::browsing::selftest_probe::*;
 pub(crate) use crate::problems::selftest_probe::*;
 pub(crate) use crate::project::selftest_probe::*;

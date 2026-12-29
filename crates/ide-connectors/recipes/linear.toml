@@ -1,0 +1,9 @@
+id = "linear"
+early = true
+name = "Linear"
+address = "https://mcp.linear.app/mcp"
+topic = "tickets"
+purpose = "issues, projects and tickets"
+sign_in = "oauth"
+scopes = ["read", "write"]
+cost = "account"

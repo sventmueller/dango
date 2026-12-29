@@ -1,0 +1,12 @@
+id = "semgrep"
+name = "Semgrep"
+address = "https://semgrep.dev/api/mcp/read-only"
+topic = "code"
+purpose = "findings of code scans and weak dependencies"
+sign_in = "oauth"
+cost = "paid"
+
+[actions]
+discover = { class = "read" }
+semgrep_account = { class = "read", private = true }
+semgrep_app_link = { class = "read", private = true }

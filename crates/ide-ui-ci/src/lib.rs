@@ -28,7 +28,7 @@ use ide_ui_common::workspace_host::Workspace;
 
 pub use host::{BrowserHost, Host, OrdersHost, SettingsHost, SidebarHost, install};
 pub use ide_ci::CI_HOSTS;
-pub use load::{access, client, default_branch, remote_client};
+pub use load::{access, client, default_branch, default_branch_with, remote_client};
 pub use login::CI_OAUTH_CLIENTS;
 pub use logs::came_to_front;
 pub use model::problem;

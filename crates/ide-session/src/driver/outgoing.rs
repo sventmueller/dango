@@ -7,7 +7,7 @@ use ide_agent_core::{Acceptance, Joined};
 use ide_thread::{Attachment, EntryKind, Update};
 
 use super::delivery::Deliveries;
-use super::handover::{Gate, Handed, Handing};
+use super::handover::{Gate, Handed, Handing, Wait};
 use super::{Delivery, Prompt, SendError};
 use crate::PathKind;
 use crate::backend::Backend;
@@ -74,7 +74,7 @@ impl Outgoing {
         self.handing.set_gate(gate);
     }
 
-    pub(super) fn may_go(&mut self, turn: TurnId, agent: &Backend) -> bool {
+    pub(super) fn may_go(&mut self, turn: TurnId, agent: &Backend) -> Result<(), Wait> {
         self.handing.may_go(turn, agent)
     }
 

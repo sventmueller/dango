@@ -1,0 +1,306 @@
+id = "atlassian"
+name = "Atlassian (Jira, Confluence)"
+address = "https://mcp.atlassian.com/v2/mcp?tools=all"
+topic = "tickets"
+purpose = "Jira issues, Confluence pages and other Atlassian work"
+sign_in = "oauth"
+cost = "account"
+
+[actions]
+addBitbucketRepoPullRequestComment = { class = "write", private = true, foreign = true }
+addConfluenceContentPermissions = { class = "delete", private = true, foreign = true }
+addConfluenceContentSuggestions = { class = "write", private = true, foreign = true }
+addConfluenceReaction = { class = "write", private = true, foreign = true }
+addConnectionsToGoals = { class = "write", private = true, foreign = true }
+addConnectionsToProjects = { class = "write", private = true, foreign = true }
+addLabelsToConfluenceContent = { class = "write", private = true, foreign = true }
+addLoomInteraction = { class = "write", private = true, foreign = true }
+addOrEditJiraIssueComment = { class = "write", private = true, foreign = true, fields = { cloudId = "others", commentBody = "text", commentId = "others", commentVisibility = "others", issueIdOrKey = "others" } }
+addOrEditJiraIssueWorklog = { class = "write", private = true, foreign = true }
+addTeamworkGraphContext = { class = "write", private = true, foreign = true }
+approveBitbucketRepoPullRequest = { class = "write", private = true, foreign = true }
+approveJsmRequestResolverPlans = { class = "write", private = true, foreign = true }
+archiveConfluenceContent = { class = "write", private = true, foreign = true }
+atlassianUserInfo = { class = "read", private = true }
+completeConfluenceTask = { class = "write", private = true, foreign = true }
+convertConfluenceContentMode = { class = "write", private = true, foreign = true }
+convertJiraIssueHierarchy = { class = "write", private = true, foreign = true }
+copyConfluenceContent = { class = "write", private = true, foreign = true }
+createBitbucketRepoBranch = { class = "write", private = true, foreign = true }
+createBitbucketRepoCommit = { class = "write", private = true, foreign = true }
+createBitbucketRepoPullRequest = { class = "write", private = true, foreign = true }
+createBitbucketRepoPullRequestTask = { class = "write", private = true, foreign = true }
+createCapacityPlanNonProjectWork = { class = "write", private = true, foreign = true }
+createConfluenceAttachment = { class = "write", private = true, foreign = true }
+createConfluenceComment = { class = "write", private = true, foreign = true, fields = { body = "text", cloudId = "others", pageId = "others", parentCommentId = "others" } }
+createConfluenceContent = { class = "write", private = true, foreign = true, fields = { body = "text", cloudId = "others", parentId = "others", spaceId = "others", title = "text" } }
+createConfluenceInfographicForPage = { class = "write", private = true, foreign = true }
+createConfluenceMauiApp = { class = "write", private = true, foreign = true }
+createConfluenceSpace = { class = "write", private = true, foreign = true }
+createFocusArea = { class = "write", private = true, foreign = true }
+createFocusAreaStatusUpdate = { class = "write", private = true, foreign = true }
+createGoal = { class = "write", private = true, foreign = true }
+createGoalComment = { class = "write", private = true, foreign = true }
+createGoalMetric = { class = "write", private = true, foreign = true }
+createGoalUpdate = { class = "write", private = true, foreign = true }
+createJiraAlignItem = { class = "write", private = true, foreign = true }
+createJiraBoard = { class = "write", private = true, foreign = true }
+createJiraIssue = { class = "write", private = true, foreign = true, fields = { additional_fields = "others", assignee_account_id = "others", cloudId = "others", description = "text", issueTypeName = "others", parent = "others", projectKey = "others", summary = "text" } }
+createJiraIssueLink = { class = "write", private = true, foreign = true }
+createJiraIssueRemoteIssueLink = { class = "write", private = true, foreign = true }
+createJiraProject = { class = "write", private = true, foreign = true }
+createJsmRequest = { class = "write", private = true, foreign = true }
+createLoomObjectFolder = { class = "write", private = true, foreign = true }
+createLoomObjectUpload = { class = "write", private = true, foreign = true }
+createProject = { class = "write", private = true, foreign = true }
+createProjectComment = { class = "write", private = true, foreign = true }
+createProjectUpdate = { class = "write", private = true, foreign = true }
+createTalentSkill = { class = "write", private = true, foreign = true }
+createTeam = { class = "write", private = true, foreign = true }
+decideJsmRequestApproval = { class = "write", private = true, foreign = true }
+declineBitbucketRepoPullRequest = { class = "write", private = true, foreign = true }
+deleteJiraComment = { class = "delete", private = true, foreign = true }
+deleteJiraIssue = { class = "delete", private = true, foreign = true }
+deleteJiraIssueAttachment = { class = "delete", private = true, foreign = true }
+describeJiraAlignItemType = { class = "read", private = true, foreign = true }
+diffCodeSymbols = { class = "read", private = true, foreign = true }
+diffConfluenceContentVersions = { class = "read", private = true, foreign = true }
+disableConfluencePublicLink = { class = "delete", private = true, foreign = true }
+discover = { class = "read" }
+downloadConfluenceAttachment = { class = "read", private = true, foreign = true }
+downloadJiraIssueAttachment = { class = "read", private = true, foreign = true }
+editConfluenceInfographicForPage = { class = "write", private = true, foreign = true }
+editConfluenceMauiApp = { class = "write", private = true, foreign = true }
+editGoalUpdate = { class = "write", private = true, foreign = true }
+editJiraEntityProperty = { class = "write", private = true, foreign = true }
+editJiraIssue = { class = "write", private = true, foreign = true }
+editProjectUpdate = { class = "write", private = true, foreign = true }
+enableConfluencePublicLink = { class = "delete", private = true, foreign = true }
+executeDestructive = { class = "delete", private = true, foreign = true }
+executeRead = { class = "write", private = true, foreign = true }
+executeWrite = { class = "write", private = true, foreign = true }
+exportConfluenceContent = { class = "read", private = true, foreign = true }
+generateFocusAreaStatusUpdateSummary = { class = "write", private = true, foreign = true }
+getAccessibleAtlassianResources = { class = "read", private = true }
+getBitbucketRepoBranch = { class = "read", private = true, foreign = true }
+getBitbucketRepoCommit = { class = "read", private = true, foreign = true }
+getBitbucketRepoCommitReport = { class = "read", private = true, foreign = true }
+getBitbucketRepoCommitReportAnnotations = { class = "read", private = true, foreign = true }
+getBitbucketRepoDefaultReviewers = { class = "read", private = true, foreign = true }
+getBitbucketRepoDeployment = { class = "read", private = true, foreign = true }
+getBitbucketRepoEnvironment = { class = "read", private = true, foreign = true }
+getBitbucketRepoFileContent = { class = "read", private = true, foreign = true }
+getBitbucketRepoPipeline = { class = "read", private = true, foreign = true }
+getBitbucketRepoPipelineStep = { class = "read", private = true, foreign = true }
+getBitbucketRepoPipelineStepLog = { class = "read", private = true, foreign = true }
+getBitbucketRepoPullRequest = { class = "read", private = true, foreign = true }
+getBitbucketRepoPullRequestDiff = { class = "read", private = true, foreign = true }
+getBitbucketRepository = { class = "read", private = true, foreign = true }
+getBitbucketWorkspace = { class = "read", private = true }
+getCapacityPlanAllocations = { class = "read", private = true, foreign = true }
+getCodeFile = { class = "read", private = true, foreign = true }
+getCodeSymbol = { class = "read", private = true, foreign = true }
+getCollaborators = { class = "write", private = true, foreign = true }
+getConfluenceApproval = { class = "read", private = true, foreign = true }
+getConfluenceAttachment = { class = "read", private = true, foreign = true }
+getConfluenceComment = { class = "read", private = true, foreign = true }
+getConfluenceContent = { class = "read", private = true, foreign = true }
+getConfluenceContentAnalytics = { class = "read", private = true, foreign = true }
+getConfluenceContentLabels = { class = "read", private = true, foreign = true }
+getConfluenceContentPermissions = { class = "read", private = true, foreign = true }
+getConfluenceContentRestrictionState = { class = "read", private = true, foreign = true }
+getConfluenceContentSuggestions = { class = "read", private = true, foreign = true }
+getConfluenceContentVersion = { class = "read", private = true, foreign = true }
+getConfluenceMauiApp = { class = "read", private = true, foreign = true }
+getConfluencePersonalSpace = { class = "read", private = true }
+getConfluencePublicLinkStatus = { class = "read", private = true, foreign = true }
+getConfluenceReactions = { class = "read", private = true, foreign = true }
+getConfluenceSpace = { class = "read", private = true, foreign = true }
+getConfluenceSpaceInstructions = { class = "read", private = true, foreign = true }
+getConfluenceTask = { class = "read", private = true, foreign = true }
+getConfluenceTemplate = { class = "read", private = true, foreign = true }
+getContentFormatGuide = { class = "read" }
+getFocusArea = { class = "read", private = true, foreign = true }
+getFocusAreaTypes = { class = "read", private = true }
+getGoal = { class = "read", private = true, foreign = true }
+getGoalTypes = { class = "read", private = true }
+getGoalUpdate = { class = "read", private = true, foreign = true }
+getJiraAlignAcceptanceCriteria = { class = "read", private = true, foreign = true }
+getJiraAlignBenefitsAndApprovers = { class = "read", private = true, foreign = true }
+getJiraAlignItem = { class = "read", private = true, foreign = true }
+getJiraAlignTerminology = { class = "read", private = true, foreign = true }
+getJiraBoardConfig = { class = "read", private = true }
+getJiraBoardIssueData = { class = "read", private = true, foreign = true }
+getJiraBoardSprintData = { class = "read", private = true, foreign = true }
+getJiraCurrentUser = { class = "read", private = true }
+getJiraEntityProperty = { class = "read", private = true, foreign = true }
+getJiraIssue = { class = "read", private = true, foreign = true }
+getJiraIssueTypeMetaWithFields = { class = "read", private = true }
+getJiraProjectVersionRelatedWork = { class = "read", private = true, foreign = true }
+getJiraProjectVersions = { class = "read", private = true, foreign = true }
+getJiraScreen = { class = "read", private = true }
+getJiraUser = { class = "read", private = true }
+getJiraWorkflowEditorLink = { class = "write", private = true, foreign = true }
+getJiraWorkflows = { class = "read", private = true }
+getJsmAgentAvailability = { class = "read", private = true, foreign = true }
+getJsmOpsAlerts = { class = "read", private = true, foreign = true }
+getJsmOpsScheduleInfo = { class = "read", private = true, foreign = true }
+getJsmOpsTeamInfo = { class = "read", private = true, foreign = true }
+getJsmRequest = { class = "read", private = true, foreign = true }
+getJsmRequestActionMetadata = { class = "read", private = true, foreign = true }
+getJsmRequestCreationOptions = { class = "read", private = true, foreign = true }
+getJsmRequestResolverPlans = { class = "read", private = true, foreign = true }
+getJsmRequestTypeFields = { class = "read", private = true, foreign = true }
+getLoomObjectsContent = { class = "read", private = true, foreign = true }
+getLoomVideoDownloadUrl = { class = "read", private = true, foreign = true }
+getPeopleInfo = { class = "write", private = true, foreign = true }
+getProject = { class = "read", private = true, foreign = true }
+getProjectUpdate = { class = "read", private = true, foreign = true }
+getPullRequests = { class = "write", private = true, foreign = true }
+getTalentAiConnectors = { class = "read", private = true, foreign = true }
+getTalentAvailableCustomFields = { class = "read", private = true, foreign = true }
+getTalentConnectors = { class = "read", private = true, foreign = true }
+getTalentFields = { class = "read", private = true }
+getTalentGroupMetrics = { class = "read", private = true, foreign = true }
+getTalentPosition = { class = "read", private = true, foreign = true }
+getTalentPositionHistory = { class = "read", private = true, foreign = true }
+getTalentPositionsByEntity = { class = "read", private = true, foreign = true }
+getTalentUser = { class = "read", private = true, foreign = true }
+getTalentViews = { class = "read", private = true, foreign = true }
+getTeam = { class = "read", private = true, foreign = true }
+getTeamworkGraphContext = { class = "write", private = true, foreign = true }
+getTeamworkGraphObject = { class = "read", private = true, foreign = true }
+getWorkActivity = { class = "write", private = true, foreign = true }
+getWorkPortfolio = { class = "write", private = true, foreign = true }
+linkToFocusArea = { class = "write", private = true, foreign = true }
+listBitbucketRepoCommitPullRequests = { class = "read", private = true, foreign = true }
+listBitbucketRepoCommitReports = { class = "read", private = true, foreign = true }
+listBitbucketRepoCommits = { class = "read", private = true, foreign = true }
+listBitbucketRepoDeployments = { class = "read", private = true, foreign = true }
+listBitbucketRepoEnvironments = { class = "read", private = true, foreign = true }
+listBitbucketRepoPipelineStepTestCases = { class = "read", private = true, foreign = true }
+listBitbucketRepoPipelineSteps = { class = "read", private = true, foreign = true }
+listBitbucketRepoPipelines = { class = "read", private = true, foreign = true }
+listBitbucketRepoPullRequestComments = { class = "read", private = true, foreign = true }
+listBitbucketRepoPullRequestTasks = { class = "read", private = true, foreign = true }
+listBitbucketRepoPullRequests = { class = "read", private = true, foreign = true }
+listBitbucketRepositories = { class = "read", private = true, foreign = true }
+listBitbucketWorkspaceProjects = { class = "read", private = true, foreign = true }
+listBitbucketWorkspacePullRequests = { class = "read", private = true, foreign = true }
+listBitbucketWorkspaces = { class = "read", private = true }
+listCapacityPlanNonProjectWork = { class = "read", private = true, foreign = true }
+listCodeDirectory = { class = "read", private = true, foreign = true }
+listConfluenceAttachments = { class = "read", private = true, foreign = true }
+listConfluenceAvailableContentStatuses = { class = "read", private = true, foreign = true }
+listConfluenceComments = { class = "read", private = true, foreign = true }
+listConfluenceContent = { class = "read", private = true, foreign = true }
+listConfluenceContentVersions = { class = "read", private = true, foreign = true }
+listConfluenceSpaces = { class = "read", private = true }
+listConfluenceTasks = { class = "read", private = true, foreign = true }
+listConfluenceTemplates = { class = "read", private = true, foreign = true }
+listJiraAlignItems = { class = "read", private = true, foreign = true }
+listJiraBoardSprints = { class = "read", private = true, foreign = true }
+listJiraBoards = { class = "read", private = true }
+listJiraDashboards = { class = "read", private = true, foreign = true }
+listJiraFilters = { class = "read", private = true, foreign = true }
+listJiraIssueAssignableUsers = { class = "read", private = true, foreign = true }
+listJiraIssueChangelogs = { class = "read", private = true, foreign = true }
+listJiraIssueComments = { class = "read", private = true, foreign = true }
+listJiraIssueLinkTypes = { class = "read", private = true }
+listJiraIssueRemoteIssueLinks = { class = "read", private = true, foreign = true }
+listJiraIssueTransitions = { class = "read", private = true, foreign = true }
+listJiraIssueWorklogs = { class = "read", private = true, foreign = true }
+listJiraProjectComponents = { class = "read", private = true, foreign = true }
+listJiraProjectIssueTypesMetadata = { class = "read", private = true }
+listJiraProjects = { class = "read", private = true }
+listJiraStatuses = { class = "read", private = true }
+listLoomObjectFolders = { class = "read", private = true, foreign = true }
+listLoomObjects = { class = "read", private = true, foreign = true }
+listMyBitbucketPullRequests = { class = "read", private = true, foreign = true }
+lookupJiraAccountId = { class = "read", private = true }
+manageConfluenceApproval = { class = "write", private = true, foreign = true }
+manageFocusAreaTags = { class = "write", private = true, foreign = true }
+manageGoalAccess = { class = "delete", private = true, foreign = true }
+manageJiraProjectVersion = { class = "write", private = true, foreign = true }
+manageJiraProjectVersionRelatedWork = { class = "write", private = true, foreign = true }
+manageJiraSprint = { class = "write", private = true, foreign = true }
+manageProjectAccess = { class = "delete", private = true, foreign = true }
+manageTalentAiConnectors = { class = "write", private = true, foreign = true }
+manageTalentCustomFields = { class = "write", private = true, foreign = true }
+manageTalentViews = { class = "write", private = true, foreign = true }
+mergeBitbucketRepoPullRequest = { class = "write", private = true, foreign = true }
+moveConfluenceContent = { class = "write", private = true, foreign = true }
+moveLoomObjectToFolder = { class = "write", private = true, foreign = true }
+publishLoomObject = { class = "write", private = true, foreign = true }
+recoverLoomVideo = { class = "write", private = true, foreign = true }
+removeConfluenceContentPermissions = { class = "delete", private = true, foreign = true }
+removeConfluenceReaction = { class = "write", private = true, foreign = true }
+removeConnectionsFromGoals = { class = "write", private = true, foreign = true }
+removeConnectionsFromProjects = { class = "write", private = true, foreign = true }
+reopenBitbucketRepoPullRequestComment = { class = "write", private = true, foreign = true }
+reopenConfluenceTask = { class = "write", private = true, foreign = true }
+replaceConfluenceContentPermissions = { class = "delete", private = true, foreign = true }
+requestChangesOnBitbucketRepoPullRequest = { class = "write", private = true, foreign = true }
+resolveBitbucketRepoPullRequestComment = { class = "write", private = true, foreign = true }
+resolveConfluenceContentMacros = { class = "read", private = true, foreign = true }
+restoreConfluenceContentVersion = { class = "write", private = true, foreign = true }
+runBitbucketRepoPipeline = { class = "write", private = true, foreign = true }
+scanCodeRepo = { class = "read", private = true, foreign = true }
+search = { class = "write", private = true, foreign = true }
+searchCode = { class = "read", private = true, foreign = true }
+searchConfluence = { class = "read", private = true, foreign = true }
+searchFocusAreas = { class = "read", private = true, foreign = true }
+searchFocusTags = { class = "read", private = true, foreign = true }
+searchGoalCustomFieldDefinitions = { class = "read", private = true, foreign = true }
+searchGoalMetrics = { class = "read", private = true, foreign = true }
+searchGoals = { class = "read", private = true, foreign = true }
+searchJiraIssuesUsingJql = { class = "read", private = true, foreign = true }
+searchJsmRequests = { class = "read", private = true, foreign = true }
+searchProjectCustomFieldDefinitions = { class = "read", private = true, foreign = true }
+searchProjects = { class = "read", private = true, foreign = true }
+searchTalentPositions = { class = "read", private = true, foreign = true }
+searchTalentSkillTaxonomy = { class = "read", private = true, foreign = true }
+searchTeams = { class = "read", private = true, foreign = true }
+setBitbucketRepoPullRequestTaskState = { class = "write", private = true, foreign = true }
+setConfluenceContentRestrictionState = { class = "delete", private = true, foreign = true }
+setConfluenceContentStatus = { class = "write", private = true, foreign = true }
+setConfluenceSpaceInstructions = { class = "write", private = true, foreign = true }
+setJsmAgentAvailability = { class = "write", private = true, foreign = true }
+shareLoomObject = { class = "delete", private = true, foreign = true }
+starConfluenceContent = { class = "write", private = true, foreign = true }
+starConfluenceSpace = { class = "write", private = true, foreign = true }
+submitMcpFeedback = { class = "write", private = true, foreign = true }
+syncTalentAiConnector = { class = "write", private = true, foreign = true }
+transitionJiraIssue = { class = "write", private = true, foreign = true }
+transitionJsmRequest = { class = "write", private = true, foreign = true }
+unarchiveConfluenceContent = { class = "write", private = true, foreign = true }
+unstarConfluenceContent = { class = "write", private = true, foreign = true }
+unstarConfluenceSpace = { class = "write", private = true, foreign = true }
+unwatchConfluenceContent = { class = "write", private = true, foreign = true }
+unwatchConfluenceLabel = { class = "write", private = true, foreign = true }
+unwatchConfluenceSpace = { class = "write", private = true, foreign = true }
+updateBitbucketRepoPullRequest = { class = "write", private = true, foreign = true }
+updateBitbucketRepoPullRequestComment = { class = "write", private = true, foreign = true }
+updateCapacityPlanAllocations = { class = "write", private = true, foreign = true }
+updateCapacityPlanNonProjectWork = { class = "write", private = true, foreign = true }
+updateConfluenceComment = { class = "write", private = true, foreign = true }
+updateConfluenceCommentResolution = { class = "write", private = true, foreign = true }
+updateConfluenceContent = { class = "write", private = true, foreign = true, fields = { body = "text", cloudId = "others", pageId = "others", parentId = "others", spaceId = "others", title = "text" } }
+updateFocusArea = { class = "write", private = true, foreign = true }
+updateGoal = { class = "write", private = true, foreign = true }
+updateJiraAlignItem = { class = "write", private = true, foreign = true }
+updateJiraProject = { class = "write", private = true, foreign = true }
+updateJiraScreen = { class = "write", private = true, foreign = true }
+updateJsmOpsAlert = { class = "write", private = true, foreign = true }
+updateLoomObjectMetadata = { class = "write", private = true, foreign = true }
+updateLoomObjectVisibility = { class = "delete", private = true, foreign = true }
+updateProject = { class = "write", private = true, foreign = true }
+updateTalentConnector = { class = "write", private = true, foreign = true }
+updateTalentPositionFocusAreaMappings = { class = "write", private = true, foreign = true }
+updateTalentWorkerSkillMappings = { class = "write", private = true, foreign = true }
+updateTeam = { class = "write", private = true, foreign = true }
+uploadAttachmentToJiraIssue = { class = "write", private = true, foreign = true }
+watchConfluenceContent = { class = "write", private = true, foreign = true }
+watchConfluenceLabel = { class = "write", private = true, foreign = true }
+watchConfluenceSpace = { class = "write", private = true, foreign = true }
+watchJiraIssue = { class = "write", private = true, foreign = true }

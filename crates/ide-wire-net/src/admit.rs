@@ -2,7 +2,7 @@
 //! replace it, or pair a new device.
 
 use std::io;
-use std::net::TcpStream;
+use std::net::{IpAddr, TcpStream};
 use std::os::unix::net::UnixStream;
 use std::sync::Arc;
 use std::time::Instant;
@@ -11,7 +11,7 @@ use rustls::{ServerConfig, ServerConnection, StreamOwned};
 
 use crate::deadline::Timed;
 use crate::keys::{DeviceKey, DeviceKeys, PublicKey};
-use crate::opening::{Answer, NO_CODE, Opening, PAIRING_LABEL, PROOF_LABEL, Pairing, UNPAIRED};
+use crate::opening::{Answer, NO_CODE, NO_OPENING, Opening, PAIRING_LABEL, PROOF_LABEL, Pairing, UNPAIRED};
 use crate::{Fingerprint, read_frame, write_frame};
 
 /// What the server knows of its devices and its pairing code.
@@ -30,6 +30,23 @@ pub trait Doorman: Send + Sync {
     fn enrolled(&self, device: &str, current: DeviceKey, next: PublicKey) -> io::Result<()>;
     /// The paired `device` just proved `key`; its next key takes the place of the present one by that.
     fn admitted(&self, device: &str, key: DeviceKey);
+    /// Who lets other servers in; nobody where the server takes none.
+    fn servers(&self) -> Option<&dyn ServerDoor> {
+        None
+    }
+}
+
+/// What the server knows of other servers, which no list of devices holds.
+pub trait ServerDoor {
+    /// Whether another server may come from `address`.
+    fn takes(&self, address: IpAddr) -> bool;
+    /// The connected server whose present or next key `public` is.
+    fn holder(&self, public: PublicKey) -> Option<String>;
+    /// Keeps `next` beside the present key of `server`, until the server proves it. One that cannot be kept is refused
+    /// when it is shown, and the server comes by the present one again.
+    fn enrolled(&self, server: &str, next: PublicKey);
+    /// `server` just proved `key`.
+    fn admitted(&self, server: &str, key: PublicKey);
 }
 
 /// How long an opening may take and what it may be.
@@ -46,6 +63,8 @@ pub struct Limits {
 pub enum Admission {
     /// A paired device proved its key; `plain` carries `ide-wire` frames from now on.
     Device { id: String, plain: UnixStream },
+    /// Another server proved its key; `plain` carries its calls from now on, which are not a device's.
+    Server { id: String, plain: UnixStream },
     /// A new device paired; its connection ended.
     Paired { id: String },
     /// The opening was refused, for this reason, which the device was told.
@@ -62,6 +81,7 @@ pub fn admit(
     doorman: &dyn Doorman,
     limits: Limits,
 ) -> io::Result<Admission> {
+    let from = tcp.peer_addr()?.ip().to_canonical();
     let connection = ServerConnection::new(config).map_err(io::Error::other)?;
     let mut stream = StreamOwned::new(connection, Timed::new(tcp, limits.until));
     while stream.conn.is_handshaking() {
@@ -78,7 +98,8 @@ pub fn admit(
         (Some(_), _) if limits.only_pairing => refuse(stream, "too many connections are opening"),
         (Some(Opening::Prove { device, proof }), _) => prove(stream, doorman, &device, &proof, shown),
         (Some(Opening::Connect { next }), Some(shown)) => connect(stream, doorman, shown, next),
-        _ => refuse(stream, "the first frame must prove a device or pair one"),
+        (Some(Opening::Server { next }), Some(shown)) => server(stream, doorman.servers(), (shown, from), next),
+        _ => refuse(stream, NO_OPENING),
     }
 }
 
@@ -123,23 +144,46 @@ fn connect(stream: Tls, doorman: &dyn Doorman, shown: PublicKey, next: Option<Pu
     welcome(stream, doorman, &device, key, &Answer::Admitted)
 }
 
-/// Admits `device`, which proved `key`, with `answer`.
-fn welcome(
-    mut stream: Tls,
-    doorman: &dyn Doorman,
-    device: &str,
-    key: DeviceKey,
-    answer: &Answer,
+/// Admits the server that holds the key it `shown` in the handshake and comes `from` where servers may.
+fn server(
+    stream: Tls,
+    door: Option<&dyn ServerDoor>,
+    (shown, from): (PublicKey, IpAddr),
+    next: Option<PublicKey>,
 ) -> io::Result<Admission> {
+    let Some(door) = door else {
+        return refuse(stream, NO_OPENING);
+    };
+    if !door.takes(from) {
+        return refuse(stream, "servers reach each other in the tailnet only");
+    }
+    let Some(id) = door.holder(shown) else {
+        return refuse(stream, UNPAIRED);
+    };
+    if let Some(next) = next {
+        door.enrolled(&id, next);
+    }
+    door.admitted(&id, shown);
+    let plain = joined(stream, &Answer::Admitted)?;
+    Ok(Admission::Server { id, plain })
+}
+
+/// Admits `device`, which proved `key`, with `answer`.
+fn welcome(stream: Tls, doorman: &dyn Doorman, device: &str, key: DeviceKey, answer: &Answer) -> io::Result<Admission> {
     doorman.admitted(device, key);
+    Ok(Admission::Device {
+        id: device.to_string(),
+        plain: joined(stream, answer)?,
+    })
+}
+
+/// Says `answer` and carries `stream` on; the plain end of it.
+fn joined(mut stream: Tls, answer: &Answer) -> io::Result<UnixStream> {
     write_frame(&mut stream, &answer.to_body())?;
     let (mine, theirs) = UnixStream::pair()?;
     let StreamOwned { conn, sock } = stream;
     crate::pump(rustls::Connection::from(conn), sock.into_inner(), theirs)?;
-    Ok(Admission::Device {
-        id: device.to_string(),
-        plain: mine,
-    })
+    Ok(mine)
 }
 
 fn pair(

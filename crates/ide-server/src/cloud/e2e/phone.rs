@@ -96,6 +96,7 @@ impl Phone {
             id: id.to_owned(),
             sent: now,
             action,
+            spoken: false,
         };
         let entry = Entry {
             known: self.prompts.known(id),

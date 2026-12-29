@@ -16,9 +16,10 @@ use std::sync::Arc;
 
 use app::App;
 use ide_ci::{Client, Method, Recorded, candidates};
-use ide_factory::options::Flow;
+use ide_factory::options::{Elsewhere, Flow, NewOrder};
 use ide_factory::release::NotReleased;
 use ide_factory::routing::Agent;
+use ide_factory::services::OrderServices;
 use ide_factory::workflow::WORKFLOW_FILE;
 use ide_factory::{Condition, OrderId};
 use ide_leitstand::Command;
@@ -72,6 +73,7 @@ fn main() {
         Some(service()),
     );
     an_automation_has_one_order_at_a_time(&app);
+    another_server_gets_one_order_for_an_id(&app);
     a_recurring_order_nobody_confirmed_is_listed_as_off(&app);
     an_issue_becomes_an_order_once_after_its_release(&app);
     app.quit();
@@ -139,6 +141,54 @@ fn an_automation_has_one_order_at_a_time(app: &App) {
         app.order(&id, |o| *o.condition() == Condition::Aborted) == Some(true)
     });
     assert_eq!(standing(app, &id), OrderStanding::Aborted);
+}
+
+fn another_server_gets_one_order_for_an_id(app: &App) {
+    let sheet = |id: &str| NewOrder {
+        title: "Tidy".into(),
+        goal: "Remove dead code.".into(),
+        flow: Flow::Single,
+        services: Some(Box::new(OrderServices {
+            agent: "claude".into(),
+            model: "m".into(),
+            uses: Vec::new(),
+            agreed: "mark".into(),
+        })),
+        elsewhere: Some(Box::new(Elsewhere {
+            server: "ab12".into(),
+            name: "evo-1".into(),
+            id: id.into(),
+        })),
+        ..NewOrder::default()
+    };
+    let ask = |order: NewOrder| -> Made {
+        app.answer(Call::OrderFrom {
+            root: app.root.clone(),
+            order: Box::new(order),
+            once: "c".into(),
+        })
+    };
+    let id = only(ask(sheet("w1")));
+    assert_eq!(only(ask(sheet("w1"))), id, "also before it reached its factory");
+    app.until("the order came in", || app.order(&id, |_| ()).is_some());
+    assert_eq!(only(ask(sheet("w1"))), id);
+    app.command(Command::Abort(id.clone()));
+    app.until("the order is aborted", || {
+        app.order(&id, |o| *o.condition() == Condition::Aborted) == Some(true)
+    });
+    assert_eq!(only(ask(sheet("w1"))), id, "an id that is over makes no second one");
+    assert_ne!(only(ask(sheet("w2"))), id);
+    let mut open = sheet("w3");
+    open.services = None;
+    assert!(
+        matches!(
+            ask(open),
+            Made::Nothing {
+                why: NoOrder::Refused { .. }
+            }
+        ),
+        "never outside the closed environment"
+    );
 }
 
 fn a_recurring_order_nobody_confirmed_is_listed_as_off(app: &App) {

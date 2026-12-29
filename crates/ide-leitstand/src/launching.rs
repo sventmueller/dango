@@ -8,15 +8,17 @@ use std::path::PathBuf;
 use ide_core::explain::Explain;
 use ide_factory::ids::ResumeId;
 use ide_factory::routing::{Agent, Readiness};
+use ide_factory::services::ServiceRead;
 use ide_factory::{InputKind, OrderId, Role};
 use sha2::{Digest, Sha256};
 
 use super::delivery::{Delivery, SessionNews};
 use super::environment::login;
+use super::limited_orders::LimitedOrder;
 use super::owed::Owed;
 use super::session_account::RunsWith;
 use super::session_start::{Program, Ready, Wanted};
-use super::{Leitstand, own_agent, siblings, threads};
+use super::{Back, Leitstand, limited_orders, own_agent, siblings, threads};
 
 /// A path's program, and the ids it starts under.
 struct Found {
@@ -29,9 +31,12 @@ impl Leitstand {
     /// Looks for the session's program and environment off the main thread, then launches it there.
     pub(super) fn start_session(&self, root: &std::path::Path, wanted: Wanted) {
         let title = self.with_order(root, &wanted.order, |o| {
-            (o.awaited_start() == Some(wanted.start)).then(|| o.title().to_string())
+            let may_read = o.options().may_read().map(|services| services.cloned());
+            (o.awaited_start() == Some(wanted.start)).then(|| (o.title().to_string(), may_read))
         });
-        let Some(title) = title.flatten() else { return };
+        let Some((title, may_read)) = title.flatten() else {
+            return;
+        };
         #[cfg(feature = "selftest")]
         let script = self.probe.script_for(&title, wanted.role);
         let desk = (wanted.role == Role::Builder)
@@ -50,6 +55,7 @@ impl Leitstand {
                 Delivery::Input(root, Box::new(failed))
             })
         };
+        let back = self.back();
         let started = threads::spawn("order-session", move || {
             let login = login(&*services);
             let mut env = ide_process::order_env::for_orders(&login, &[]);
@@ -83,13 +89,27 @@ impl Leitstand {
             let attached =
                 super::store::attachments(&super::store::project(&super::store::base(), &root), &wanted.order);
             read_roots.extend(Some(attached).filter(|dir| dir.is_dir()));
-            let desk = desk.filter(|desk| match super::desk::prepare(desk) {
-                Ok(()) => true,
-                Err(error) => {
-                    ide_core::diag::report("preparing a builder's checks", error);
-                    false
-                }
+            let desk = desk.filter(|desk| is_prepared(desk));
+            let by = (wanted.role, &wanted.entry.agent);
+            let limited = limited_orders::turns(&*services, may_read, by, |services| LimitedOrder {
+                root: root.clone(),
+                order: wanted.order.clone(),
+                title: title.clone(),
+                services,
+                worktree: wanted.worktree.clone(),
+                writes: desk.as_deref().map(super::desk::asks).into_iter().collect(),
+                reads: read_roots
+                    .iter()
+                    .cloned()
+                    .chain(desk.as_deref().map(super::desk::answers))
+                    .collect(),
+                env: env.clone(),
+                heard: heard(back, root.clone(), wanted.order.clone()),
             });
+            if let Some(turns) = limited {
+                found.program = turns.map_or_else(|why| Program::Unready(why.0), Program::Limited);
+                (found.resume, found.session_id) = (None, None);
+            }
             owed.answer(Delivery::Session(SessionNews::Launch(Box::new(Ready {
                 order: wanted.order,
                 title,
@@ -113,6 +133,24 @@ impl Leitstand {
             ide_core::diag::report("starting an order's session", why);
         }
     }
+}
+
+/// Whether the folder where a builder asks for checks is ready.
+fn is_prepared(desk: &std::path::Path) -> bool {
+    super::desk::prepare(desk)
+        .inspect_err(|error| ide_core::diag::report("preparing a builder's checks", error))
+        .is_ok()
+}
+
+/// Tells the order each reading of a service.
+fn heard(back: Back, root: PathBuf, order: OrderId) -> Box<dyn Fn(ServiceRead) + Send + Sync> {
+    Box::new(move |read| {
+        let order = order.clone();
+        back.deliver(Delivery::Input(
+            root.clone(),
+            Box::new(InputKind::ServiceRead { order, read }),
+        ));
+    })
 }
 
 /// The paths below `home` a build reads as a gate does, where toolchains keep their caches and package stores, as far

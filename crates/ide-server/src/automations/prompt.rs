@@ -3,6 +3,7 @@
 
 use ide_agent_host::finish::asked_by_server;
 use ide_automations::{Ending, Need, Report, Run, asking, report};
+use ide_core::LockRepairing;
 use ide_core::explain::Explained;
 use ide_session::{Command, Prompt};
 use ide_thread::actor::{self, Actor};
@@ -32,24 +33,20 @@ pub(super) fn run(hub: &Hub, run: &RunId, (place, asked): (&Place, Asked), befor
     }
     let automations = hub.automations();
     match open(hub, run, place, asked) {
-        Ok(working) => {
-            let mut state = automations.state();
-            (state.book).works_in(&run.automation, run.started, &working.tab);
-            state.working.push(working);
-            drop(state);
-            automations.changed.notify_all();
-        }
+        Ok(()) => automations.changed.notify_all(),
         Err(why) => super::end(hub, run, Ending::failed(why.0)),
     }
 }
 
-fn open(hub: &Hub, run: &RunId, place: &Place, asked: Asked) -> Result<Working, Explained> {
+fn open(hub: &Hub, run: &RunId, place: &Place, asked: Asked) -> Result<(), Explained> {
     let by = Actor::of(actor::SERVER);
     let not_installed = || Explained(t("Dieser Agent ist auf dem Server nicht installiert.").to_owned());
     let mut launch = launching::launch(hub.work(), &asked.agent, place).ok_or_else(not_installed)?;
     if asked.mode.is_some() {
         launch.choices.mode = asked.mode;
     }
+    let unattended = &hub.tool_server().unattended;
+    (unattended.lock_or_reset("the threads of automations")).insert(launch.thread_id().to_string());
     let lists_settings = !matches!(launch.path, ide_session::PortablePath::Claude { .. });
     let opening = Opening::Agent {
         agent: asked.agent.clone(),
@@ -62,17 +59,38 @@ fn open(hub: &Hub, run: &RunId, place: &Place, asked: Asked) -> Result<Working, 
     if lists_settings {
         launching::choose_for(hub.work(), session, &asked.agent);
     }
-    match sessions::ask_send(hub.agents(), session, Prompt::new(asking(&asked.text)), (None, &by)) {
+    let working = Working {
+        run: run.clone(),
+        tab: opened.entry.id,
+        session,
+        until: asked.until,
+    };
+    let send = || match sessions::ask_send(hub.agents(), session, Prompt::new(asking(&asked.text)), (None, &by)) {
         // One whose answer did not come in time may work on it, which the look at its end finds out.
-        Answered::Reply(_) | Answered::Unknown => Ok(Working {
-            run: run.clone(),
-            tab: opened.entry.id,
-            session,
-            until: asked.until,
-        }),
+        Answered::Reply(_) | Answered::Unknown => Ok(()),
         Answered::Gone => Err(not_started()),
         Answered::NotRun(why) => Err(Explained(why.reason)),
+    };
+    begin(hub.automations(), working, send)
+}
+
+/// Has `send` give the agent its prompt, which works for its automation from before that on, as its rights go by it.
+fn begin(
+    automations: &Automations,
+    working: Working,
+    send: impl FnOnce() -> Result<(), Explained>,
+) -> Result<(), Explained> {
+    let run = working.run.clone();
+    {
+        let mut state = automations.state();
+        (state.book).works_in(&run.automation, run.started, &working.tab);
+        state.working.push(working);
     }
+    send().inspect_err(|_| forget(automations, &run))
+}
+
+fn forget(automations: &Automations, run: &RunId) {
+    automations.state().working.retain(|working| working.run != *run);
 }
 
 /// Closes tab `tab` of an earlier run where nobody but the server wrote.
@@ -87,20 +105,26 @@ fn tidy(hub: &Hub, tab: &str) {
 
 /// Tells the book of each agent that finished, and of each that waits for an answer.
 pub(super) fn look(hub: &Hub, automations: &Automations) {
-    let working = std::mem::take(&mut automations.state().working);
-    let mut on = Vec::new();
-    for working in working {
-        if let Some(ending) = ended(hub, &working) {
+    each(automations, |working| {
+        if let Some(ending) = ended(hub, working) {
             super::end(hub, &working.run, ending);
-            continue;
+            return true;
         }
         let asks = sessions::agent(hub.agents(), working.session)
             .is_some_and(|agent| !agent.thread.pending_requests().is_empty());
         let run = &working.run;
         (automations.state().book).wants(&run.automation, run.started, asks.then_some(Need::Question));
-        on.push(working);
+        false
+    });
+}
+
+/// Takes those off the list that `is_over` says ended. All others stay on it meanwhile, as an agent asks for its rights
+/// at any time.
+fn each(automations: &Automations, mut is_over: impl FnMut(&Working) -> bool) {
+    let working = automations.state().working.clone();
+    for working in working.iter().filter(|working| is_over(working)) {
+        forget(automations, &working.run);
     }
-    automations.state().working.append(&mut on);
 }
 
 /// How the agent of `working` ended; none while it works or does not say.
@@ -146,5 +170,55 @@ fn result(thread: &Thread) -> Ending {
     match report(&said) {
         Report::Nothing => Ending::done(said),
         Report::Finding(_) | Report::Missing => Ending::found(said),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn working(id: &str) -> Working {
+        Working {
+            run: RunId {
+                automation: id.into(),
+                started: 1,
+            },
+            tab: format!("tab-{id}"),
+            session: 1,
+            until: u64::MAX,
+        }
+    }
+
+    fn listed(automations: &Automations) -> Vec<String> {
+        let state = automations.state();
+        let ids = state.working.iter().map(|working| working.run.automation.clone());
+        ids.collect()
+    }
+
+    #[test]
+    fn an_agent_stays_one_of_an_automation_while_the_server_looks_after_it() {
+        let automations = Automations::default();
+        automations.state().working = vec![working("a"), working("b")];
+        each(&automations, |one| {
+            assert!(listed(&automations).contains(&"b".to_owned()));
+            if one.run.automation == "a" {
+                automations.state().working.push(working("c"));
+                return true;
+            }
+            false
+        });
+        assert_eq!(listed(&automations), ["b", "c"], "what began meanwhile stays");
+    }
+
+    #[test]
+    fn an_agent_is_one_of_an_automation_before_it_gets_its_prompt() {
+        let automations = Automations::default();
+        let sent = begin(&automations, working("a"), || {
+            assert_eq!(listed(&automations), ["a"]);
+            Ok(())
+        });
+        assert!(sent.is_ok() && listed(&automations) == ["a"]);
+        let refused = begin(&automations, working("b"), || Err(Explained("gone".into())));
+        assert!(refused.is_err() && listed(&automations) == ["a"]);
     }
 }

@@ -3,7 +3,7 @@
 
 use objc2::rc::Retained;
 use objc2::runtime::{AnyObject, NSObject};
-use objc2::{MainThreadMarker, MainThreadOnly, define_class, msg_send, sel};
+use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send, sel};
 use objc2_core_foundation::CGRect;
 use objc2_foundation::NSObjectProtocol;
 use objc2_ui_kit::{
@@ -13,6 +13,7 @@ use objc2_ui_kit::{
 
 use super::hub;
 use crate::appearance::{guarded, ns};
+use crate::speech::realtime::Room;
 use crate::speech::state::Phase;
 
 define_class!(
@@ -20,6 +21,7 @@ define_class!(
     #[unsafe(super(UIButton, UIControl, UIView, UIResponder, NSObject))]
     #[thread_kind = MainThreadOnly]
     #[name = "IDECompanionVoiceBarButton"]
+    #[ivars = Room]
     pub(crate) struct BarButton;
 
     unsafe impl NSObjectProtocol for BarButton {}
@@ -27,15 +29,25 @@ define_class!(
     impl BarButton {
         #[unsafe(method(tapped:))]
         fn tapped(&self, _sender: Option<&AnyObject>) {
-            guarded((), || hub(self.mtm()).toggle(self));
+            guarded((), || hub(self.mtm()).toggle(self, *self.ivars()));
         }
     }
 );
 
 /// The bar button that starts and ends the app-wide conversation, or asks for the key when none is stored.
 pub(crate) fn button(mtm: MainThreadMarker) -> Retained<UIBarButtonItem> {
-    // SAFETY: `initWithFrame:` is UIView's designated initializer; the class has no ivars to set.
-    let button: Retained<BarButton> = unsafe { msg_send![BarButton::alloc(mtm), initWithFrame: CGRect::ZERO] };
+    button_for(mtm, Room::App)
+}
+
+/// The same for a conversation with the central agent.
+pub(crate) fn hub_button(mtm: MainThreadMarker) -> Retained<UIBarButtonItem> {
+    button_for(mtm, Room::Hub)
+}
+
+fn button_for(mtm: MainThreadMarker, room: Room) -> Retained<UIBarButtonItem> {
+    let button = BarButton::alloc(mtm).set_ivars(room);
+    // SAFETY: `initWithFrame:` is UIView's designated initializer and the ivars are set.
+    let button: Retained<BarButton> = unsafe { msg_send![super(button), initWithFrame: CGRect::ZERO] };
     // SAFETY: the button is its own target and lives as long as it can be tapped.
     unsafe { button.addTarget_action_forControlEvents(Some(&button), sel!(tapped:), UIControlEvents::TouchUpInside) };
     hub(mtm).add_bar(&button);

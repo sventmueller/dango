@@ -7,7 +7,10 @@ use ide_acp::register::{self, PRESETS};
 use ide_core::explain::Explained;
 use ide_ui_common::alert::{Alert, Role, first};
 use ide_ui_common::util::main_on_run_loop;
+use objc2::rc::Retained;
+use objc2::runtime::AnyObject;
 use objc2::{MainThreadMarker, MainThreadOnly, Message};
+use objc2_app_kit::{NSView, NSWindow};
 use splat_i18n::{t, tf};
 
 use super::found::Found;
@@ -41,23 +44,42 @@ pub(super) fn name_of(id: &str) -> String {
     name.unwrap_or_else(|| id.to_string())
 }
 
-fn confirmed(mtm: MainThreadMarker, name: &str) -> bool {
-    first(
-        Alert::new(mtm, &tf("{} deinstallieren?", &[name]))
-            .informative(t(
-                "Alle Versionen, die diese App installiert hat, werden gelöscht. Threads, die gerade darüber laufen, können abbrechen. Anmeldung und Einstellungen des Agenten bleiben erhalten.",
-            ))
-            .button(t("Deinstallieren"), Role::Plain)
-            .button(t("Abbrechen"), Role::Plain)
-            .run_modal(),
-    )
+/// The window the button `sender` is in.
+fn window_of(sender: Option<&AnyObject>) -> Option<Retained<NSWindow>> {
+    sender?.downcast_ref::<NSView>()?.window()
 }
 
-/// Removes the agent `id`, called `name`, after the user agreed, showing in the tab that it runs.
-pub(super) fn remove(state: &Rc<State>, target: &AgentsSettings, id: &str, name: &str) {
+/// Asks on the window of the button `sender` whether to remove the agent `id`, called `name`, and removes it once the
+/// user agreed.
+pub(super) fn ask(state: &Rc<State>, target: &AgentsSettings, sender: Option<&AnyObject>, (id, name): (&str, &str)) {
+    let Some(window) = window_of(sender).filter(|window| window.attachedSheet().is_none()) else {
+        return;
+    };
+    if state.agent_registry.progress.borrow().contains_key(id) {
+        return;
+    }
+    let (state, target) = (Rc::downgrade(state), target.retain());
+    let (id, called) = (id.to_owned(), name.to_owned());
+    Alert::new(window.mtm(), &tf("{} deinstallieren?", &[name]))
+        .informative(t(
+            "Alle Versionen, die diese App installiert hat, werden gelöscht. Threads, die gerade darüber laufen, können abbrechen. Anmeldung und Einstellungen des Agenten bleiben erhalten.",
+        ))
+        .button(t("Deinstallieren"), Role::Destructive)
+        .button(t("Abbrechen"), Role::CancelOnEscape)
+        .sheet(&window, move |answer| {
+            if first(answer)
+                && let Some(state) = state.upgrade()
+            {
+                remove(&state, &target, &id, &called);
+            }
+        });
+}
+
+/// Removes the agent `id`, called `name`, showing in the tab that it runs.
+fn remove(state: &Rc<State>, target: &AgentsSettings, id: &str, name: &str) {
     let mtm = target.mtm();
     let progress = &state.agent_registry.progress;
-    if progress.borrow().contains_key(id) || !confirmed(mtm, name) {
+    if progress.borrow().contains_key(id) {
         return;
     }
     progress

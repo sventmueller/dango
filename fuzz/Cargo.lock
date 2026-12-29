@@ -328,6 +328,17 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "4e7648175b45a9a48536d676f68d918270699102aa8dab5496df06904c914600"
 
 [[package]]
+name = "chacha20"
+version = "0.10.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "65c35e4b699c7e15ccbe7ee35c005e4fc0a278d22238a2857e6ce2dadeda1b06"
+dependencies = [
+ "cfg-if",
+ "cpufeatures",
+ "rand_core",
+]
+
+[[package]]
 name = "chrono"
 version = "0.4.46"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -347,6 +358,12 @@ checksum = "c0f78a02292a74a88ac736019ab962ece0bc380e3f977bf72e376c5d78ff0678"
 dependencies = [
  "cc",
 ]
+
+[[package]]
+name = "cmov"
+version = "0.5.4"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "0c9ea0ac24bc397ab3c98583a3c9ba74fa56b09a4449bbe172b9b1ddb016027a"
 
 [[package]]
 name = "color_quant"
@@ -468,6 +485,15 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "ce6e4c961d6cd6c9a86db418387425e8bdeaf05b3c8bc1411e6dca4c252f1453"
 dependencies = [
  "hybrid-array",
+]
+
+[[package]]
+name = "ctutils"
+version = "0.4.9"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "46e5308b8efe0682b61acf9a49226e64aadfad52dfe9d6e21566550b0bc3ae13"
+dependencies = [
+ "cmov",
 ]
 
 [[package]]
@@ -597,6 +623,7 @@ dependencies = [
  "block-buffer",
  "const-oid",
  "crypto-common",
+ "ctutils",
 ]
 
 [[package]]
@@ -1391,6 +1418,7 @@ dependencies = [
  "globset",
  "ide-agent-core",
  "ide-core",
+ "ide-mcp",
  "ide-net",
  "ide-process",
  "ide-project",
@@ -1684,6 +1712,7 @@ name = "ide-lsp"
 version = "1.0.61"
 dependencies = [
  "flate2",
+ "ide-agent-core",
  "ide-core",
  "ide-document",
  "ide-net",
@@ -1707,6 +1736,21 @@ version = "0.0.0"
 dependencies = [
  "ide-lsp",
  "libfuzzer-sys",
+]
+
+[[package]]
+name = "ide-mcp"
+version = "1.0.61"
+dependencies = [
+ "ide-agent-core",
+ "ide-core",
+ "ide-process",
+ "ide-product",
+ "ide-thread",
+ "ide-wire",
+ "ide-workspace-hack",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]
@@ -2227,12 +2271,14 @@ dependencies = [
 name = "ide-wire"
 version = "1.0.61"
 dependencies = [
+ "core-foundation",
  "ide-core",
  "ide-process",
  "ide-wire-types",
  "ide-workspace-hack",
  "libc",
  "rustix",
+ "security-framework",
  "serde",
  "serde_json",
 ]
@@ -2294,6 +2340,7 @@ dependencies = [
  "crossbeam-utils",
  "derive_more",
  "derive_more-impl",
+ "digest",
  "dispatch2",
  "fastrand",
  "getrandom 0.4.4",
@@ -2322,18 +2369,21 @@ dependencies = [
  "phf_shared 0.14.0",
  "proc-macro2",
  "quote",
+ "rand",
  "read-fonts",
  "regex",
  "regex-automata",
  "regex-syntax",
  "rustix",
  "rustls",
+ "security-framework",
  "security-framework-sys",
  "serde",
  "serde_core",
  "serde_json",
  "serde_spanned",
  "simd-adler32",
+ "simdutf8",
  "similar",
  "smallvec",
  "subtle",
@@ -3550,6 +3600,17 @@ checksum = "939e849e30184f1d64b4a650b907c04fe25af8ca0f7aaf6b37952d8f7c21aa70"
 dependencies = [
  "endian-type",
  "nibble_vec",
+]
+
+[[package]]
+name = "rand"
+version = "0.10.5"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "c3c39e495a89562f371647a166266ac5e2e5e1734a9961edbf41222eab2697d7"
+dependencies = [
+ "chacha20",
+ "getrandom 0.4.4",
+ "rand_core",
 ]
 
 [[package]]

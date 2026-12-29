@@ -147,11 +147,11 @@ fn parse_crate(line: &str) -> Option<Crate> {
     })
 }
 
-/// The crates linked into the app's programs with `features` and into the service for extensions, for either
-/// processor, without the workspace's own.
+/// The crates linked into the app's programs with `features` and into the service for extensions and the
+/// reader of the Mac's sources, for either processor, without the workspace's own.
 fn crates(root: &Path, features: &[&str]) -> Result<Vec<Crate>, String> {
     let mut found = BTreeSet::new();
-    for (package, features) in [(PACKAGE, features), (EXTENSION_SERVICE, &[])] {
+    for (package, features) in [(PACKAGE, features), (EXTENSION_SERVICE, &[]), (SOURCES_APP, &[])] {
         found.extend(crates_of(root, package, features)?);
     }
     Ok(found

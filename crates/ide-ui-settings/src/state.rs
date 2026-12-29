@@ -14,30 +14,36 @@ use objc2_app_kit::{NSPanel, NSWindow};
 pub(crate) const LOOK_TAB: isize = 1;
 /// Where the page of extensions sits in the sidebar.
 pub(crate) const EXTENSIONS_TAB: isize = 2;
+/// Where the page of connectors sits in the sidebar.
+pub(crate) const CONNECTORS_TAB: isize = 3;
 /// Where the Server page sits in the sidebar.
-pub(crate) const SERVER_TAB: isize = 3;
+pub(crate) const SERVER_TAB: isize = 4;
+/// Where the page of the central workspace sits in the sidebar.
+pub(crate) const CENTRAL_TAB: isize = 5;
+/// Where the page of the Mac's sources sits in the sidebar.
+pub(crate) const MAC_SOURCES_TAB: isize = 6;
 /// Where the Editor page sits in the sidebar.
 #[cfg(feature = "selftest")]
-pub(crate) const EDITOR_TAB: isize = 4;
+pub(crate) const EDITOR_TAB: isize = 7;
 /// Where the Terminal page sits in the sidebar.
 #[cfg(feature = "selftest")]
-pub(crate) const TERMINAL_TAB: isize = 5;
+pub(crate) const TERMINAL_TAB: isize = 8;
 /// Where the Shortcuts page sits in the sidebar.
 #[cfg(feature = "selftest")]
-pub(crate) const SHORTCUTS_TAB: isize = 6;
+pub(crate) const SHORTCUTS_TAB: isize = 9;
 /// Where the CI page sits in the sidebar.
-pub(crate) const CI_TAB: isize = 7;
+pub(crate) const CI_TAB: isize = 10;
 /// Where the Agents page sits in the sidebar.
-pub(crate) const AGENTS_TAB: isize = 8;
+pub(crate) const AGENTS_TAB: isize = 11;
 /// Where the own agent's page sits in the sidebar.
-pub(crate) const AGENT_TAB: isize = 10;
+pub(crate) const AGENT_TAB: isize = 13;
 /// Where the languages' page sits in the sidebar.
-pub(crate) const LANGUAGES_TAB: isize = 11;
+pub(crate) const LANGUAGES_TAB: isize = 14;
 /// Where the dictation page sits in the sidebar.
 #[cfg(all(feature = "dictation", feature = "selftest"))]
-pub(crate) const DICTATION_TAB: isize = 12;
+pub(crate) const DICTATION_TAB: isize = 15;
 /// Where the page of edit prediction sits in the sidebar: the last.
-pub(crate) const PREDICTION_TAB: isize = if cfg!(feature = "dictation") { 13 } else { 12 };
+pub(crate) const PREDICTION_TAB: isize = if cfg!(feature = "dictation") { 16 } else { 15 };
 
 /// What changed, so the pages that show it read it again.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -62,6 +68,10 @@ pub(crate) trait Shown {
     fn show(&self, state: &State);
     /// Shows the page at `index` of the sidebar.
     fn select(&self, index: isize);
+    /// Shows the connectors of `server`, none for this Mac's.
+    fn show_connectors(&self, server: Option<&str>);
+    /// Turns to the models on that page.
+    fn show_models(&self, server: Option<&str>);
     /// Shows on the pages `changed` names what the settings hold now.
     fn reload(&self, state: &State, changed: Changed);
     /// Takes in what a look at the tools of every built-in language found.

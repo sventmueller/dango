@@ -4,18 +4,19 @@ use super::*;
 fn a_device_is_kept_privately_until_it_is_revoked() {
     let dir = ide_core::testing::Scratch::new("server-devices");
     let mut book = Book::load(dir.path());
-    assert!(!book.wants_listener());
+    assert!(!book.wants_listener(false));
+    assert!(book.wants_listener(true), "another server needs it as well");
     book.open_pairing().unwrap();
-    assert!(book.wants_listener(), "an open code needs the listener");
+    assert!(book.wants_listener(false), "an open code needs the listener");
     let (id, key) = book.add("iPhone").unwrap();
     let mut again = Book::load(dir.path());
     assert_eq!(again.keys(&id).map(|keys| keys.current), Some(DeviceKey::Shared(key)));
     let mode = std::fs::metadata(dir.path().join(DEVICES)).unwrap().permissions();
     assert_eq!(std::os::unix::fs::PermissionsExt::mode(&mode) & 0o777, 0o600);
-    assert!(again.wants_listener());
+    assert!(again.wants_listener(false));
     assert!(again.revoke(&id).unwrap());
     assert!(again.keys(&id).is_none());
-    assert!(!again.wants_listener());
+    assert!(!again.wants_listener(false));
 }
 
 #[test]
@@ -40,7 +41,7 @@ fn turned_off_the_listener_stays_off_with_devices() {
         local_network: false,
     })
     .unwrap();
-    assert!(!Book::load(dir.path()).wants_listener());
+    assert!(!Book::load(dir.path()).wants_listener(false));
 }
 
 const DAY: u64 = 24 * 60 * 60;

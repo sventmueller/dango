@@ -75,6 +75,9 @@ pub enum AgentPath {
     /// The own agent continuing the conversation its store kept, which the caller read off the main thread.
     #[cfg(feature = "own-agent")]
     OwnStored(Box<ide_agent::Config>, Box<ide_agent::store::Stored>),
+    /// An agent the caller runs anew for each turn, for an order that runs within bounds of the caller's own.
+    #[cfg(feature = "orders")]
+    Turns(std::sync::Arc<dyn crate::turns::Turns>),
     /// A session that plays a script, for the self-test and the tests.
     #[cfg(any(test, feature = "selftest"))]
     Scripted(crate::script::Script),
@@ -100,6 +103,8 @@ impl AgentPath {
             AgentPath::Codex { .. } => PathKind::Codex,
             AgentPath::OpenCode { .. } => PathKind::OpenCode,
             AgentPath::Acp(_) => PathKind::Acp,
+            #[cfg(feature = "orders")]
+            AgentPath::Turns(_) => PathKind::Acp,
             #[cfg(feature = "own-agent")]
             AgentPath::Own(_) | AgentPath::OwnStored(..) => PathKind::Own,
             #[cfg(any(test, feature = "selftest"))]
@@ -200,6 +205,8 @@ impl Launch {
             AgentPath::Claude { .. } | AgentPath::Codex { .. } | AgentPath::OpenCode { .. } => &mut self.env,
             #[cfg(feature = "own-agent")]
             AgentPath::Own(_) | AgentPath::OwnStored(..) => &mut self.env,
+            #[cfg(feature = "orders")]
+            AgentPath::Turns(_) => &mut self.env,
             #[cfg(any(test, feature = "selftest"))]
             AgentPath::Scripted(_) | AgentPath::Replay(_) => &mut self.env,
         };
@@ -235,6 +242,8 @@ impl Launch {
             AgentPath::Acp(launch) => AgentPath::Acp(launch.clone()),
             #[cfg(feature = "own-agent")]
             AgentPath::Own(_) | AgentPath::OwnStored(..) => return None,
+            #[cfg(feature = "orders")]
+            AgentPath::Turns(turns) => AgentPath::Turns(turns.clone()),
             #[cfg(any(test, feature = "selftest"))]
             AgentPath::Scripted(script) => AgentPath::Scripted(script.clone()),
             #[cfg(any(test, feature = "selftest"))]

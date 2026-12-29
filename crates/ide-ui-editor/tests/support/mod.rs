@@ -302,6 +302,10 @@ impl ide_ui_lsp::Host for Stub {
         None
     }
 
+    fn tell_server(&self, _: &std::path::Path, _: bool) -> Box<dyn FnOnce() + Send> {
+        Box::new(|| {})
+    }
+
     fn show_tools_page(&self) {}
 
     fn tools_changed(&self) {}

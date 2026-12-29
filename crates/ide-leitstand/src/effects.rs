@@ -28,8 +28,8 @@ impl Leitstand {
         self.folders.close_desk(root, &effect);
         match effect {
             Effect::Session(effect) => self.session_effect(cx, root, effect),
-            Effect::Check(effect) => self.check_effect(root, effect),
-            Effect::Operation(effect) => self.operation_effect(root, effect),
+            Effect::Check(effect) => checks::Checks(self).run(root, effect),
+            Effect::Operation(effect) => operations::Operations(self).run(root, effect),
             Effect::Publish(effect) => self.publish_effect(root, effect),
             Effect::App(effect) => self.app_effect(cx, root, effect),
         }

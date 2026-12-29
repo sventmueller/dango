@@ -46,6 +46,10 @@ pub enum What {
     Cancel,
 }
 
+/// The id of a [`Told`] nobody asked for: the tools changed, so the agent should list them again. Earlier programs pass
+/// over an id they do not know.
+pub const CHANGED: u64 = u64::MAX;
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Told {
     pub id: u64,

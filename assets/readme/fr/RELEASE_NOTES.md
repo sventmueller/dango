@@ -1,8 +1,8 @@
-- Les agents tirent bien davantage de leur navigateur : ils remplissent des formulaires, font glisser des éléments, envoient et téléchargent des fichiers, répondent aux boîtes de dialogue, lisent les requêtes réseau et affichent les pages à d’autres tailles. Dans un espace de travail distant, ils ouvrent le `localhost` de cette machine.
-- Les agents lancent vos tests et utilisent le débogueur, dans des panneaux où vous pouvez les suivre. Dango vous le demande une fois par projet.
-- Avec les serveurs de langage, les agents consultent les types, les implémentations et la documentation, formatent des fichiers et les déplacent avec leurs imports.
-- Les agents peuvent vous envoyer une notification, saisir du texte dans les terminaux, piloter les ordres de travail et mettre en place des automatisations sur des serveurs sans Mac.
-- Dango vous redemande votre accord si un fichier change entre votre approbation et le commit d’un agent, et indique où part réellement le push d’un agent.
-- Un agent sur un Mac très sollicité ne perd plus le contrôle des agents qu’il a lancés.
-- Les agents peuvent à nouveau consulter les définitions et les utilisations et renommer des symboles ; Dango leur indiquait jusqu’ici qu’il n’y avait aucun serveur de langage.
-- Quand vous faites glisser un onglet qui était en arrière-plan, c’est de nouveau son propre contenu qui le suit, et non celui de l’onglet voisin.
+- Nouveau dans les réglages : les connecteurs. Connectez une fois des services comme GitLab, Linear ou Sentry, votre boîte mail ou une base de données, et vos agents peuvent les utiliser. Pour chaque action, vous décidez si les agents peuvent l’exécuter, doivent demander ou n’y ont pas droit. Un connecteur pas encore vérifié avec un vrai compte l’indique.
+- Le hub, une nouvelle ligne en haut de la barre latérale, est une conversation unique pour tous vos projets. Il montre ce qui vous attend et lance des agents dès que vous confirmez. Il rédige des brouillons, mais vous seul les envoyez.
+- Si vous l’autorisez, le hub lit votre calendrier et vos rappels. Il demande votre accord avant chaque modification.
+- Les automatisations ont leur propre panneau avec un historique. Elles se créent à partir de gabarits et peuvent s’exécuter quand quelque chose se produit dans un service connecté.
+- Un ordre de travail peut être confié à un seul agent, sans planificateur ni relecteur.
+- Les serveurs peuvent être connectés entre eux, et le hub peut passer d’un serveur à un autre.
+- Sur les serveurs, les agents peuvent utiliser les serveurs de langage même quand Dango n’est pas ouvert.
+- L’app iPhone affiche le hub, ainsi que les tableaux et les liens dans les messages des agents.

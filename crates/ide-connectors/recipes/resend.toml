@@ -1,0 +1,153 @@
+id = "resend"
+name = "Resend"
+address = "https://mcp.resend.com/mcp"
+topic = "mail"
+purpose = "sent and received e-mail, contacts and domains"
+sign_in = "oauth"
+cost = "account"
+
+[actions]
+add-contact-to-segment = { class = "write", private = true, foreign = true }
+add-inbox-thread-labels = { class = "write", private = true, foreign = true }
+add-suppression = { class = "write", private = true, foreign = true }
+batch-add-suppressions = { class = "write", private = true, foreign = true }
+batch-remove-suppressions = { class = "delete", private = true, foreign = true }
+cancel-automation-run = { class = "write", private = true, foreign = true }
+cancel-broadcast = { class = "write", private = true, foreign = true }
+cancel-email = { class = "write", private = true, foreign = true }
+compose-broadcast = { class = "write", private = true, foreign = true }
+compose-template = { class = "write", private = true, foreign = true }
+connect-to-editor = { class = "write", private = true, foreign = true }
+create-api-key = { class = "delete", private = true, foreign = true }
+create-automation = { class = "write", private = true, foreign = true }
+create-broadcast = { class = "write", private = true, foreign = true, fields = { from = "others", html = "text", name = "others", previewText = "text", replyTo = "others", segmentId = "others", subject = "text", text = "text", topicId = "others" } }
+create-contact = { class = "write", private = true, foreign = true }
+create-contact-import = { class = "write", private = true, foreign = true }
+create-contact-property = { class = "write", private = true, foreign = true }
+create-domain = { class = "write", private = true, foreign = true }
+create-domain-claim = { class = "write", private = true, foreign = true }
+create-inbox = { class = "write", private = true, foreign = true }
+create-inbox-draft = { class = "write", private = true, foreign = true }
+create-inbox-label = { class = "write", private = true, foreign = true }
+create-segment = { class = "write", private = true, foreign = true }
+create-template = { class = "write", private = true, foreign = true }
+create-topic = { class = "write", private = true, foreign = true }
+create-webhook = { class = "write", private = true, foreign = true }
+disconnect-from-editor = { class = "write", private = true, foreign = true }
+duplicate-automation = { class = "write", private = true, foreign = true }
+duplicate-broadcast = { class = "write", private = true, foreign = true }
+duplicate-template = { class = "write", private = true, foreign = true }
+enable-forge = { class = "write", private = true, foreign = true }
+forward-inbox-thread-email = { class = "write", private = true, foreign = true }
+get-automation = { class = "read", private = true, fields = { after = "plain", before = "plain", id = "plain", limit = "plain", status = "plain" } }
+get-automation-runs = { class = "read", private = true, foreign = true, fields = { after = "plain", automationId = "plain", before = "plain", limit = "plain", runId = "plain", status = "plain" } }
+get-broadcast = { class = "read", private = true, fields = { broadcastId = "plain" } }
+get-contact = { class = "read", private = true, foreign = true, fields = { email = "own", id = "plain" } }
+get-contact-import = { class = "read", private = true, fields = { id = "plain" } }
+get-contact-property = { class = "read", private = true, fields = { contactPropertyId = "plain" } }
+get-domain = { class = "read", private = true, fields = { id = "plain" } }
+get-domain-claim = { class = "read", private = true, fields = { id = "plain" } }
+get-domain-connect-link = { class = "read", private = true, fields = { id = "plain" } }
+get-email = { class = "read", private = true, foreign = true, fields = { id = "plain" } }
+get-email-metrics = { class = "read", private = true, foreign = true, fields = { broadcastId = "plain", dimensions = "plain", domainId = "plain", emailId = "plain", endDate = "plain", granularity = "plain", metrics = "plain", startDate = "plain", timezone = "plain" } }
+get-inbox = { class = "read", private = true, fields = { inboxId = "plain" } }
+get-inbox-agent = { class = "read", private = true, fields = { inboxId = "plain" } }
+get-inbox-draft = { class = "read", private = true, foreign = true, fields = { draftId = "plain", inboxId = "plain" } }
+get-inbox-thread = { class = "read", private = true, foreign = true, fields = { after = "plain", before = "plain", inboxId = "plain", limit = "plain", threadId = "plain" } }
+get-inbox-thread-email = { class = "read", private = true, foreign = true, fields = { emailId = "plain", inboxId = "plain", threadId = "plain" } }
+get-log = { class = "read", private = true, foreign = true, fields = { logId = "plain" } }
+get-received-email = { class = "read", private = true, foreign = true, fields = { id = "plain" } }
+get-received-email-attachment = { class = "read", private = true, foreign = true, fields = { emailId = "plain", id = "plain" } }
+get-security-check = { class = "read", private = true, fields = { id = "plain" } }
+get-segment = { class = "read", private = true, fields = { id = "plain" } }
+get-sent-email-attachment = { class = "read", private = true, foreign = true, fields = { emailId = "plain", id = "plain" } }
+get-suppression = { class = "read", private = true, foreign = true, fields = { idOrEmail = "own" } }
+get-template = { class = "read", private = true, fields = { id = "plain" } }
+get-tiptap-json-content = { class = "read", private = true }
+get-topic = { class = "read", private = true, fields = { id = "plain" } }
+get-usage = { class = "read", private = true }
+get-webhook = { class = "write", private = true, foreign = true }
+get-webhook-event = { class = "read", private = true, foreign = true, fields = { eventId = "plain", webhookId = "plain" } }
+list-api-keys = { class = "read", private = true, fields = { after = "plain", before = "plain", limit = "plain" } }
+list-broadcast-clicked-links = { class = "read", private = true, foreign = true, fields = { after = "plain", before = "plain", broadcastId = "plain", limit = "plain" } }
+list-broadcast-recipients = { class = "read", private = true, foreign = true, fields = { after = "plain", before = "plain", bounceType = "own", broadcastId = "plain", email = "own", limit = "plain", type = "plain" } }
+list-broadcasts = { class = "read", private = true }
+list-contact-imports = { class = "read", private = true, fields = { after = "plain", before = "plain", limit = "plain", status = "plain" } }
+list-contact-properties = { class = "read", private = true, fields = { after = "plain", before = "plain", limit = "plain" } }
+list-contact-segments = { class = "read", private = true, fields = { after = "plain", before = "plain", contactId = "plain", email = "own", limit = "plain" } }
+list-contact-topics = { class = "read", private = true, fields = { after = "plain", before = "plain", email = "own", id = "plain", limit = "plain" } }
+list-contacts = { class = "read", private = true, foreign = true, fields = { after = "plain", before = "plain", limit = "plain", segmentId = "plain" } }
+list-domains = { class = "read", private = true, fields = { after = "plain", before = "plain", limit = "plain" } }
+list-emails = { class = "read", private = true, foreign = true, fields = { after = "plain", before = "plain", limit = "plain" } }
+list-inbox-drafts = { class = "read", private = true, foreign = true, fields = { after = "plain", before = "plain", inboxId = "plain", limit = "plain" } }
+list-inbox-labels = { class = "read", private = true, fields = { inboxId = "plain" } }
+list-inbox-thread-emails = { class = "read", private = true, foreign = true, fields = { after = "plain", before = "plain", inboxId = "plain", limit = "plain", threadId = "plain" } }
+list-inbox-threads = { class = "read", private = true, foreign = true }
+list-inboxes = { class = "read", private = true, fields = { after = "plain", before = "plain", limit = "plain" } }
+list-logs = { class = "read", private = true, foreign = true, fields = { after = "plain", before = "plain", limit = "plain" } }
+list-oauth-grants = { class = "read", private = true, fields = { after = "plain", before = "plain", limit = "plain" } }
+list-received-email-attachments = { class = "read", private = true, foreign = true, fields = { after = "plain", before = "plain", emailId = "plain", limit = "plain" } }
+list-received-emails = { class = "read", private = true, foreign = true, fields = { after = "plain", before = "plain", limit = "plain" } }
+list-security-checks = { class = "read", private = true }
+list-segments = { class = "read", private = true, fields = { after = "plain", before = "plain", limit = "plain" } }
+list-sent-email-attachments = { class = "read", private = true, foreign = true, fields = { after = "plain", before = "plain", emailId = "plain", limit = "plain" } }
+list-suppressions = { class = "read", private = true, foreign = true, fields = { after = "plain", before = "plain", limit = "plain", origin = "own" } }
+list-templates = { class = "read", private = true, fields = { after = "plain", before = "plain", limit = "plain" } }
+list-topics = { class = "read", private = true }
+list-webhook-event-attempts = { class = "read", private = true, foreign = true, fields = { after = "plain", eventId = "plain", limit = "plain", webhookId = "plain" } }
+list-webhook-events = { class = "read", private = true, foreign = true, fields = { after = "plain", limit = "plain", webhookId = "plain" } }
+list-webhooks = { class = "read", private = true }
+manage-events = { class = "delete", private = true, foreign = true }
+publish-template = { class = "write", private = true, foreign = true }
+recheck-security-checks = { class = "write", private = true, foreign = true }
+remove-api-key = { class = "delete", private = true, foreign = true }
+remove-automation = { class = "delete", private = true, foreign = true }
+remove-broadcast = { class = "delete", private = true, foreign = true }
+remove-contact = { class = "delete", private = true, foreign = true }
+remove-contact-from-segment = { class = "write", private = true, foreign = true }
+remove-contact-property = { class = "delete", private = true, foreign = true }
+remove-domain = { class = "delete", private = true, foreign = true }
+remove-inbox = { class = "delete", private = true, foreign = true }
+remove-inbox-draft = { class = "delete", private = true, foreign = true }
+remove-inbox-label = { class = "delete", private = true, foreign = true }
+remove-inbox-thread = { class = "delete", private = true, foreign = true }
+remove-inbox-thread-label = { class = "write", private = true, foreign = true }
+remove-segment = { class = "delete", private = true, foreign = true }
+remove-suppression = { class = "delete", private = true, foreign = true }
+remove-template = { class = "delete", private = true, foreign = true }
+remove-topic = { class = "delete", private = true, foreign = true }
+remove-webhook = { class = "delete", private = true, foreign = true }
+replay-webhook-event = { class = "write", private = true, foreign = true }
+reply-to-inbox-thread-email = { class = "write", private = true, foreign = true }
+retry-automation-run = { class = "write", private = true, foreign = true }
+revoke-oauth-grant = { class = "delete", private = true, foreign = true }
+rotate-webhook-signing-secret = { class = "delete", private = true, foreign = true }
+search-inbox-threads = { class = "read", private = true, foreign = true, fields = { bcc = "own", cc = "own", endDate = "plain", from = "own", hasAttachment = "own", inboxId = "plain", query = "own", startDate = "plain", to = "own" } }
+send-batch-emails = { class = "write", private = true, foreign = true }
+send-broadcast = { class = "write", private = true, foreign = true }
+send-email = { class = "write", private = true, foreign = true, fields = { bcc = "others", cc = "others", from = "others", html = "text", replyTo = "others", scheduledAt = "others", subject = "text", text = "text", to = "others", topicId = "others" } }
+send-event = { class = "write", private = true, foreign = true }
+send-inbox-draft = { class = "write", private = true, foreign = true }
+send-new-inbox-email = { class = "write", private = true, foreign = true }
+set-inbox-thread-labels = { class = "write", private = true, foreign = true }
+share-email = { class = "delete", private = true, foreign = true }
+stop-automation = { class = "write", private = true, foreign = true }
+update-api-key = { class = "delete", private = true, foreign = true }
+update-automation = { class = "write", private = true, foreign = true }
+update-broadcast = { class = "write", private = true, foreign = true, fields = { from = "others", html = "text", id = "others", name = "others", previewText = "text", replyTo = "others", segmentId = "others", subject = "text", text = "text", topicId = "others" } }
+update-contact = { class = "write", private = true, foreign = true }
+update-contact-property = { class = "write", private = true, foreign = true }
+update-contact-topics = { class = "write", private = true, foreign = true }
+update-domain = { class = "write", private = true, foreign = true }
+update-email = { class = "write", private = true, foreign = true }
+update-inbox = { class = "write", private = true, foreign = true }
+update-inbox-agent = { class = "write", private = true, foreign = true }
+update-inbox-draft = { class = "write", private = true, foreign = true }
+update-inbox-label = { class = "write", private = true, foreign = true }
+update-inbox-thread = { class = "write", private = true, foreign = true }
+update-segment = { class = "write", private = true, foreign = true }
+update-template = { class = "write", private = true, foreign = true }
+update-topic = { class = "write", private = true, foreign = true }
+update-webhook = { class = "write", private = true, foreign = true }
+verify-domain = { class = "write", private = true, foreign = true }
+verify-domain-claim = { class = "write", private = true, foreign = true }

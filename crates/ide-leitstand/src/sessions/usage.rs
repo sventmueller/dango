@@ -3,6 +3,7 @@
 use ide_factory::budget::UsageReport;
 use ide_factory::quota::{QuotaKey, QuotaObservation, QuotaStatus};
 use ide_factory::routing::Agent;
+use ide_factory::services::limited_agent;
 use ide_thread::{LimitStatus, Thread};
 
 use super::View;
@@ -16,7 +17,8 @@ pub(super) fn changed_usage(link: &mut Link, thread: &Thread) -> Option<UsageRep
     let report = UsageReport {
         dollars: usage.cost_usd.filter(|_| !usage.subscription),
         tokens: (tokens > 0).then_some(tokens),
-        tokens_reliable: matches!(link.agent, Agent::Claude | Agent::Codex | Agent::Own),
+        tokens_reliable: matches!(link.agent, Agent::Claude | Agent::Codex | Agent::Own)
+            || limited_agent(&link.agent).is_some(),
     };
     if report == UsageReport::default() || link.usage == Some(report) {
         return None;

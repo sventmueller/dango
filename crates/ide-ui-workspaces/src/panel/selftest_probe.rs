@@ -4,6 +4,15 @@ use super::*;
 use objc2_app_kit::NSAccessibility;
 
 impl WorkspacesPanel {
+    pub(crate) fn pinned_row(&self) -> Option<crate::model::PinnedRow> {
+        self.ui().pinned.row()
+    }
+
+    /// Clicks the row above all others, as the user does.
+    pub(crate) fn click_pinned(&self) {
+        self.ui().pinned.press();
+    }
+
     /// The rows' titles and second lines as their cells show them, the one that shows marked with "*", a server's
     /// heading with "#".
     pub(crate) fn row_texts(&self) -> Vec<String> {

@@ -1,0 +1,14 @@
+[
+{"method":"list","params":{}},
+{"method":"invite","params":{}},
+{"method":"link","params":{"own":"b3du","server":{"server":"abababababababababababababababababababababababababababababababab","name":"evo","mac":true,"public":"cHVibGlj","addresses":["evo.example.ts.net:7341","100.64.0.1:7341"]},"allowed":[{"project":"w","rights":["state","work","connectors"]}]}},
+{"method":"allow","params":{"server":"abababababababababababababababababababababababababababababababab","allowed":[{"project":"w","rights":["state","work","orders","connectors"]}]}},
+{"method":"unlink","params":{"server":"abababababababababababababababababababababababababababababababab"}},
+{"method":"central","params":{"step":{"do":"look"}}},
+{"method":"central","params":{"step":{"do":"await","from":"abababababababababababababababababababababababababababababababab","id":"m-1","projects":["w"]}}},
+{"method":"central","params":{"step":{"do":"move","to":"abababababababababababababababababababababababababababababababab","id":"m-1"}}},
+{"method":"central","params":{"step":{"do":"stop"}}},
+{"method":"central","params":{"step":{"do":"give_up"}}},
+{"method":"central","params":{"step":{"do":"begin","arrived":true}}},
+{"method":"central","params":{"step":{"do":"drop_old"}}}
+]

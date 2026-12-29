@@ -1,0 +1,157 @@
+id = "grafana"
+name = "Grafana Cloud"
+address = "https://mcp.grafana.com/mcp"
+topic = "operations"
+purpose = "metrics, logs, dashboards and alerts"
+sign_in = "oauth"
+cost = "paid"
+
+[actions]
+add_activity_to_incident = { class = "write", private = true, foreign = true, fields = { body = "text", eventTime = "others", incidentId = "others" } }
+agento11y_manage_agents = { class = "read", private = true, foreign = true }
+agento11y_manage_conversations = { class = "read", private = true, foreign = true }
+agento11y_manage_eval_collections = { class = "write", private = true, foreign = true }
+agento11y_manage_eval_rules = { class = "delete", private = true, foreign = true }
+agento11y_manage_evaluators = { class = "delete", private = true, foreign = true }
+agento11y_manage_experiments = { class = "write", private = true, foreign = true }
+agento11y_manage_generations = { class = "read", private = true, foreign = true }
+agento11y_manage_test_suites = { class = "write", private = true, foreign = true }
+alerting_manage_routing = { class = "read", private = true }
+alerting_routing_write = { class = "write", private = true, foreign = true }
+alerting_rules_read = { class = "read", private = true }
+alerting_rules_write = { class = "delete", private = true, foreign = true }
+alerting_silences_read = { class = "read", private = true }
+alerting_silences_write = { class = "delete", private = true, foreign = true }
+analyze_loki_labels = { class = "read", private = true, foreign = true }
+app_observability_handler = { class = "read", private = true, foreign = true }
+app_observability_operation_handler = { class = "read", private = true, foreign = true }
+ask_assistant = { class = "write", private = true, foreign = true }
+assistant_search = { class = "read", private = true, foreign = true }
+check_datasources_health = { class = "read", private = true }
+create_annotation = { class = "write", private = true, foreign = true, fields = { dashboardId = "others", dashboardUID = "others", panelId = "others", tags = "others", text = "text", time = "others", timeEnd = "others" } }
+create_datasource = { class = "write", private = true, foreign = true }
+create_folder = { class = "write", private = true, foreign = true }
+create_incident = { class = "write", private = true, foreign = true, fields = { labels = "others", roomPrefix = "others", severity = "others", status = "others", title = "text" } }
+create_investigation = { class = "write", private = true, foreign = true }
+create_notebook = { class = "write", private = true, foreign = true }
+create_page_draft = { class = "write", private = true, foreign = true }
+create_snapshot = { class = "write", private = true, foreign = true }
+delete_annotation = { class = "delete", private = true, foreign = true }
+delete_notebook = { class = "delete", private = true, foreign = true }
+delete_snapshot = { class = "delete", private = true, foreign = true }
+describe_sql_table = { class = "read", private = true, foreign = true }
+diff_tempo_traces = { class = "read", private = true, foreign = true }
+edit_page = { class = "write", private = true, foreign = true }
+frontend_observability_handler = { class = "write", private = true, foreign = true }
+generate_deeplink = { class = "write", private = true, foreign = true }
+get_alert_group = { class = "read", private = true, foreign = true }
+get_annotation_tags = { class = "read", private = true, foreign = true }
+get_annotations = { class = "read", private = true, foreign = true }
+get_assertions = { class = "read", private = true, foreign = true }
+get_assistant_conversation = { class = "read", private = true, foreign = true }
+get_current_oncall_users = { class = "read", private = true }
+get_dashboard_by_uid = { class = "read", private = true, foreign = true }
+get_dashboard_panel_queries = { class = "read", private = true, foreign = true }
+get_dashboard_property = { class = "read", private = true, foreign = true }
+get_dashboard_summary = { class = "read", private = true, foreign = true }
+get_datasource = { class = "read", private = true }
+get_doc = { class = "read" }
+get_incident = { class = "read", private = true, foreign = true }
+get_investigation = { class = "read", private = true, foreign = true }
+get_investigation_report = { class = "read", private = true, foreign = true }
+get_investigation_thread = { class = "read", private = true, foreign = true }
+get_notebook_by_uid = { class = "read", private = true, foreign = true }
+get_oncall_shift = { class = "read", private = true }
+get_page = { class = "read", private = true, foreign = true }
+get_panel_image = { class = "read", private = true, foreign = true }
+get_plugin = { class = "read", private = true }
+get_query_examples = { class = "read" }
+get_resource_description = { class = "read", private = true }
+get_resource_permissions = { class = "read", private = true }
+get_role_assignments = { class = "read", private = true }
+get_role_details = { class = "read", private = true }
+get_snapshot = { class = "read", private = true, foreign = true }
+get_tempo_trace = { class = "read", private = true, foreign = true }
+get_tempo_traceql_docs = { class = "read" }
+get_xray_trace = { class = "read", private = true, foreign = true }
+grafana_api_request = { class = "delete", private = true, foreign = true }
+install_plugin = { class = "write", private = true, foreign = true }
+kubernetes_handler = { class = "read", private = true, foreign = true }
+list_alert_groups = { class = "read", private = true, foreign = true }
+list_all_roles = { class = "read", private = true }
+list_cloudwatch_dimension_values = { class = "read", private = true, foreign = true }
+list_cloudwatch_dimensions = { class = "read", private = true, foreign = true }
+list_cloudwatch_log_group_fields = { class = "read", private = true, foreign = true }
+list_cloudwatch_log_groups = { class = "read", private = true, foreign = true }
+list_cloudwatch_metrics = { class = "read", private = true, foreign = true }
+list_cloudwatch_namespaces = { class = "read", private = true, foreign = true }
+list_dashboard_versions = { class = "read", private = true, foreign = true }
+list_datasources = { class = "read", private = true }
+list_graphite_metrics = { class = "read", private = true, foreign = true }
+list_graphite_tags = { class = "read", private = true, foreign = true }
+list_incident_custom_fields = { class = "read", private = true }
+list_incidents = { class = "read", private = true, foreign = true }
+list_investigation_evidence = { class = "read", private = true, foreign = true }
+list_investigation_profiles = { class = "read", private = true }
+list_investigations = { class = "read", private = true, foreign = true }
+list_loki_label_names = { class = "read", private = true, foreign = true }
+list_loki_label_values = { class = "read", private = true, foreign = true }
+list_notebooks = { class = "read", private = true, foreign = true }
+list_oncall_schedules = { class = "read", private = true }
+list_oncall_teams = { class = "read", private = true }
+list_oncall_users = { class = "read", private = true }
+list_pages = { class = "read", private = true, foreign = true }
+list_prometheus_label_names = { class = "read", private = true, foreign = true }
+list_prometheus_label_values = { class = "read", private = true, foreign = true }
+list_prometheus_metric_metadata = { class = "read", private = true, foreign = true }
+list_prometheus_metric_names = { class = "read", private = true, foreign = true }
+list_pyroscope_label_names = { class = "read", private = true, foreign = true }
+list_pyroscope_label_values = { class = "read", private = true, foreign = true }
+list_pyroscope_profile_types = { class = "read", private = true, foreign = true }
+list_snapshots = { class = "read", private = true, foreign = true }
+list_sql_databases = { class = "read", private = true, foreign = true }
+list_sql_tables = { class = "read", private = true, foreign = true }
+list_team_roles = { class = "read", private = true }
+list_teams = { class = "read", private = true }
+list_tempo_attribute_names = { class = "read", private = true, foreign = true }
+list_tempo_attribute_values = { class = "read", private = true, foreign = true }
+list_user_roles = { class = "read", private = true }
+list_users_by_org = { class = "read", private = true }
+query_azure_log_analytics = { class = "read", private = true, foreign = true }
+query_azure_resource_graph = { class = "read", private = true, foreign = true }
+query_cloudwatch = { class = "read", private = true, foreign = true }
+query_cloudwatch_logs = { class = "read", private = true, foreign = true }
+query_elasticsearch = { class = "read", private = true, foreign = true }
+query_graphite = { class = "read", private = true, foreign = true }
+query_graphite_density = { class = "read", private = true, foreign = true }
+query_influxdb = { class = "delete", private = true, foreign = true }
+query_loki_logs = { class = "read", private = true, foreign = true }
+query_loki_patterns = { class = "read", private = true, foreign = true }
+query_loki_stats = { class = "read", private = true, foreign = true }
+query_prometheus = { class = "read", private = true, foreign = true }
+query_prometheus_histogram = { class = "read", private = true, foreign = true }
+query_pyroscope = { class = "read", private = true, foreign = true }
+query_quickwit = { class = "read", private = true, foreign = true }
+query_sql = { class = "delete", private = true, foreign = true }
+query_tempo_metrics = { class = "read", private = true, foreign = true }
+read_grafanafs_file = { class = "read", private = true, foreign = true }
+render_notebook_pdf = { class = "read", private = true, foreign = true }
+run_panel_query = { class = "read", private = true, foreign = true }
+search_context = { class = "read", private = true, foreign = true }
+search_dashboards = { class = "read", private = true }
+search_docs = { class = "read" }
+search_folders = { class = "read", private = true }
+search_notebooks = { class = "read", private = true, foreign = true }
+search_plugin_information = { class = "read" }
+search_sql_tables = { class = "read", private = true, foreign = true }
+search_tempo_traces = { class = "read", private = true, foreign = true }
+search_xray_traces = { class = "read", private = true, foreign = true }
+suggest_loki_alloy_label_config = { class = "read", private = true, foreign = true }
+update_alert_group = { class = "write", private = true, foreign = true }
+update_annotation = { class = "write", private = true, foreign = true, fields = { id = "others", tags = "others", text = "text", time = "others", timeEnd = "others" } }
+update_dashboard = { class = "write", private = true, foreign = true }
+update_datasource = { class = "write", private = true, foreign = true }
+update_incident = { class = "write", private = true, foreign = true }
+update_notebook = { class = "write", private = true, foreign = true }
+user_info = { class = "read", private = true }
+wait_for_investigation = { class = "read", private = true, foreign = true }

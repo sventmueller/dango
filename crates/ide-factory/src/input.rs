@@ -196,6 +196,11 @@ pub enum InputKind {
     ConfirmGates(ConfirmationHash),
     /// Take the change of the order's issue over, as the user's word.
     TakeIssueChange(OrderId),
+    /// The order's agent read over a connection.
+    ServiceRead {
+        order: OrderId,
+        read: crate::services::ServiceRead,
+    },
     /// The order's issue, read again, has this description; never its comments.
     IssueRead {
         order: OrderId,
@@ -315,6 +320,7 @@ impl InputKind {
             | InputKind::ApproveSplit { order: id, .. }
             | InputKind::TakeIssueChange(id)
             | InputKind::IssueRead { order: id, .. }
+            | InputKind::ServiceRead { order: id, .. }
             | InputKind::Session(id, ..)
             | InputKind::SessionStarted { order: id, .. }
             | InputKind::SessionFailed { order: id, .. }
@@ -388,6 +394,7 @@ impl InputKind {
             | InputKind::Compared(order, run, _)
             | InputKind::GateDone { order, run_id: run, .. } => Source::Run(order, *run),
             InputKind::IssueRead { .. }
+            | InputKind::ServiceRead { .. }
             | InputKind::Rules(_)
             | InputKind::Agents(_)
             | InputKind::Quota(_)

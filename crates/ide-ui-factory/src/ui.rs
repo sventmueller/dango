@@ -277,7 +277,8 @@ pub(crate) fn set_tone(image: &NSImageView, tone: Tone) {
 /// The colour of `tone`, which goes with its shape and word, never alone.
 pub(crate) fn tone_color(tone: Tone) -> Retained<NSColor> {
     match tone {
-        Tone::Waiting | Tone::Failed => paint::red(),
+        Tone::Waiting => paint::orange(),
+        Tone::Failed => paint::red(),
         Tone::Running => paint::green(),
         Tone::Done => paint::accent(),
         Tone::Paused | Tone::Aborted => paint::text_muted(),

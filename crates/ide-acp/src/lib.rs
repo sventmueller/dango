@@ -10,6 +10,7 @@
 
 pub mod capabilities;
 mod diff;
+pub mod fixed;
 pub mod install;
 mod installs;
 pub mod launch;

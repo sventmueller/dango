@@ -5,6 +5,25 @@ use std::sync::OnceLock;
 /// `PROC_PGRP_ONLY` from `<sys/proc_info.h>`, which the libc crate does not define.
 const PROC_PGRP_ONLY: u32 = 2;
 
+/// The processes of the system for several questions at once; macOS answers each cheaply, so each is asked anew.
+pub struct Processes;
+
+impl Processes {
+    pub fn now() -> Processes {
+        Processes
+    }
+
+    /// The members of the process group `group`.
+    pub fn group_members(&self, group: i32) -> Vec<i32> {
+        group_members(group)
+    }
+
+    /// The processes `parent` started that still run.
+    pub fn children(&self, parent: u32) -> Vec<u32> {
+        children(parent)
+    }
+}
+
 pub fn group_members(group: i32) -> Vec<i32> {
     let Ok(typeinfo) = u32::try_from(group) else {
         return Vec::new();

@@ -1,8 +1,8 @@
-- Các tác nhân khai thác trình duyệt của mình được nhiều hơn hẳn: điền biểu mẫu, kéo thả, tải tệp lên và xuống, trả lời hộp thoại, đọc yêu cầu mạng và xem trang ở các kích thước khác. Trong không gian làm việc từ xa, chúng mở `localhost` của máy đó.
-- Các tác nhân chạy bài kiểm thử của bạn và dùng trình gỡ lỗi, trong các bảng mà bạn có thể theo dõi. Dango hỏi bạn một lần cho mỗi dự án.
-- Nhờ máy chủ ngôn ngữ, các tác nhân tra cứu kiểu, phần triển khai và tài liệu, định dạng tệp và di chuyển tệp cùng với các lệnh import của chúng.
-- Các tác nhân có thể gửi thông báo cho bạn, gõ vào terminal, điều khiển phiếu công việc và thiết lập tự động hóa trên máy chủ không cần máy Mac.
-- Dango hỏi lại nếu một tệp thay đổi giữa lúc bạn phê duyệt và lúc tác nhân commit, đồng thời cho biết lệnh push của tác nhân thực sự đi đâu.
-- Tác nhân trên máy Mac đang bận không còn mất quyền điều khiển các tác nhân mà nó đã khởi động.
-- Các tác nhân lại có thể tra cứu định nghĩa và nơi sử dụng cũng như đổi tên ký hiệu; trước đây Dango báo cho chúng rằng không có máy chủ ngôn ngữ.
-- Khi bạn kéo một tab đang ở nền, nội dung của chính tab đó lại đi cùng, chứ không phải nội dung của tab bên cạnh.
+- Mới trong phần cài đặt: trình kết nối. Kết nối một lần các dịch vụ như GitLab, Linear hoặc Sentry, hộp thư hay cơ sở dữ liệu của bạn, và các tác nhân có thể sử dụng chúng. Với mỗi hành động, bạn quyết định tác nhân được làm, phải hỏi hay không được làm. Trình kết nối chưa được kiểm tra bằng tài khoản thật sẽ ghi rõ điều đó.
+- Trung tâm, một hàng mới ở đầu thanh bên, là một cuộc trò chuyện chung cho mọi dự án của bạn. Trung tâm cho thấy những gì đang chờ bạn và khởi động tác nhân khi bạn xác nhận. Trung tâm viết bản nháp, nhưng chỉ bạn mới gửi chúng.
+- Nếu bạn cho phép, trung tâm đọc lịch và lời nhắc của bạn. Trung tâm hỏi trước mỗi thay đổi.
+- Tự động hóa có bảng riêng kèm lịch sử. Chúng được tạo từ mẫu và có thể chạy khi có việc xảy ra trong một dịch vụ đã kết nối.
+- Phiếu công việc có thể giao cho một tác nhân duy nhất, không cần người lập kế hoạch và người đánh giá.
+- Các máy chủ có thể kết nối với nhau, và trung tâm có thể chuyển từ máy chủ này sang máy chủ khác.
+- Trên máy chủ, tác nhân có thể dùng máy chủ ngôn ngữ ngay cả khi Dango không mở.
+- Ứng dụng iPhone hiển thị trung tâm, cùng các bảng và liên kết trong tin nhắn của tác nhân.

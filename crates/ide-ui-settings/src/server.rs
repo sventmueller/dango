@@ -6,7 +6,7 @@ use std::cell::{Cell, OnceCell};
 use ide_ui_common::alert::{Alert, Role};
 use ide_ui_common::build;
 use ide_ui_common::paint;
-use ide_ui_common::util::{Observation, activate, guarded, ns, observe};
+use ide_ui_common::util::{Observation, guarded, ns, observe};
 use objc2::rc::{Retained, Weak};
 use objc2::runtime::{AnyObject, NSObject};
 use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send, sel};
@@ -15,6 +15,7 @@ use objc2_foundation::{NSDate, NSDateFormatter, NSDateFormatterStyle, NSObjectPr
 use splat_i18n::{t, tf};
 
 use super::form::{self, Row};
+use crate::links::LinksSection;
 use crate::model::server::ServerView;
 use crate::server_network::NetworkSection;
 
@@ -25,6 +26,7 @@ pub(crate) struct ServerIvars {
     views: OnceCell<Views>,
     observation: OnceCell<Observation>,
     network: Retained<NetworkSection>,
+    links: Retained<LinksSection>,
     /// Whether the server starts at login, once macOS said so.
     at_login: Cell<Option<bool>>,
     /// Counts the questions about it, as only the answer to the last one holds.
@@ -92,6 +94,7 @@ impl ServerSettings {
             views: OnceCell::new(),
             observation: OnceCell::new(),
             network: NetworkSection::new(mtm),
+            links: LinksSection::new(mtm),
             at_login: Cell::new(None),
             login_asked: Cell::new(0),
         });
@@ -105,6 +108,11 @@ impl ServerSettings {
         });
         let _ = this.ivars().observation.set(observation);
         this
+    }
+
+    #[cfg(feature = "selftest")]
+    pub(crate) fn links(&self) -> &LinksSection {
+        &self.ivars().links
     }
 
     /// Shows the server as it is now and whether it starts at login.
@@ -252,9 +260,10 @@ impl ServerSettings {
                     Row::under(&views.problem),
                 ],
             ),
-            trailing(mtm, &form::line(mtm, &[&log, &views.restart, &views.quit])),
+            form::trailing(mtm, &form::line(mtm, &[&log, &views.restart, &views.quit])),
         ];
         sections.extend(self.ivars().network.sections());
+        sections.extend(self.ivars().links.sections());
         let _ = self.ivars().views.set(views);
         self.reload();
         form::page(mtm, &form::stack(mtm, &sections))
@@ -274,20 +283,4 @@ fn started(server: &ServerView) -> String {
         NSDateFormatterStyle::ShortStyle,
     )
     .to_string()
-}
-
-/// `content` at the trailing edge of a view as wide as the page's groups.
-fn trailing(mtm: MainThreadMarker, content: &NSView) -> Retained<NSView> {
-    let holder = NSView::new(mtm);
-    holder.addSubview(content);
-    content.setTranslatesAutoresizingMaskIntoConstraints(false);
-    activate([
-        holder.widthAnchor().constraintEqualToConstant(form::WIDTH),
-        content
-            .trailingAnchor()
-            .constraintEqualToAnchor(&holder.trailingAnchor()),
-        content.topAnchor().constraintEqualToAnchor(&holder.topAnchor()),
-        content.bottomAnchor().constraintEqualToAnchor(&holder.bottomAnchor()),
-    ]);
-    holder
 }

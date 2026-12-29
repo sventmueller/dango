@@ -18,6 +18,8 @@ pub const CODE_DIGITS: usize = 6;
 pub(crate) const UNPAIRED: &str = "this device is not paired with the server";
 /// Why a server without an open pairing code pairs nobody; like [`UNPAIRED`], a device tells it by these words.
 pub(crate) const NO_CODE: &str = "the server has no pairing code open";
+/// How a server answers a first frame it does not take, by which another tells that it is from before servers connect.
+pub(crate) const NO_OPENING: &str = "the first frame must prove a device or pair one";
 
 /// What a paired client keeps to reach its server again: who it is, its key, and the certificate it pins.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -103,6 +105,12 @@ pub enum Opening {
     /// The device proved itself by the certificate it showed in the TLS handshake. `next` is to take the place of its
     /// key once the device shows that one.
     Connect {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        next: Option<PublicKey>,
+    },
+    /// Another server, not a device, proved itself as in [`Opening::Connect`]. A server from before that knows no such
+    /// opening and refuses it, whatever its lists hold.
+    Server {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         next: Option<PublicKey>,
     },
@@ -358,6 +366,7 @@ mod tests {
         let renewing = Opening::Connect { next: Some(next) };
         let text = format!(r#"{{"opening":"connect","next":"{}"}}"#, next.to_text());
         assert_eq!(Opening::from_body(text.as_bytes()), Some(renewing));
+        assert_eq!(Opening::Server { next: None }.to_body(), br#"{"opening":"server"}"#);
         assert_eq!(Answer::Enrolled.to_body(), br#"{"answer":"enrolled"}"#);
         let registered = format!(
             r#"{{"answer":"registered","device":"d","fingerprint":"{}"}}"#,

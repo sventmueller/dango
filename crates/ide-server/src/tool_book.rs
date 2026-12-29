@@ -3,18 +3,73 @@
 
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
-use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex, OnceLock, Weak};
 
 use ide_agent_core::language::Cancellation;
+use ide_connectors::desk::Desk;
+use ide_connectors::rights::Role;
+use ide_core::LockRepairing;
 use ide_core::settings::Settings;
 use ide_mcp::catalog::{self, Group, Offered};
 use ide_mcp::policy::Caller;
+use ide_secrets::SecretStore;
 
+use crate::models::Models;
 use crate::tabs::{Tabs, place};
 
 /// The first argument with which the server's own program is the agents' tool server, where no app installs one.
 pub const COMMAND: &str = "mcp";
+
+/// The connectors a server keeps; none until it opened them.
+#[derive(Default)]
+pub(crate) struct Connectors {
+    pub(crate) desk: OnceLock<Arc<Desk>>,
+    /// The models the server asks by itself, whose keys lie beside the services'.
+    pub(crate) models: OnceLock<Models>,
+    /// Keeps orders that read every file apart from secrets that are about to lie in one.
+    pub(crate) keeping: crate::keeping::Keeping,
+    /// Where the server keeps what is secret.
+    pub(crate) secrets: OnceLock<Arc<dyn SecretStore>>,
+    /// Where all of it lies, which no agent in a hull ever sees.
+    pub(crate) folder: OnceLock<PathBuf>,
+    /// The agents its limited sessions start.
+    pub(crate) agents: crate::programs::Programs,
+}
+
+impl Connectors {
+    pub(crate) fn desk(&self) -> Option<&Arc<Desk>> {
+        self.desk.get()
+    }
+}
+
+/// The language servers the server runs for agents itself; none until an agent needs one.
+#[derive(Default)]
+pub(crate) struct CodeServers {
+    pub(crate) host: OnceLock<Arc<ide_server_code::Host>>,
+    /// Whether the server's own always answer, as on a Linux server, whose projects an app has only as copies.
+    pub(crate) alone: AtomicBool,
+    /// When a server an app may belong to began to listen for agents.
+    pub(crate) since: OnceLock<std::time::Instant>,
+}
+
+impl CodeServers {
+    /// The app of connection `id` is gone.
+    pub(crate) fn app_left(&self, id: u64) {
+        if let Some(host) = self.host.get() {
+            host.app_left(id);
+        }
+    }
+
+    pub(crate) fn close(&self) {
+        if let Some(host) = self.host.get() {
+            host.close();
+        }
+    }
+}
+
+/// Tells one connected agent that its tools changed.
+pub(crate) type Change = Arc<dyn Fn() + Send + Sync>;
 
 /// What the server keeps for the agents that use its tools.
 #[derive(Default)]
@@ -34,18 +89,41 @@ pub(crate) struct ToolServer {
     pub(crate) told: Mutex<Vec<(String, std::time::Instant)>>,
     /// The calls a client carries out now.
     pub(crate) carried: Mutex<Vec<Carried>>,
+    /// The threads an automation is about to start, whose agents hear nothing of the connected services.
+    pub(crate) unattended: Mutex<HashSet<String>>,
     /// The threads on their way to another agent.
     pub(crate) handing: Mutex<HashSet<String>>,
     pub(crate) apps: Apps,
+    pub(crate) code: CodeServers,
     pub(crate) proofs: crate::tool_proofs::Proofs,
     /// Held while what the user allowed for good changes; how often the user took all of it back.
     pub(crate) taken_back: Mutex<u64>,
+    /// The connected agents, for when their tools change.
+    changes: Mutex<Vec<Weak<dyn Fn() + Send + Sync>>>,
+}
+
+impl ToolServer {
+    /// Has `change` called whenever the tools change, until it is dropped.
+    pub(crate) fn hear_changes(&self, change: &Change) {
+        let mut changes = self.changes.lock_or_reset("the agents to tell of changes");
+        changes.retain(|change| change.strong_count() > 0);
+        changes.push(Arc::downgrade(change));
+    }
+
+    pub(crate) fn tell_changes(&self) {
+        let changes = self.changes.lock_or_reset("the agents to tell of changes").clone();
+        for change in changes.iter().filter_map(Weak::upgrade) {
+            change();
+        }
+    }
 }
 
 /// Who calls, and where it works.
 #[derive(Debug, Clone)]
 pub(crate) struct Who {
     pub(crate) caller: Caller,
+    /// What it is to the connectors.
+    pub(crate) role: Role,
     /// The thread, or the agent outside.
     pub(crate) key: String,
     /// Its name as the user knows it.
@@ -59,6 +137,8 @@ pub(crate) struct Who {
     pub(crate) leader: String,
     /// Whether another agent leads it.
     pub(crate) led: bool,
+    /// Whether it does what another server gave, or took that over.
+    pub(crate) is_guest: bool,
 }
 
 /// A project of this machine that the user trusts and has open.
@@ -81,9 +161,19 @@ pub(crate) struct Carried {
     pub(crate) over: Cancellation,
 }
 
-/// The processes of the clients that showed windows as they came, by the number of their connection.
+/// A client that showed windows as it came.
+#[derive(Clone)]
+pub(crate) struct App {
+    /// The number of its connection.
+    pub(crate) id: u64,
+    /// Its process; none is 0.
+    pub(crate) pid: u32,
+    /// Whether it is the user's own app, as its signature says where it can.
+    pub(crate) proven: bool,
+}
+
 #[derive(Default)]
-pub(crate) struct Apps(pub(crate) Mutex<Vec<(u64, u32)>>);
+pub(crate) struct Apps(pub(crate) Mutex<Vec<App>>);
 
 /// The folder with the program, its place and the socket.
 pub fn folder() -> PathBuf {
@@ -136,5 +226,6 @@ pub(crate) fn for_thread(
         unasked: names(false),
         asked: names(true),
         proof: None,
+        known: None,
     })
 }

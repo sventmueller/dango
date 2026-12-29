@@ -37,6 +37,9 @@ impl Tabs<'_> {
     }
 
     fn close_by(&self, id: TabId, by: By) {
+        if self.controller.workspace().holds_fixed(id) {
+            return;
+        }
         let (cx, window) = (Rc::clone(self.controller.context()), self.controller.id());
         let again: Again = Rc::new(move |written| {
             if let Some(controller) = cx.windows().get(window.get())
@@ -64,7 +67,12 @@ impl Tabs<'_> {
     }
 
     fn close_now_by(&self, id: TabId, by: By) {
-        let Some(tab) = self.holding(id) else { return };
+        let Some(tab) = self
+            .holding(id)
+            .filter(|_| !self.controller.workspace().holds_fixed(id))
+        else {
+            return;
+        };
         if !self.controller.context().beyond().server_tabs.may_go(
             self.controller,
             &[(self.controller, id)],

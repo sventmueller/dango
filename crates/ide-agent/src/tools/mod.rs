@@ -131,7 +131,7 @@ pub(crate) fn offered(profile: Profile, workspace: &Workspace) -> Vec<ToolSpec> 
 }
 
 /// The tools of `profile`.
-fn specs(profile: Profile) -> Vec<ToolSpec> {
+pub(crate) fn specs(profile: Profile) -> Vec<ToolSpec> {
     let mut tools = vec![
         spec(
             "read_file",

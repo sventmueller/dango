@@ -66,6 +66,32 @@ pub fn peer_pid(stream: &UnixStream) -> io::Result<u32> {
     u32::try_from(pid.as_raw_nonzero().get()).map_err(io::Error::other)
 }
 
+/// Whether the program at the other end of `stream` is signed as `requirement`, in Apple's language for that, asks. The
+/// kernel's token names the process, whose number another could have by now.
+#[cfg(target_os = "macos")]
+pub fn peer_is_signed(stream: &UnixStream, requirement: &str) -> io::Result<bool> {
+    use core_foundation::base::TCFType;
+    use core_foundation::data::CFData;
+    use security_framework::os::macos::code_signing::{Flags, GuestAttributes, SecCode, SecRequirement};
+    let token: [u32; 8] = local_option(stream, libc::LOCAL_PEERTOKEN, [0; 8])?;
+    let token: Vec<u8> = token.iter().flat_map(|part| part.to_ne_bytes()).collect();
+    let token = CFData::from_buffer(&token);
+    let mut attributes = GuestAttributes::new();
+    attributes.set_audit_token(token.as_concrete_TypeRef());
+    let requirement: SecRequirement = requirement.parse().map_err(io::Error::other)?;
+    let program = SecCode::copy_guest_with_attribues(None, &attributes, Flags::NONE).map_err(io::Error::other)?;
+    Ok(program.check_validity(Flags::NONE, &requirement).is_ok())
+}
+
+/// Whether this program is signed as `requirement` asks.
+#[cfg(target_os = "macos")]
+pub fn is_signed(requirement: &str) -> bool {
+    use security_framework::os::macos::code_signing::{Flags, SecCode, SecRequirement};
+    let requirement = requirement.parse::<SecRequirement>();
+    let own = SecCode::for_self(Flags::NONE);
+    matches!((own, requirement), (Ok(own), Ok(requirement)) if own.check_validity(Flags::NONE, &requirement).is_ok())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -81,5 +107,17 @@ mod tests {
     fn a_pair_of_this_process_names_it() {
         let (a, _b) = UnixStream::pair().unwrap();
         assert_eq!(peer_pid(&a).unwrap(), std::process::id());
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn a_program_is_told_by_its_signature() {
+        let (a, _b) = UnixStream::pair().unwrap();
+        let apples = "anchor apple";
+        assert!(!is_signed(apples) && !peer_is_signed(&a, apples).unwrap());
+        // The linker signs what it makes on Apple silicon, without anybody's name.
+        let anybody = "!anchor apple";
+        assert_eq!(peer_is_signed(&a, anybody).unwrap(), is_signed(anybody));
+        assert!(peer_is_signed(&a, "no requirement at all").is_err());
     }
 }

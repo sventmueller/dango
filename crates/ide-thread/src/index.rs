@@ -110,6 +110,11 @@ impl ThreadIndex {
         self.entries.iter().find(|e| &e.id == id)
     }
 
+    /// The thread that holds the agent's conversation `session`.
+    pub fn of_session(&self, session: &str) -> Option<&IndexEntry> {
+        (self.entries.iter()).find(|entry| entry.session.as_deref() == Some(session))
+    }
+
     /// The entries `filter` lets through, most recent first.
     pub fn list(&self, filter: &Filter) -> Vec<&IndexEntry> {
         let words: Vec<String> = filter.query.split_whitespace().map(str::to_lowercase).collect();

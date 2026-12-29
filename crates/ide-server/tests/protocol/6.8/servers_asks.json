@@ -1,0 +1,16 @@
+[
+{"method":"state","params":{"claim":{"by":"Nightly","automation":true,"from":"cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd"}}},
+{"method":"offers","params":{"claim":{"by":"Nightly","automation":true,"from":"cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd"}}},
+{"method":"work","params":{"claim":{"by":"Nightly","automation":true,"from":"cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd"},"id":"w-1","errand":{"kind":"start","project":"w","agent":"claude","text":"text"}}},
+{"method":"work","params":{"claim":{"by":"Nightly","automation":true,"from":"cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd"},"id":"w-2","errand":{"kind":"continue","of":"w-1","text":"text"}}},
+{"method":"work","params":{"claim":{"by":"Nightly","automation":true,"from":"cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd"},"id":"w-3","errand":{"kind":"order","project":"w","title":"t","text":"text"}}},
+{"method":"look","params":{"id":"w-1"}},
+{"method":"services","params":{"claim":{"by":"Nightly","automation":true,"from":"cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd"},"project":"w","query":"q","connection":"c"}},
+{"method":"connector","params":{"claim":{"by":"Nightly","automation":true,"from":"cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd"},"project":"w","connection":"c","action":"n","arguments":{"q":"text"}}},
+{"method":"central","params":{"claim":{"own":{"id":"c","number":2},"moves":true}}},
+{"method":"move","params":{"id":"m-1","step":{"step":"begins","form":1,"central":"c","number":2,"files":3,"bytes":30,"digest":"d"}}},
+{"method":"move","params":{"id":"m-1","step":{"step":"piece","name":"memory","size":4,"hash":"h","at":0,"content":"dGV4dA=="}}},
+{"method":"move","params":{"id":"m-1","step":{"step":"ended"}}},
+{"method":"move","params":{"id":"m-1","step":{"step":"handed_over","digest":"d"}}},
+{"method":"move","params":{"id":"m-1","step":{"step":"stands"}}}
+]

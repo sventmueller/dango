@@ -98,6 +98,7 @@ fn a_prompt_waits_for_the_next_look_while_its_images_cannot_be_read_and_is_refus
             text: "look".into(),
             images: vec![image("image0", "image/jpeg")],
         },
+        spoken: false,
     };
     let again = prompt("again");
     assert_eq!(cx.commands.ran.borrow_mut().begin(&again, now), ran::Begun::New);

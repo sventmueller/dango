@@ -184,6 +184,9 @@ fn send_command(
     (detail, alive): (bool, Alive),
     done: Reply,
 ) {
+    if matches!(command.action, Action::Say { .. }) {
+        return crate::hub_link::say(mtm, command, Box::new(move |mtm, said| done(mtm, said.map(|()| None))));
+    }
     let route = Route::to(command.action.target());
     match route.way() {
         Way::Listed(why) => guarded((), || done(mtm, Err(Failure::Refused(why.to_owned())))),
@@ -195,6 +198,9 @@ fn send_command(
 /// Whether a prompt that waited may go to `target` now: directly, or over iCloud where a Mac reads it there and the
 /// account is the one the prompt was written for.
 pub(crate) fn has_way(mtm: MainThreadMarker, target: &str) -> bool {
+    if ide_companion::is_server_target(target) {
+        return Route::to(target).answers();
+    }
     Route::to(target).is_open(account_check::is_known(mtm))
 }
 

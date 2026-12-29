@@ -1,8 +1,8 @@
-- Agenti sada dobivaju puno više iz svog preglednika: ispunjavaju obrasce, povlače stavke, prenose i preuzimaju datoteke, odgovaraju na dijaloge, čitaju mrežne zahtjeve i gledaju stranice u drugim veličinama. U udaljenom radnom prostoru otvaraju `localhost` tog računala.
-- Agenti pokreću vaše testove i koriste program za ispravljanje pogrešaka, u pločama u kojima ih možete pratiti. Dango vas pita jednom po projektu.
-- Uz jezične poslužitelje agenti traže tipove, implementacije i dokumentaciju, formatiraju datoteke i premještaju ih zajedno s njihovim uvozima.
-- Agenti vam mogu poslati obavijest, tipkati u terminalima, upravljati radnim nalozima i postavljati automatizacije na poslužiteljima bez Maca.
-- Dango ponovno pita ako se datoteka promijeni između vašeg odobrenja i agentova commita te pokazuje kamo agentov push zaista ide.
-- Agent na zauzetom Macu više ne gubi kontrolu nad agentima koje je pokrenuo.
-- Agenti ponovno mogu tražiti definicije i uporabe te preimenovati simbole; Dango im je dosad javljao da nema jezičnog poslužitelja.
-- Kad povučete karticu koja je bila u pozadini, s njom opet ide njezin vlastiti sadržaj, a ne sadržaj susjedne kartice.
+- Novo u postavkama: konektori. Jednom povežite usluge kao što su GitLab, Linear ili Sentry, svoj poštanski sandučić ili bazu podataka i vaši ih agenti mogu koristiti. Za svaku radnju odlučujete smiju li je agenti izvršiti, moraju li pitati ili ne smiju. Konektor koji još nije provjeren sa stvarnim računom to navodi.
+- Središte, novi redak na vrhu bočne trake, jedan je razgovor za sve vaše projekte. Pokazuje što vas čeka i pokreće agente kad potvrdite. Piše skice, ali ih šaljete samo vi.
+- Ako to dopustite, središte čita vaš kalendar i podsjetnike. Pita prije svake promjene.
+- Automatizacije imaju vlastitu ploču s poviješću. Izrađuju se iz predložaka i mogu se pokrenuti kad se nešto dogodi u povezanoj usluzi.
+- Radni nalog može ići jednom agentu, bez planera i recenzenta.
+- Poslužitelji se mogu međusobno povezati, a središte se može preseliti s jednog poslužitelja na drugi.
+- Na poslužiteljima agenti mogu koristiti jezične poslužitelje i kad Dango nije otvoren.
+- Aplikacija za iPhone prikazuje središte te tablice i poveznice u porukama agenata.

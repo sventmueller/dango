@@ -20,7 +20,7 @@ use crate::state::house::{self, Deferred, EarlyOpens, Health};
 use crate::state::leitstand::Runtime;
 use crate::state::panels::{Navigation, ProblemsPanels, Rotors, SitePreviews, Tasks};
 use crate::state::records::{DataWatch, Looks, Saving, SettingsSync};
-use crate::state::servers::{Asks, Browsing, Link, Lists, ServerTabs, Wake};
+use crate::state::servers::{Asks, Browsing, CentralShown, Link, Lists, ServerTabs, Wake};
 use crate::state::terminals::Terminals;
 use crate::state::tool_server::ToolServer;
 
@@ -50,6 +50,9 @@ struct Access<W: 'static> {
     server_workspaces: Lists,
     server_asks: Asks<AppContext<W>>,
     server_tabs: ServerTabs,
+    central: CentralShown,
+    #[cfg(feature = "selftest")]
+    mac_sources: crate::state::mac_sources::StandIn,
     servers: ide_servers::added::Servers,
     server_browsing: Browsing,
     trust: ide_window_model::trust::Questions,
@@ -335,6 +338,16 @@ impl<W: 'static> AppContext<W> {
     /// The agent and terminal tabs of this Mac's server as the windows show them.
     pub(crate) fn server_tabs(&self) -> &ServerTabs {
         &self.access.server_tabs
+    }
+
+    /// The overview of this Mac's server.
+    pub(crate) fn central(&self) -> &CentralShown {
+        &self.access.central
+    }
+
+    #[cfg(feature = "selftest")]
+    pub(crate) fn mac_sources(&self) -> &crate::state::mac_sources::StandIn {
+        &self.access.mac_sources
     }
 
     /// The questions to the disk whether the user trusts a folder.

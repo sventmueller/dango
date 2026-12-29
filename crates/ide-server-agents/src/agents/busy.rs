@@ -28,6 +28,7 @@ fn works(book: &Book, session: SessionId) -> bool {
     (book.registry.get(session)).is_some_and(|driver| {
         driver.is_working()
             || (!driver.is_ended() && driver.thread().busy())
+            || book.jobs.is_paused(session)
             || (book.sessions.get(session)).is_some_and(Session::is_finishing)
     })
 }

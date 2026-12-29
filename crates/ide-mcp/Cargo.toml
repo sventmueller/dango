@@ -16,6 +16,7 @@ name = "ide-mcp"
 path = "src/main.rs"
 
 [dependencies]
+ide-agent-core.workspace = true
 ide-core.workspace = true
 ide-process.workspace = true
 ide-product.workspace = true

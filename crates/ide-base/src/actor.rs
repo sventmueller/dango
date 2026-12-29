@@ -19,6 +19,9 @@ pub const SERVER: &str = "server";
 /// Another agent, which acts through the server's tools.
 pub const AGENT: &str = "agent";
 
+/// Another of the user's servers, which this one is connected with.
+pub const LINKED: &str = "linked";
+
 /// The entry of [`Actor::more`] in which an [`AGENT`] that leads what it opened names itself.
 const LEADER: &str = "leader";
 
@@ -58,6 +61,21 @@ impl Actor {
         }
     }
 
+    /// The server `id` that this one is connected with, by its name.
+    pub fn linked(id: &str, name: &str) -> Actor {
+        Actor {
+            kind: LINKED.to_owned(),
+            device: Some(id.to_owned()),
+            name: Some(name.to_owned()),
+            ..Actor::default()
+        }
+    }
+
+    /// The id of the other server that acted, where one did.
+    pub fn linked_server(&self) -> Option<&str> {
+        self.device.as_deref().filter(|_| self.kind == LINKED)
+    }
+
     /// Which agent leads what this one opened, where an agent did and still does.
     pub fn leader(&self) -> Option<&str> {
         self.more.get(LEADER)?.as_str().filter(|_| self.kind == AGENT)
@@ -75,6 +93,18 @@ mod tests {
         assert_eq!((actor.kind.as_str(), actor.device.as_deref()), ("phone", Some("d1")));
         assert_eq!(serde_json::to_string(&actor).unwrap(), came);
         assert_eq!(serde_json::to_string(&Actor::of(LOCAL)).unwrap(), r#"{"kind":"local"}"#);
+    }
+
+    #[test]
+    fn only_another_server_acts_as_one() {
+        let linked = Actor::linked("ab12", "evo-1");
+        let kept: Actor = serde_json::from_str(&serde_json::to_string(&linked).unwrap()).unwrap();
+        assert_eq!((kept.linked_server(), kept.leader()), (Some("ab12"), None));
+        let phone = Actor {
+            kind: PHONE.to_owned(),
+            ..linked
+        };
+        assert_eq!(phone.linked_server(), None);
     }
 
     #[test]

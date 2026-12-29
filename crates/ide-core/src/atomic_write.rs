@@ -66,6 +66,11 @@ pub fn write_installed(path: &Path, bytes: &[u8]) -> io::Result<()> {
     }
 }
 
+/// Writes `bytes` as [`write`] does, for nobody but the user to read from the moment it is there.
+pub fn write_private(path: &Path, bytes: &[u8]) -> io::Result<()> {
+    replace(path, bytes, Some(fs::Permissions::from_mode(0o600)), true)
+}
+
 /// Writes the script `text` as [`write_cache`] does, executable from the moment it is there, so whoever starts it runs
 /// the old one or the new one.
 pub fn write_script(path: &Path, text: &str) -> io::Result<()> {
@@ -102,9 +107,10 @@ fn replace(path: &Path, bytes: &[u8], permissions: Option<fs::Permissions>, dura
     fs::create_dir_all(dir)?;
     let name = path.file_name().map_or_else(|| "file".into(), |n| n.to_string_lossy());
     let (temporary, mut file) = create_beside(dir, &name)?;
-    let written = file
-        .write_all(bytes)
-        .and_then(|()| permissions.map_or(Ok(()), |p| file.set_permissions(p)))
+    // The permissions first, so that nobody reads meanwhile what is not theirs.
+    let written = permissions
+        .map_or(Ok(()), |permissions| file.set_permissions(permissions))
+        .and_then(|()| file.write_all(bytes))
         .and_then(|()| if durable { flush(&file, path) } else { Ok(()) })
         .and_then(|()| fs::rename(&temporary, path));
     drop(file);

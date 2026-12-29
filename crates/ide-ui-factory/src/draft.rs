@@ -30,6 +30,8 @@ use crate::ui;
 use ide_ui_common::style::space;
 
 mod field;
+mod services;
+mod services_sheet;
 mod setup;
 mod side;
 
@@ -58,6 +60,10 @@ pub(crate) struct DraftIvars {
     refused: RefCell<Vec<String>>,
     /// Its start is on its way, so the draft going is its order starting, not a discard elsewhere.
     starting: std::cell::Cell<bool>,
+    /// Whether the folder's list held the draft once. A folder that was still loading keeps nothing, so a draft missing
+    /// there is only gone when it was there before.
+    listed: std::cell::Cell<bool>,
+    services: services::Known,
     ui: OnceCell<DraftUi>,
 }
 
@@ -147,6 +153,11 @@ define_class!(
             guarded((), || self.ui().description.attach());
         }
 
+        #[unsafe(method(ideFactoryDraftServices:))]
+        fn services_action(&self, _sender: Option<&AnyObject>) {
+            guarded((), || self.choose_services());
+        }
+
         #[unsafe(method(ideFactoryDraftSetupChanged:))]
         fn setup_changed_action(&self, _sender: Option<&AnyObject>) {
             guarded((), || self.changed());
@@ -233,12 +244,15 @@ impl DraftTab {
             cx: RefCell::new(cx),
             refused: RefCell::new(Vec::new()),
             starting: std::cell::Cell::new(false),
+            listed: std::cell::Cell::new(false),
+            services: services::Known::default(),
             ui: OnceCell::new(),
         };
         // SAFETY: NSView's initializer, called once on the newly allocated object.
         let tab: Retained<DraftTab> = unsafe { msg_send![super(DraftTab::alloc(mtm).set_ivars(ivars)), init] };
         let _ = tab.ivars().ui.set(tab.build(mtm));
         tab.fill();
+        tab.note_listed();
         tab.show_state();
         ui::fit_after_change(&tab, DraftTab::fit);
         tab
@@ -387,8 +401,12 @@ impl DraftTab {
             return;
         };
         let kept = drafts.into_iter().find(|d| d.id() == self.id());
+        let was_listed = self.ivars().listed.get() || kept.is_some();
+        self.ivars().listed.set(was_listed);
         match kept {
-            None if !self.ivars().starting.get() => self.close(),
+            None if self.ivars().starting.get() => {}
+            None if was_listed => self.close(),
+            None => self.changed(),
             Some(kept) if kept != *self.ivars().draft.borrow() => {
                 if let Some(tab) = self.ivars().tab.get() {
                     self.window_of().set_tab_title(tab, &kept.label());
@@ -464,7 +482,15 @@ impl DraftTab {
             self.window_of().set_tab_title(tab, &draft.label());
         }
         host().factory(self.root()).save_draft(draft);
+        self.note_listed();
         self.show_state();
+    }
+
+    fn note_listed(&self) {
+        let drafts = host().factory(self.root()).drafts().unwrap_or_default();
+        if drafts.iter().any(|draft| draft.id() == self.id()) {
+            self.ivars().listed.set(true);
+        }
     }
 
     /// Shows course, chain and what keeps the draft back, as the folder's agents and rules read now.
@@ -483,14 +509,17 @@ impl DraftTab {
                 &[name],
             )
         }));
+        let services = self.services_problem(&draft, &cx);
+        lines.extend(services.iter().cloned());
         lines.extend(self.ivars().refused.borrow().iter().cloned());
         let refused = !self.ivars().refused.borrow().is_empty();
-        let ok = draft.can_start(&cx) && !refused && missing.is_empty();
+        let ok = draft.can_start(&cx) && !refused && missing.is_empty() && services.is_none();
         // What a new draft still lacks is no error yet, so it shows in grey until the user wrote or tried to start.
         let error = !ok && (refused || !untouched(&draft));
         self.ui()
             .side
             .show(&draft, &cx, &lines, ok && !self.ui().description.arriving(), error);
+        self.show_services(&draft, &cx);
         let flow = draft.flow(&cx);
         let criteria = if flow == Flow::Single {
             t("Kriterien (freiwillig)")
@@ -498,7 +527,7 @@ impl DraftTab {
             t("Kriterien")
         };
         self.ui().criteria_title.setStringValue(&ns(criteria));
-        let chain = cx.chain(flow);
+        let chain = draft.chain(&cx);
         self.ui()
             .setup
             .show(self, host().factory(self.root()).setup().as_ref(), chain.as_deref());
@@ -510,7 +539,11 @@ impl DraftTab {
         let draft = self.ivars().draft.borrow().clone();
         // A start before the dropped files are read would leave them out, and with them their check for secrets.
         let description = &self.ui().description;
-        if description.arriving() || !description.missing().is_empty() || !draft.can_start(&self.ivars().cx.borrow()) {
+        if description.arriving() || !description.missing().is_empty() {
+            return;
+        }
+        let cx = self.ivars().cx.borrow().clone();
+        if !draft.can_start(&cx) || self.services_problem(&draft, &cx).is_some() {
             return;
         }
         self.ui().side.starting();

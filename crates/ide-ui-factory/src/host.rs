@@ -6,12 +6,14 @@ use std::path::Path;
 pub use ide_factory_client::{Backend, FolderNotices, Then};
 pub use ide_factory_client::{template_file, workflow_file};
 
+use ide_core::explain::Explained;
 use ide_factory::OrderId;
 use ide_factory::ids::BranchName;
 use ide_ui_common::workspace_host::WorkspaceId;
 use objc2::rc::Retained;
 
 use crate::model::settings::ProjectFile;
+use crate::services::Offer;
 
 /// What the user does with an order's specification at its approval gate G1, in the view the app's host builds.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -106,11 +108,19 @@ pub trait SettingsHost {
     fn provide_template(&self, root: &Path, kind: ide_factory::event::PromptKind, then: Then<std::io::Result<()>>);
 }
 
+/// The services connected on the server of a window's workspace, which a single agent's order can read.
+pub trait ServicesHost {
+    /// Reads what an order can choose from off the main thread; `then` hears why nothing where that is so.
+    fn offer(&self, window: WorkspaceId, root: &Path, then: Then<Result<Offer, Explained>>);
+    /// Shows the settings of the services and models of that server.
+    fn show_services(&self, window: WorkspaceId);
+}
+
 /// What the Leitstand needs of the app's orchestrator and settings; the rest of a window it reaches through
 /// `ide_ui_common::workspace_host`. Every folder is a window's project root.
-pub trait Host: FactoryHost + OpenHost + ViewsHost + SettingsHost {}
+pub trait Host: FactoryHost + OpenHost + ViewsHost + SettingsHost + ServicesHost {}
 
-impl<T: FactoryHost + OpenHost + ViewsHost + SettingsHost> Host for T {}
+impl<T: FactoryHost + OpenHost + ViewsHost + SettingsHost + ServicesHost> Host for T {}
 
 /// What a [`DescriptionField`] tells the view that holds it.
 pub trait FieldOwner {

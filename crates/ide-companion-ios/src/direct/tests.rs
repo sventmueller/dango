@@ -193,6 +193,7 @@ fn a_command_goes_to_the_addon_for_the_iphone() {
         id: "c-1".into(),
         sent: 1.0,
         action: Action::Stop { session: "m-a1".into() },
+        spoken: false,
     };
     let done = Answered {
         outcome: ide_companion::Outcome::Done,
@@ -217,6 +218,7 @@ fn a_call_larger_than_the_server_takes_stays_here() {
         id: "c".repeat(200),
         sent: 1.0,
         action: Action::Stop { session: "m-a1".into() },
+        spoken: false,
     };
     let can = Capabilities::core().with(&[PHONE]);
     let (came, call) = asked(can, json!({}), |connection| {
@@ -263,6 +265,7 @@ fn timeouts_of(action: Action) -> (Option<Duration>, Option<Duration>) {
         id: "c-1".into(),
         sent: 0.0,
         action,
+        spoken: false,
     };
     let answered = connection.companion_command(&command);
     let (during, _open) = server.join().unwrap();
@@ -316,7 +319,7 @@ fn the_app_introduces_itself_as_a_phone_that_reads_whole_answers_alone() {
                 "kind": "phone",
                 "version": "1.2",
                 "protocols": { "oldest": OLDEST_PROTOCOL, "newest": PROTOCOL },
-                "capabilities": ["heartbeat"],
+                "capabilities": ["central", "heartbeat"],
                 "limits": { "message_bytes": MAX_FRAME },
             },
         })

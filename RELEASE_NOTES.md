@@ -1,8 +1,8 @@
-- Agents get much more out of their browser: they fill in forms, drag, upload and download files, answer dialogs, read network requests and look at pages in other sizes. In a remote workspace they open the `localhost` of that machine.
-- Agents run your tests and use the debugger, in panels where you can watch. Dango asks you once per project.
-- With the language servers, agents look up types, implementations and documentation, format files and move them together with their imports.
-- Agents can send you a notification, type into terminals, steer work orders and set up automations on servers without a Mac.
-- Dango asks again if a file changes between your approval and an agent's commit, and it shows where an agent's push really goes.
-- An agent on a busy Mac no longer loses control of the agents it started.
-- Looking up definitions and usages and renaming symbols works for agents again; Dango used to tell them that no language server was there.
-- When you drag a tab that was in the background, its own content comes along again, not that of the tab beside it.
+- New in the settings: connectors. Connect services such as GitLab, Linear or Sentry, your mailbox or a database once, and your agents can use them. For every action you decide whether agents may do it, have to ask or may not. A connector that has not been checked with a real account yet says so.
+- The hub, a new row at the top of the sidebar, is one conversation across all your projects. It shows what is waiting for you and starts agents once you confirm. It writes drafts, but only you send them.
+- If you allow it, the hub reads your calendar and reminders. It asks before every change.
+- Automations have a panel of their own with a history. They start from templates and can run when something happens in a connected service.
+- A work order can go to a single agent, without planner and reviewer.
+- Servers can be connected with each other, and the hub can move from one server to another.
+- On servers, agents can use the language servers even when Dango is not open.
+- The iPhone app shows the hub, and the tables and links in agents' messages.

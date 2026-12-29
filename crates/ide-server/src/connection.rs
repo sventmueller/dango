@@ -18,6 +18,7 @@ use crate::origin::Origin;
 use crate::restart_gate::Admitted;
 
 mod dispatch;
+mod order_services;
 
 #[cfg(test)]
 pub(crate) use dispatch::take_report;
@@ -279,18 +280,31 @@ impl Connection {
             kind: self.origin.kind(hello.kind),
             version: hello.version,
         });
+        // Before the welcome, as what it offers depends on whose app it is.
+        if (self.has_windows() || matches!(self.origin, Origin::Local))
+            && let Some(stream) = self.stream.get()
+        {
+            crate::tools::app_came(hub, self.id(), stream, self.has_windows());
+        }
         let welcome = Welcome {
             limits,
-            ..Welcome::new(hub.instance(), hub.version(), protocol, hub.offers())
+            ..Welcome::new(hub.instance(), hub.version(), protocol, self.offers(hub))
         };
         // Urgent like the answer to a sign of life the client sent right behind its hello, which else passes it.
         self.reply_at(Place::control().urgent(), id, Reply::Welcome(welcome));
-        if self.has_windows()
-            && let Some(stream) = self.stream.get()
-        {
-            crate::tools::app_came(hub, self.id(), stream);
-        }
         hub.greeted(self);
+    }
+
+    /// What `hub` offers this client.
+    fn offers(&self, hub: &Hub) -> Capabilities {
+        let offers = hub.offers();
+        if crate::central::reaches(hub, self.id()) {
+            offers
+        } else if crate::central::talks(hub, self.id()) {
+            offers.without(capability::MAC_SOURCES)
+        } else {
+            offers.without(capability::CENTRAL).without(capability::MAC_SOURCES)
+        }
     }
 
     /// Restarts the server, with `if_idle` only where nothing runs in it.

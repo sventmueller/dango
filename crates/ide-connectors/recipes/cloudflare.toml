@@ -1,0 +1,14 @@
+id = "cloudflare"
+name = "Cloudflare"
+address = "https://mcp.cloudflare.com/mcp"
+topic = "operations"
+purpose = "the Cloudflare account and its documentation"
+sign_in = "oauth"
+cost = "account"
+
+[actions]
+docs = { class = "read", fields = { query = "others" } }
+execute = { class = "delete", private = true, foreign = true }
+search = { class = "read", fields = { code = "others" } }
+submit_feedback = { class = "write" }
+whoami = { class = "read", private = true }

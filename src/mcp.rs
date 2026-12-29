@@ -146,6 +146,7 @@ pub(crate) fn for_thread(thread: &str) -> Option<ide_session::ToolServer> {
             unasked: names(false),
             asked: names(true),
             proof: None,
+            known: None,
         }
     })
 }

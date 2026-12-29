@@ -22,6 +22,7 @@ test = false
 doc = false
 
 [dependencies]
+ide-agent-core.workspace = true
 ide-core = { path = "../ide-core" }
 ide-document = { path = "../ide-document" }
 ide-net = { path = "../ide-net" }

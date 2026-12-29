@@ -14,19 +14,24 @@ use ide_thread::LimitStatus;
 use serde_json::{Value, json};
 
 use super::calls::{Call, Project, Who, is_open, projects, running, thread};
-use super::{automations, effects, errand, past, permits, threads};
+use super::{automations, connectors, effects, errand, past, permits, servers, threads};
 use crate::hub::Hub;
 use crate::sessions;
 
 pub(super) fn run(hub: &Arc<Hub>, call: &Call, who: &Who, project: &Project) -> Result<String, Reason> {
     let workspace = project.id.clone();
     let text = |name: &str| call.text(name).to_owned();
+    if matches!(call.tool.name, "automations" | "read_order" | "order_diff") {
+        // What a script printed or an issue asked for, which others may have written.
+        connectors::strange(hub, who);
+    }
     match call.tool.name {
         "workspaces" => Ok(foreign("the open workspaces", &pretty(&listed(hub, who)?))),
         "read_thread" => read_thread(hub, call, who, project),
         "thread_changes" => thread_changes(hub, call, who),
         "past_threads" => past::list(hub, call, who, project),
         "automations" => automations::list(hub, project),
+        "servers" => servers::list(hub, call, who),
         "usage" => usage(hub),
         "order_diff" => {
             let (session, file) = (text("order"), text("file"));
@@ -63,6 +68,7 @@ fn read_thread(hub: &Hub, call: &Call, who: &Who, project: &Project) -> Result<S
     if !is_open(hub, call.text("thread"), &agents) {
         return past::read(hub, call, (who, project), messages);
     }
+    connectors::pass(hub, call.text("thread"), &who.key);
     let found = thread(hub, call.text("thread"), &agents)?;
     let state = threads::state(hub, &found).words();
     let Some(agent) = found.session.and_then(|id| sessions::agent(hub.agents(), id)) else {
@@ -85,6 +91,7 @@ fn read_thread(hub: &Hub, call: &Call, who: &Who, project: &Project) -> Result<S
 
 /// The checkpoints of a thread with the files changed since each, or the diff of one file.
 fn thread_changes(hub: &Hub, call: &Call, who: &Who) -> Result<String, Reason> {
+    connectors::pass(hub, call.text("thread"), &who.key);
     let found = thread(hub, call.text("thread"), &running(hub)?)?;
     let session = found.named(hub).ok_or("The thread is closed.")?;
     let want = Want::Changes {
@@ -252,7 +259,7 @@ fn listed(hub: &Hub, who: &Who) -> Result<Value, Reason> {
     let window = if errand::app(hub, &who.home).is_some() {
         "open: every tool works"
     } else {
-        "closed: the browser_*, show_* and language server tools need it, and so does reading a thread that runs in the app; all others work"
+        "closed: the browser_*, show_* and test tools need it, as do changes through the language servers and reading a thread that runs in the app; all others work"
     };
     Ok(json!({"window": window, "workspaces": workspaces}))
 }

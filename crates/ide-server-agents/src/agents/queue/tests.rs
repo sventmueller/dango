@@ -157,3 +157,52 @@ fn a_panic_halfway_through_a_change_leaves_counts_that_match_the_jobs() {
     assert_eq!(queue.load(), (2, 7));
     assert!(!queue.state.is_poisoned());
 }
+
+#[test]
+fn the_jobs_of_a_session_wait_for_its_write_while_those_of_the_others_run() {
+    let queue = Arc::new(Queue::default());
+    let poster = Poster::of(&queue);
+    let (one, other) = (SessionId::new(1), SessionId::new(2));
+    let (release, gate) = mpsc::channel::<()>();
+    let write = move || {
+        let _ = gate.recv();
+        7
+    };
+    let (tell, written) = mpsc::channel();
+    poster.write_first(one, write, move |n| {
+        tell.send(n).unwrap();
+        internal()
+    });
+    assert!(poster.is_paused(one) && !poster.is_paused(other));
+    let (behind, _heard) = request(Kind::Request(1));
+    assert!(queue.push(behind.of(one)).is_ok());
+    assert!(queue.push(internal().of(other)).is_ok());
+    assert_eq!(queue.pop().unwrap().session(), Some(other));
+    assert_eq!(queue.load(), (1, 1), "the one behind the write still counts");
+    drop(release);
+    let next = queue.pop().unwrap();
+    assert_eq!(
+        (next.session(), next.kind),
+        (Some(one), Kind::Internal),
+        "what the write was for goes first"
+    );
+    assert_eq!(written.recv().unwrap(), 7);
+    assert_eq!(queue.pop().unwrap().kind, Kind::Request(1));
+}
+
+#[test]
+fn a_job_whose_write_ends_after_the_queue_closed_is_refused_as_not_run() {
+    let queue = Arc::new(Queue::default());
+    let (release, gate) = mpsc::channel::<()>();
+    let (pending, heard) = answer();
+    let pending = pending.begin();
+    let write = move || {
+        let _ = gate.recv();
+    };
+    Poster::of(&queue).write_first(SessionId::new(1), write, move |()| {
+        Queued::answered(Kind::Internal, pending, |_, _| {})
+    });
+    queue.close();
+    drop(release);
+    assert_eq!(code(heard.recv().unwrap()), NOT_RUN);
+}

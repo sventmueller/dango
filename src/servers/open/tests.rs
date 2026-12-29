@@ -6,7 +6,7 @@ fn picker(cx: std::rc::Weak<AppContext>) -> Picker {
     Picker {
         cx,
         key: "dev@one".into(),
-        owner: Weak::default(),
+        way: Way::Workspace(Weak::default()),
     }
 }
 

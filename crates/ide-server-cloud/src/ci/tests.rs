@@ -12,6 +12,7 @@ fn by() -> By<'static> {
         key: None,
         actor: ide_thread::actor::Actor::of(ide_thread::actor::PHONE),
         sent: None,
+        spoken: false,
     }
 }
 

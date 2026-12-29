@@ -37,6 +37,18 @@ pub const CASK: &str = "dango";
 /// with Sparkle's `generate_keys --account <BUNDLE_ID>`. A notarized release requires that key to match.
 pub const UPDATE_PUBLIC_KEY: &str = "7e5k+u8650uRidvnUWbtJTItzpDfrOVAubE+74OCEM8=";
 
+/// Where the signed list of blocked connectors is, with its signature beside it under the same address and `.sig`; signed
+/// with the private half of [`UPDATE_PUBLIC_KEY`] by `cargo xtask block-list`. While it is not to be had, connections
+/// pause step by step.
+pub const BLOCKED_CONNECTORS: &str = "https://sventmueller.github.io/dango-connectors/blocked-connectors.json";
+
+/// The most bytes of that list a server reads.
+pub const LONGEST_BLOCK_LIST: u64 = 256 * 1024;
+
+/// The document that says who this app is to services that take its address as the id of a client. They know the app by
+/// this address, so another one means signing in anew everywhere.
+pub const CLIENT_DOCUMENT: &str = "https://sventmueller.github.io/dango-connectors/client.json";
+
 /// The folder in a project that holds its settings for this app.
 pub const PROJECT_DIR: &str = ".dango";
 
@@ -52,6 +64,13 @@ pub const COMPANION_BUNDLE_ID: &str = "app.dango.companion";
 /// The bundle id of the server app, a background app inside the Mac app's bundle; debug and selftest builds add their
 /// variant.
 pub const SERVER_BUNDLE_ID: &str = "app.dango.server";
+
+/// The bundle id of the program that reads the user's messages, calendar, reminders and contacts, an app of its own inside
+/// the Mac app's bundle; debug and selftest builds add their variant. macOS keeps the user's leave for them under it.
+pub const SOURCES_BUNDLE_ID: &str = "app.dango.sources";
+
+/// The name of that program, as the user finds it in System Settings in every language.
+pub const SOURCES_NAME: &str = "Dango Mac-Quellen";
 
 /// The owner's team at Apple, whose App IDs carry the iCloud container.
 pub const TEAM_ID: &str = "R5F5FUKVSD";
@@ -70,6 +89,14 @@ mod tests {
     #[test]
     fn identifiers_do_not_carry_the_display_name() {
         assert!(!BUNDLE_ID.to_lowercase().contains(&NAME.to_lowercase()));
+    }
+
+    #[test]
+    fn the_reading_programs_name_carries_the_products() {
+        assert!(SOURCES_NAME.starts_with(NAME));
+        assert!(
+            SOURCES_BUNDLE_ID.rsplit_once('.').map(|(of, _)| of) == SERVER_BUNDLE_ID.rsplit_once('.').map(|(of, _)| of)
+        );
     }
 
     #[test]

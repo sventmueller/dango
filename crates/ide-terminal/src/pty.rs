@@ -94,6 +94,7 @@ fn start(launch: &Launch, slave: &OwnedFd) -> io::Result<libc::pid_t> {
         .stderr(slave.try_clone()?);
     // A folder that went away leaves the program in the app's instead of failing the start, as `chdir` here allows.
     let cwd = CString::new(launch.cwd.as_os_str().as_bytes()).ok();
+    let open_files = ide_core::open_files::before();
     // SAFETY: The closure runs between fork and exec and calls only async-signal-safe functions on values made
     // before the fork.
     unsafe {
@@ -103,6 +104,9 @@ fn start(launch: &Launch, slave: &OwnedFd) -> io::Result<libc::pid_t> {
             }
             if let Some(cwd) = &cwd {
                 libc::chdir(cwd.as_ptr());
+            }
+            if let Some(limit) = open_files {
+                let _ = rustix::process::setrlimit(rustix::process::Resource::Nofile, limit);
             }
             for signal in DEFAULT_SIGNALS {
                 libc::signal(signal, libc::SIG_DFL);

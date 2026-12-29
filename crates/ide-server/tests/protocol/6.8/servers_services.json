@@ -1,0 +1,3 @@
+[
+{"connections":["c"],"actions":[{"connection":"c","action":"n","description":"text","arguments":{"type":"object"},"only_reads":true}]}
+]

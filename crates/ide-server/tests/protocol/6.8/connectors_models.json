@@ -1,0 +1,7 @@
+[
+{"models":[{"id":"a","name":"text","kind":"anthropic","address":"u","model":"m"}]},
+{"models":[],"found":"calls_tools"},
+{"models":[],"found":"answers_only"},
+{"models":[],"found":"unknown"},
+{"models":[],"agents":[{"id":"a","name":"text","refused":"text"},{"id":"a","name":"text","models":["a"]}]}
+]

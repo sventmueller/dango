@@ -65,7 +65,6 @@ mod joint;
 mod kept;
 pub mod keys;
 mod languages;
-mod lease;
 pub mod lens;
 mod license;
 mod lifecycle;

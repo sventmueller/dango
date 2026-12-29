@@ -63,6 +63,7 @@ pub(super) fn view(head: Head, thread: &Thread) -> ThreadView {
                 let mut asked = request(entry.id.get(), &entry.kind)?;
                 asked.token = token(&id, entry)?;
                 asked.declinable = head.declinable.contains(&asked.entry);
+                asked.reads = ide_agent_host::spoken::only_reads(thread, &entry.kind);
                 asked.takes_text &= asked.kind != RequestKind::Permission || reasons;
                 Some(asked)
             })
@@ -356,6 +357,7 @@ pub(super) fn request(entry: u64, kind: &EntryKind) -> Option<Request> {
         },
         token: String::new(),
         declinable: false,
+        reads: false,
     })
 }
 

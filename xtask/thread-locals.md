@@ -96,6 +96,7 @@ Code built only for tests or the self-test is not listed: what `#[cfg(test)]` or
 | File | Static | Holds | Reason |
 |---|---|---|---|
 
+| `crates/ide-core/src/open_files.rs` | `BEFORE` | the limit of open files the process was started with, which terminals give their shells | once per process |
 | `crates/ide-secrets/src/lib.rs` | `STORE` | the secrets of a debug build, which has no keychain | once per process |
 | `crates/ide-ui-activity/src/host.rs` | `HOST` | the activity view's `Host` | install-once hook |
 | `crates/ide-ui-agent/src/host.rs` | `HOST` | the AI tab's `Host` | install-once hook |
@@ -253,3 +254,7 @@ Code built only for tests or the self-test is not listed: what `#[cfg(test)]` or
 | `crates/ide-vt/src/devserver.rs` | `SCHEME` | a compiled searcher | cache |
 | `crates/ide-vt/src/host.rs` | `NAME` | this Mac's host name, read once | cache |
 | `crates/ide-vt/src/style.rs` | `NEXT` | the number of the next set of styles | serial |
+| `crates/ide-connectors/src/recipe.rs` | `ALL` | the recipes this build brings, read once | cache |
+| `crates/ide-ui-central/src/host.rs` | `HOST` | the central workspace's tab's and page's `Host` | install-once hook |
+| `crates/ide-ui-mac-sources/src/host.rs` | `HOST` | the `Host` of the page of the Mac's sources and its sheet | install-once hook |
+| `crates/ide-ui-connectors/src/host.rs` | `HOST` | the connectors page's `Host` | install-once hook |

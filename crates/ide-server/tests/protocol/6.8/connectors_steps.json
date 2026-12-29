@@ -1,0 +1,7 @@
+[
+{"browser":{"address":"u","port":47823,"state":"s"}},
+{"key":{"header":"h"}},
+"confirm",
+{"done":{"id":"a"}},
+{"client":{"redirect":"u","or_key":true}}
+]

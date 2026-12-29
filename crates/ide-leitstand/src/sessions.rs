@@ -134,6 +134,7 @@ impl Leitstand {
                 }
             }
             Program::Own(config) => AgentPath::Own(config),
+            Program::Limited(turns) => AgentPath::Turns(turns),
             #[cfg(feature = "selftest")]
             Program::Script(script) => AgentPath::Scripted(script),
             Program::Missing => return self.input(cx, &ready.root, failed(Readiness::NotInstalled)),

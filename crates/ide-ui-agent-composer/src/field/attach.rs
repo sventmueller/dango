@@ -23,6 +23,9 @@ use splat_i18n::t;
 impl ComposeField {
     /// Takes pictures, files and text from a web page from a paste or a drop as attachments; whether there were any.
     pub fn take_pasteboard(&self, pasteboard: &NSPasteboard) -> bool {
+        if self.hooks().is_some_and(|hooks| !hooks.takes_attachments()) {
+            return false;
+        }
         let classes = NSArray::from_slice(&[NSURL::class()]);
         // SAFETY: Reading NSURL objects with no options returns NSURLs, as the class list asks.
         let urls = unsafe { pasteboard.readObjectsForClasses_options(&classes, Some(&NSDictionary::new())) };

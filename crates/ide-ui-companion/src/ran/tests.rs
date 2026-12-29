@@ -7,6 +7,7 @@ fn stop(id: &str, sent: f64) -> Command {
         id: id.into(),
         sent,
         action: Action::Stop { session: "s".into() },
+        spoken: false,
     }
 }
 
@@ -33,6 +34,7 @@ fn a_read_that_ended_is_not_answered_again_nor_kept() {
         id: "f1".into(),
         sent: 0.0,
         action: Action::Fetch(Want::Git { workspace: "w".into() }),
+        spoken: false,
     };
     assert_eq!(ran.begin(&fetch, 0.0), Begun::New);
     assert!(!ran.end("f1", &Ok(()), 0.0));

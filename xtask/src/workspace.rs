@@ -7,6 +7,9 @@ pub(crate) const PACKAGE: &str = "ide-app";
 /// The package of the service that runs extensions, which is built apart from the app.
 pub(crate) const EXTENSION_SERVICE: &str = "ide-extension-service";
 
+/// The package of the program that reads the Mac's sources.
+pub(crate) const SOURCES_APP: &str = "ide-mac-sources-app";
+
 /// The program the package builds, which the bundle carries under the product's name.
 pub(crate) const PROGRAM: &str = "ide";
 

@@ -7,7 +7,7 @@ use objc2::{DefinedClass, Message};
 use objc2_app_kit::{NSTabViewController, NSTableView};
 
 use crate::state::Shown;
-use crate::{agent, agents, ci, host, servers, stored_rules};
+use crate::{agent, agents, ci, host, server, servers, stored_rules};
 
 /// The settings window, once it was built.
 pub(crate) fn shown() -> Option<Rc<dyn Shown>> {
@@ -17,6 +17,11 @@ pub(crate) fn shown() -> Option<Rc<dyn Shown>> {
 /// The Agents tab of the settings window, once it was built.
 pub(crate) fn agents_tab() -> Option<Retained<agents::AgentsSettings>> {
     shown().map(|shown| shown.built().controller.ivars().agents.clone())
+}
+
+/// The Server page, once the settings window was built.
+pub(crate) fn server_page() -> Option<Retained<server::ServerSettings>> {
+    shown().map(|shown| shown.built().controller.ivars().server.clone())
 }
 
 /// The controller that shows one page of the settings window at a time, once the window was built.

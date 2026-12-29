@@ -17,6 +17,7 @@ use crate::metrics::Metrics;
 use crate::order::Order;
 use crate::quota::QuotaBook;
 use crate::routing::{Agent, AgentStatus, RankEntry, Route, RouteContext, route};
+use crate::services::OrderServices;
 use crate::station::Role;
 use crate::workflow::rules::Rules;
 
@@ -98,8 +99,10 @@ impl Supply {
         let reached = |service: Option<&str>| self.budget_reached(families, order, service);
         let risk = order.risk();
         let first_pass = |entry: &RankEntry| self.metrics.rate(role, &entry.agent, entry.model.as_deref(), risk);
+        let limited = order.options().limited_entry(role);
+        let limited = limited.map(|entry| BTreeMap::from([(entry.agent.clone(), OrderServices::status(&entry))]));
         let cx = RouteContext {
-            agents: &self.agents,
+            agents: limited.as_ref().unwrap_or(&self.agents),
             quotas: &self.quotas,
             now_wall,
             start_limit,

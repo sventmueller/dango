@@ -146,3 +146,21 @@ fn a_notification_needs_no_app_and_an_untrusted_folder_is_not_even_asked_about()
         .expect_err("not trusted");
     assert!(why.contains("does not trust"), "{why}");
 }
+
+#[test]
+fn an_agent_in_the_servers_own_folder_belongs_to_no_project_also_inside_a_trusted_one() {
+    let served = Served::new("tools-apart");
+    let own = served.folder.join("own");
+    std::fs::create_dir_all(own.join("notes")).expect("a folder");
+    let known = |folder: &std::path::Path| {
+        let hello = Hello {
+            folder: folder.to_path_buf(),
+            ..served.outside()
+        };
+        super::super::calls::who(&served.hub, &hello, "7.7", &[]).is_ok()
+    };
+    assert!(known(&own), "it is a folder of the project");
+    served.hub.tabs().keep_apart(&own);
+    assert!(!known(&own) && !known(&own.join("notes")));
+    assert!(known(&served.folder));
+}

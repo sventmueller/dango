@@ -27,6 +27,8 @@ fn remote_program_elsewhere(path: &AgentPath, folder: &std::path::Path) -> Optio
         AgentPath::Acp(launch) => launch.program.clone(),
         #[cfg(feature = "own-agent")]
         AgentPath::Own(_) | AgentPath::OwnStored(..) => return None,
+        #[cfg(feature = "orders")]
+        AgentPath::Turns(_) => return None,
         #[cfg(any(test, feature = "selftest"))]
         AgentPath::Scripted(_) | AgentPath::Replay(_) => return None,
     };
@@ -101,6 +103,12 @@ pub(crate) fn start(launch: Launch, supervisor: &Supervisor, inbox: &Arc<Inbox>)
         AgentPath::Own(config) => own(*config, None, common, inbox),
         #[cfg(feature = "own-agent")]
         AgentPath::OwnStored(config, stored) => own(*config, Some(*stored), common, inbox),
+        #[cfg(feature = "orders")]
+        AgentPath::Turns(turns) => Ok(Backend::new(crate::turns::Session::start(
+            turns,
+            common.thread,
+            inbox.sink(),
+        ))),
         #[cfg(any(test, feature = "selftest"))]
         AgentPath::Scripted(script) => Ok(Backend::new(crate::script::Session::start(
             script,
@@ -149,6 +157,8 @@ fn agent_id(path: &AgentPath) -> String {
         AgentPath::Acp(launch) => launch.agent.clone(),
         #[cfg(feature = "own-agent")]
         AgentPath::Own(_) | AgentPath::OwnStored(..) => ide_agent::session::AGENT_ID.into(),
+        #[cfg(feature = "orders")]
+        AgentPath::Turns(turns) => turns.agent().to_owned(),
         #[cfg(any(test, feature = "selftest"))]
         AgentPath::Scripted(_) => "script".into(),
         #[cfg(any(test, feature = "selftest"))]
@@ -300,6 +310,9 @@ fn acp(
     if let Some(tools) = &common.tools {
         launch.mcp_servers.retain(|server| server.name != tools.name);
         launch.mcp_servers.push(tools.for_acp());
+        if let Some(known) = &tools.known {
+            launch = launch.told(known);
+        }
     }
     if let Some(freedom) = common.choices.freedom {
         let modes = freedom.modes_of(&launch.agent).into_iter();

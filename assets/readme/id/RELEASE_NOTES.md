@@ -1,8 +1,8 @@
-- Agen mendapatkan jauh lebih banyak dari browsernya: mereka mengisi formulir, menyeret, mengunggah dan mengunduh file, menjawab dialog, membaca permintaan jaringan, dan melihat halaman dalam ukuran lain. Di ruang kerja jarak jauh, mereka membuka `localhost` mesin tersebut.
-- Agen menjalankan tes Anda dan memakai debugger, di panel tempat Anda dapat menyaksikannya. Dango bertanya kepada Anda sekali per proyek.
-- Dengan server bahasa, agen mencari tipe, implementasi, dan dokumentasi, memformat file, dan memindahkannya beserta impornya.
-- Agen dapat mengirimi Anda notifikasi, mengetik di terminal, mengarahkan order kerja, dan menyiapkan otomatisasi di server tanpa Mac.
-- Dango bertanya lagi jika sebuah file berubah antara persetujuan Anda dan commit agen, dan menunjukkan ke mana push agen sebenarnya pergi.
-- Agen di Mac yang sibuk tidak lagi kehilangan kendali atas agen yang dimulainya.
-- Agen kembali dapat mencari definisi dan penggunaan serta mengganti nama simbol; sebelumnya Dango memberi tahu mereka bahwa tidak ada server bahasa.
-- Saat Anda menyeret tab yang berada di latar belakang, isinya sendiri kembali ikut berpindah, bukan isi tab di sebelahnya.
+- Baru di pengaturan: konektor. Hubungkan layanan seperti GitLab, Linear, atau Sentry, kotak surat Anda, atau basis data satu kali, dan agen Anda dapat menggunakannya. Untuk setiap tindakan, Anda menentukan apakah agen boleh melakukannya, harus bertanya, atau tidak boleh. Konektor yang belum diperiksa dengan akun sungguhan akan menyatakannya.
+- Pusat, baris baru di bagian atas bilah samping, adalah satu percakapan untuk semua proyek Anda. Pusat menampilkan apa yang menunggu Anda dan memulai agen setelah Anda mengonfirmasi. Pusat menulis draf, tetapi hanya Anda yang mengirimnya.
+- Jika Anda mengizinkan, pusat membaca kalender dan pengingat Anda. Pusat bertanya sebelum setiap perubahan.
+- Otomatisasi memiliki panel sendiri dengan riwayat. Otomatisasi dibuat dari templat dan dapat berjalan saat sesuatu terjadi di layanan yang terhubung.
+- Order kerja dapat diberikan kepada satu agen, tanpa perencana dan peninjau.
+- Server dapat dihubungkan satu sama lain, dan pusat dapat pindah dari satu server ke server lain.
+- Di server, agen dapat menggunakan server bahasa meskipun Dango tidak terbuka.
+- Aplikasi iPhone menampilkan pusat, serta tabel dan tautan dalam pesan agen.

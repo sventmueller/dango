@@ -23,8 +23,12 @@ impl ide_ui_companion::SidebarHost for AppHost {
             return Vec::new();
         };
         let mut ordered: Vec<Retained<crate::window::WindowController>> = Vec::new();
-        for controller in cx.windows().all().iter().filter(|c| !c.is_closed()) {
-            for member in crate::window::workspaces::members(controller) {
+        let is_shown = |c: &crate::window::WindowController| !c.is_closed() && !c.workspace().is_central();
+        for controller in cx.windows().all().iter().filter(|c| is_shown(c)) {
+            for member in crate::window::workspaces::members(controller)
+                .into_iter()
+                .filter(|c| is_shown(c))
+            {
                 if !ordered.iter().any(|seen| seen.id() == member.id()) {
                     ordered.push(member);
                 }

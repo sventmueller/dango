@@ -37,21 +37,31 @@ pub fn user_shell() -> PathBuf {
 
 /// The shell the user database names for the user.
 fn login_shell() -> Option<String> {
+    let field = own_entry(|entry| entry.pw_shell)?;
+    Some(String::from_utf8_lossy(&field).into_owned())
+}
+
+/// The home folder the user database names for the user, whatever `HOME` says.
+pub fn account_home() -> Option<PathBuf> {
+    own_entry(|entry| entry.pw_dir).map(|field| PathBuf::from(OsString::from_vec(field)))
+}
+
+/// The string `field` names in the user's own entry of the user database.
+fn own_entry(field: impl Fn(&libc::passwd) -> *mut libc::c_char) -> Option<Vec<u8>> {
     let uid = crate::system::user_id();
-    let field = user_entry(
+    user_entry(
         // SAFETY: `user_entry` hands over live pointers and the length of the buffer; getpwuid_r writes the entry's
         // strings into that buffer and nowhere else.
         |entry, buffer, space, found| unsafe { libc::getpwuid_r(uid, entry, buffer, space, found) },
-        |entry| entry.pw_shell,
-    )?;
-    Some(String::from_utf8_lossy(&field).into_owned())
+        field,
+    )
 }
 
 /// The home folder the user database names for the user `name`, as `~name` stands for it.
 pub fn home_of(name: &[u8]) -> Option<PathBuf> {
     let name = CString::new(name).ok()?;
     let field = user_entry(
-        // SAFETY: As in `login_shell`; `name` is a string ending in a zero byte that outlives the call.
+        // SAFETY: As in `own_entry`; `name` is a string ending in a zero byte that outlives the call.
         |entry, buffer, space, found| unsafe { libc::getpwnam_r(name.as_ptr(), entry, buffer, space, found) },
         |entry| entry.pw_dir,
     )?;
@@ -87,8 +97,9 @@ fn user_entry(
 /// The command that prints the environment `shell` has as an interactive login shell in `dir` between two marks,
 /// for [`parse`]; [`capture`] runs it on its own, `ide_process::shell_env` through the supervisor.
 pub fn command(shell: &Path, dir: &Path) -> Command {
+    // dash hands the last word of the command before on as `$_`; without the `:` that is the mark.
     let script = format!(
-        "cd {} 2>/dev/null; printf '%s' '{MARK}'; /usr/bin/env -0; printf '%s' '{MARK}'",
+        "cd {} 2>/dev/null; printf '%s' '{MARK}'; :; /usr/bin/env -0; printf '%s' '{MARK}'",
         quoted(dir)
     );
     let mut command = Command::new(shell);

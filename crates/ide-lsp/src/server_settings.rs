@@ -20,7 +20,9 @@ pub(crate) fn gopls() -> Value {
     })
 }
 
-/// The settings of vtsls and of TypeScript's own server: the inlay hints VS Code shows once they are turned on.
+/// The settings of vtsls and of TypeScript's own server: the inlay hints VS Code shows once they are turned on, and one
+/// server for everything. By default a second one, which knows no more than the open files, answers until the project
+/// is read, and nothing tells its places from all of them.
 pub(crate) fn typescript() -> Value {
     // Both servers answer no inlay hint request with any hint unless these are set; whether editors show them is the
     // app's choice.
@@ -38,7 +40,7 @@ pub(crate) fn typescript() -> Value {
         hints
     };
     json!({
-        "typescript": {"inlayHints": hints(true)},
+        "typescript": {"inlayHints": hints(true), "tsserver": {"useSyntaxServer": "never"}},
         "javascript": {"inlayHints": hints(false)},
     })
 }

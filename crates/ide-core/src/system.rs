@@ -77,10 +77,13 @@ mod apple;
 mod linux;
 
 #[cfg(target_vendor = "apple")]
-pub use apple::{arguments, children, group_members, name, physical_footprint, start_time, status, working_directory};
+pub use apple::{
+    Processes, arguments, children, group_members, name, physical_footprint, start_time, status, working_directory,
+};
 #[cfg(target_os = "linux")]
 pub use linux::{
-    arguments, children, group_members, name, physical_footprint, pidfd, start_time, status, working_directory,
+    Processes, arguments, children, group_members, name, physical_footprint, pidfd, start_time, status,
+    working_directory,
 };
 
 /// The arguments in a `KERN_PROCARGS2` buffer: the argument count, the executable path, padding, then the arguments.
@@ -216,6 +219,9 @@ mod tests {
         let pid = parent.id();
         let children = children(pid);
         let group = group_members(i32::try_from(pid).unwrap());
+        let at_once = Processes::now();
+        let same = at_once.children(pid).len() == children.len()
+            && at_once.group_members(i32::try_from(pid).unwrap()).len() == group.len();
         let sleeping = children
             .iter()
             .any(|&child| i32::try_from(child).ok().and_then(name).as_deref() == Some("sleep"));
@@ -223,6 +229,7 @@ mod tests {
         unsafe { libc::killpg(libc::pid_t::try_from(pid).unwrap(), libc::SIGKILL) };
         let _ = parent.wait();
         assert_eq!(children.len(), 260);
+        assert!(same, "one reading answers both questions alike");
         assert_eq!(group.len(), 261, "the shell and its sleeps");
         assert!(sleeping, "the children go by their program's name");
     }

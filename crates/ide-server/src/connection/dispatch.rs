@@ -8,11 +8,13 @@ use ide_rpc::Place;
 use ide_server_common::seats::Seats;
 use ide_session::{Command, HandleCall};
 use ide_thread::actor::{self, Actor};
-use ide_wire::capability::{ACCOUNTS, AUTOMATIONS, CI, ORDERS, PHONE, TERMINALS, TOOLS, WINDOW};
+use ide_wire::capability::{
+    ACCOUNTS, AUTOMATIONS, CENTRAL, CI, CONNECTORS, MAC_SOURCES, ORDERS, PHONE, SERVERS, TERMINALS, TOOLS, WINDOW,
+};
 use ide_wire::session::{Kind, Verb};
 use ide_wire::{Call, Content, FACTORY_SESSIONS, Reach, Refusal, Reply, SERVER_SESSIONS, TerminalSpec, refusal};
 
-use super::Connection;
+use super::{Connection, order_services};
 use crate::agents::{Caller, Told};
 use crate::calls::{self, AddonCall, ServerCall, SessionCall, Subject, TabCall, TerminalCall, WorkspaceCall};
 use crate::clients::Client;
@@ -96,6 +98,7 @@ impl Connection {
             client: self.id(),
             actor: self.origin.actor(),
             here: matches!(self.origin, Origin::Local),
+            proven: crate::tools::is_proven(hub, self.id()),
         };
         match call {
             SessionCall::List => agents.list_told(answer),
@@ -233,6 +236,18 @@ impl Connection {
             AddonCall::Automations(call) => {
                 return self.answer_automations(hub, &call, self.answering(Place::control(), id, false, admitted));
             }
+            AddonCall::Connectors(call) => {
+                return self.answer_connectors(hub, &call, self.answering(Place::control(), id, false, admitted));
+            }
+            AddonCall::Central(call) => {
+                return self.answer_central(hub, &call, self.answering(Place::control(), id, false, admitted));
+            }
+            AddonCall::Servers(call) => {
+                return self.answer_servers(hub, &call, self.answering(Place::control(), id, false, admitted));
+            }
+            AddonCall::MacSources(call) => {
+                return self.answer_mac_sources(hub, &call, self.answering(Place::control(), id, false, admitted));
+            }
             AddonCall::Tools(call) => {
                 return self.answer_tools(hub, &call, self.answering(Place::control(), id, false, admitted));
             }
@@ -280,7 +295,7 @@ impl Connection {
         };
         let reads = matches!(
             call,
-            Call::List {} | Call::Output { .. } | Call::Runs { .. } | Call::Project { .. }
+            Call::List {} | Call::Output { .. } | Call::Runs { .. } | Call::Project { .. } | Call::Targets {}
         );
         if !reads
             && let Err(why) = with_windows(
@@ -292,13 +307,87 @@ impl Connection {
             return answer(Reply::Refused(why));
         }
         let once = call.once().map(str::to_owned);
+        let by = crate::automations::By::Client {
+            knows: self.can(CONNECTORS),
+            proven: crate::tools::is_proven(hub, self.id()),
+        };
         let served = Arc::clone(hub);
         let run = move |answer| {
             aside(&self.aside, "server-automations", answer, move || {
-                reply_of(crate::automations::answer(&served, call).map(Some))
+                reply_of(crate::automations::answer(&served, call, by).map(Some))
             });
         };
         self.at_most_once(hub, (AUTOMATIONS, once), answer, run);
+    }
+
+    /// Answers a call about the connectors off the reader, as it may wait for a service. What they are for and what was
+    /// used of them is told to the user's own app alone, as it alone changes them.
+    fn answer_connectors(&self, hub: &Arc<Hub>, call: &Content, answer: Told) {
+        let call = match calls::read_addon(CONNECTORS, call) {
+            Ok(call) => call,
+            Err(why) => return answer(Reply::Refused(why)),
+        };
+        if !crate::tools::is_proven(hub, self.id()) {
+            return answer(Reply::Refused("only the user's own app reaches the connectors".into()));
+        }
+        let served = Arc::clone(hub);
+        aside(&self.aside, "server-connectors", answer, move || {
+            reply_of(crate::connectors::answer(&served, call).map(Some))
+        });
+    }
+
+    /// Answers a call about the central workspace off the reader, as the overview asks the agents and the factory.
+    /// Whoever it does not reach hears what a server without one says.
+    fn answer_central(&self, hub: &Arc<Hub>, call: &Content, answer: Told) {
+        let phone = !crate::central::reaches(hub, self.id());
+        if phone && !crate::central::talks(hub, self.id()) {
+            return answer(Reply::Refused(calls::no_addon(CENTRAL)));
+        }
+        let call = match calls::read_addon(CENTRAL, call) {
+            Ok(call) => call,
+            Err(why) => return answer(Reply::Refused(why)),
+        };
+        if phone && !crate::central::is_for_phones(&call) {
+            return answer(Reply::Refused("only the app on the Mac changes that".into()));
+        }
+        let served = Arc::clone(hub);
+        aside(&self.aside, "server-central", answer, move || {
+            reply_of(crate::central::answer(&served, call).map(Some))
+        });
+    }
+
+    /// Answers a call about the other servers off the reader, as an invitation looks up this one's name in the tailnet.
+    fn answer_servers(&self, hub: &Arc<Hub>, call: &Content, answer: Told) {
+        if !crate::linked::may_manage(hub, self.id()) {
+            return answer(Reply::Refused("only the user's own app connects servers".into()));
+        }
+        let call = match calls::read_addon(SERVERS, call) {
+            Ok(call) => call,
+            Err(why) => return answer(Reply::Refused(why)),
+        };
+        let served = Arc::clone(hub);
+        aside(&self.aside, "server-servers", answer, move || {
+            reply_of(match call {
+                ide_peering::wire::Call::Central { step } => crate::central::crossing::answer(&served, step).map(Some),
+                call => crate::linked::answer(&served, call).map(Some),
+            })
+        });
+    }
+
+    /// Answers a call about the Mac's sources off the reader, as macOS may ask the user first. They belong to the central
+    /// workspace, so whoever that does not reach hears what a server without them says.
+    fn answer_mac_sources(&self, hub: &Arc<Hub>, call: &Content, answer: Told) {
+        if !crate::central::reaches(hub, self.id()) {
+            return answer(Reply::Refused(calls::no_addon(MAC_SOURCES)));
+        }
+        let call = match calls::read_addon(MAC_SOURCES, call) {
+            Ok(call) => call,
+            Err(why) => return answer(Reply::Refused(why)),
+        };
+        let served = Arc::clone(hub);
+        aside(&self.aside, "server-mac-sources", answer, move || {
+            reply_of(crate::mac_sources::answer(&served, call).map(Some))
+        });
     }
 
     /// Answers a call about the agents' tools off the reader, as the user may have to decide first.
@@ -311,9 +400,9 @@ impl Connection {
         if let Err(why) = with_windows(hub, self.id(), why) {
             return answer(Reply::Refused(why));
         }
-        let served = Arc::clone(hub);
+        let (served, id) = (Arc::clone(hub), self.id());
         aside(&self.aside, "server-tools", answer, move || {
-            reply_of(crate::tools::answer(&served, call).map(Some))
+            reply_of(crate::tools::answer(&served, id, call).map(Some))
         });
     }
 
@@ -330,15 +419,21 @@ impl Connection {
 
     /// Hands `call` to the factory, at most once where it carries an id of the client; an order it has no answer for did
     /// not change, so that call may come again.
-    fn answer_factory(&self, hub: &Hub, call: &Content, answer: Told) {
+    fn answer_factory(&self, hub: &Arc<Hub>, call: &Content, answer: Told) {
         let call = match hub.factory().read(call) {
             Ok(call) => call,
             Err(why) => return answer(Reply::Refused(why)),
         };
+        if call.folder().is_some_and(|folder| hub.tabs().is_apart(folder)) {
+            return answer(Reply::refused(crate::tabs::set_apart()));
+        }
         let once = call.once().map(str::to_owned);
         let run = move |answer: Told| {
-            let answered = or_gone("the factory did not take the call", answer);
-            hub.factory().call(call, answered);
+            let by = order_services::By {
+                knows: self.can(CONNECTORS),
+                proven: crate::tools::is_proven(hub, self.id()),
+            };
+            order_services::call(hub, &self.aside, call, by, answer);
         };
         let Some(once) = once else {
             return run(answer);
@@ -362,7 +457,7 @@ fn told_as(verb: Option<&'static Verb>, answer: Told) -> Told {
 }
 
 /// `answer` for what the factory says, refused as gone with `why` where it says nothing.
-fn or_gone(why: &'static str, answer: Told) -> crate::factory::Answer {
+pub(super) fn or_gone(why: &'static str, answer: Told) -> crate::factory::Answer {
     Box::new(move |answered: Option<Content>| {
         answer(match answered {
             Some(answered) => Reply::Answer(Some(answered)),
@@ -377,7 +472,7 @@ fn reply_of(answered: Result<Option<Content>, Refusal>) -> Reply {
 
 /// Answers with `work` on a thread of its own named `name`, so the connection's reader takes the answers it may wait
 /// for; without a free one of `threads` the call is put off, which every client knows by [`Refusal::passing`].
-fn aside(threads: &Seats, name: &'static str, answer: Told, work: impl FnOnce() -> Reply + Send + 'static) {
+pub(super) fn aside(threads: &Seats, name: &'static str, answer: Told, work: impl FnOnce() -> Reply + Send + 'static) {
     let Some(seat) = threads.take() else {
         let why = "too many calls of this client still run; the call did not run";
         return answer(Reply::refused_as(refusal::BUSY, why));
@@ -460,6 +555,10 @@ fn unknown_action(call: &Content) -> Option<Refusal> {
 
 fn phone(hub: &Hub, connection: u64, call: &Content) -> Result<Content, Refusal> {
     let read: PhoneCall = calls::read_addon(PHONE, call).map_err(|why| unknown_action(call).unwrap_or(why))?;
+    let decides = matches!(&read, PhoneCall::Command(command) if matches!(command.action, Action::Answer { .. }));
+    if decides && hub.agents().asks_guarded() && !crate::tools::is_proven(hub, connection) {
+        return Err("only the user's own app answers now".into());
+    }
     cloud::direct::phone(hub, read, asker(hub, connection).actor)
 }
 
@@ -476,6 +575,7 @@ pub(crate) fn take_report(hub: &Hub, connection: u64, report: Report) -> Result<
     with_windows(hub, connection, "only a client with windows of the user reports them")?;
     hub.tabs().report(connection, report);
     hub.companion().changed();
+    hub.central().stir();
     Ok(())
 }
 

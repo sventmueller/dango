@@ -57,6 +57,12 @@ pub struct OrderOptions {
     /// The automation that asked for it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub automation: Option<String>,
+    /// The connected services its agent reads.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub services: Option<Box<crate::services::OrderServices>>,
+    /// The other server it came from.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub elsewhere: Option<Box<crate::choices::Elsewhere>>,
 }
 
 impl OrderOptions {
@@ -630,6 +636,10 @@ pub enum Event {
     },
     /// The user overruled the builder's objection: the criteria stand as they are.
     ObjectionOverruled,
+    /// Its agent read over a connection.
+    ServiceRead {
+        read: crate::services::ServiceRead,
+    },
     /// The order's issue reads differently from what the order froze; it is taken over only on the user's word.
     IssueChanged {
         /// The issue's description as it reads now.

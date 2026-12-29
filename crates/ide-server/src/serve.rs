@@ -25,6 +25,7 @@ const LOCAL_CONNECTIONS: usize = 256;
 /// another user is turned away before it can say anything. The network listener is separate, see
 /// [`crate::net::Network::start`].
 pub fn serve(listening: ide_wire::Listening, hub: Arc<Hub>) -> io::Result<()> {
+    ide_core::open_files::raise();
     serve_seated(listening, hub, Seats::new(LOCAL_CONNECTIONS))
 }
 
@@ -82,6 +83,10 @@ impl ide_server_net::Host for Hub {
 
     fn accept(self: Arc<Self>, plain: UnixStream, origin: Origin, seat: Seat) -> io::Result<()> {
         accept(&self, plain, origin, seat)
+    }
+
+    fn accept_server(self: Arc<Self>, server: String, plain: UnixStream, seat: Seat) -> io::Result<()> {
+        crate::linked::accept(&self, server, plain, seat)
     }
 }
 

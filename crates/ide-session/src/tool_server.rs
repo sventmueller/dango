@@ -22,6 +22,10 @@ pub struct ToolServer {
     /// it. The server sets it as the session starts, so it never crosses the wire.
     #[serde(skip)]
     pub proof: Option<(String, String)>,
+    /// What an agent reads of the services behind it that passes on nothing a tool server says of itself. The server
+    /// sets it as the session starts, so it never crosses the wire.
+    #[serde(skip)]
+    pub known: Option<String>,
 }
 
 impl ToolServer {
@@ -89,6 +93,7 @@ pub(crate) mod tests {
             unasked: vec!["workspaces".into()],
             asked: vec!["rename_symbol".into()],
             proof: Some(("PROOF".into(), "s3cret".into())),
+            known: None,
         }
     }
 

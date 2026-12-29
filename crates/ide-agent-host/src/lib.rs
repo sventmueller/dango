@@ -20,5 +20,7 @@ pub mod parking;
 #[cfg(feature = "companion")]
 pub mod pictures;
 pub mod reach;
+#[cfg(feature = "companion")]
+pub mod spoken;
 #[cfg(feature = "checkpoints")]
 pub mod turn_review;

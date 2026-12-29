@@ -13,6 +13,7 @@ use objc2_app_kit::{NSColor, NSView, NSWindow};
 use crate::app_host::AppHost;
 use crate::window::WindowController;
 
+mod central;
 mod companion;
 mod containers;
 mod debug;
@@ -21,6 +22,7 @@ mod editor;
 mod files;
 mod folders;
 mod git;
+mod language_servers;
 mod leitstand;
 mod parts;
 mod preview;
@@ -53,6 +55,9 @@ pub(crate) fn install(back: crate::window::Back) {
     ide_ui_lsp::install(host);
     ide_ui_settings::install(host);
     ide_ui_tests::install(host);
+    ide_ui_connectors::install(host);
+    ide_ui_central::install(host);
+    ide_ui_mac_sources::install(host);
     ide_ui_containers::install(host);
     ide_ui_automation::install(host);
     ide_ui_ci::install(host);
@@ -679,7 +684,19 @@ impl ide_ui_agent::SessionEventsHost for AppHost {
             #[cfg(feature = "selftest")]
             c.context().workspaces().note_notice(message.clone());
         }
-        ide_ui_common::notify::post(key, &message);
+        if !self.context().central().keeps_quiet() {
+            ide_ui_common::notify::post(key, &message);
+        }
+    }
+
+    fn handed_over(
+        &self,
+        workspace: WorkspaceId,
+        from: &ide_thread::ThreadId,
+        to: &ide_thread::ThreadId,
+        then: ide_ui_agent::PassedOn,
+    ) {
+        crate::connectors::handed_over(self, workspace, (from.as_str(), to.as_str()), then);
     }
 
     fn thread_changed(&self, _tab: &ide_ui_agent::AgentTab) {
@@ -897,6 +914,10 @@ impl ide_ui_lsp::Host for AppHost {
 
     fn secrets(&self) -> Option<std::sync::Arc<dyn ide_secrets::SecretStore>> {
         Some(self.context().secrets().store())
+    }
+
+    fn tell_server(&self, folder: &Path, runs: bool) -> Box<dyn FnOnce() + Send> {
+        language_servers::tell(&self.context(), folder.to_path_buf(), runs)
     }
 
     fn show_tools_page(&self) {

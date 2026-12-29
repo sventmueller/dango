@@ -37,7 +37,7 @@ impl Launcher {
     /// in a workspace the user does not trust, without the project's configuration.
     pub(crate) fn start(&self, tab: &AgentTab) {
         tab.parking.resting.borrow_mut().start_asked();
-        if tab.is_driven() {
+        if tab.is_driven() || self.awaits.borrow().is_some() {
             return;
         }
         let Some(controller) = tab.controller() else {

@@ -51,6 +51,7 @@ pub fn view(session: &str, workspace: &str, thread: &Thread) -> ThreadView {
                 let mut asked = request(entry)?;
                 asked.token = token(&id, entry)?;
                 asked.declinable = declinable(&entry.kind, thread.agent());
+                asked.reads = ide_agent_host::spoken::only_reads(thread, &entry.kind);
                 Some(asked)
             })
             .collect(),
@@ -253,6 +254,7 @@ fn request(entry: &Entry) -> Option<Request> {
         questions,
         token: String::new(),
         declinable: false,
+        reads: false,
     })
 }
 
@@ -298,6 +300,14 @@ pub struct Given<'a> {
     pub choice: &'a str,
     pub text: Option<&'a str>,
     pub answers: &'a [String],
+}
+
+/// Whether speech may give `given` to request `entry` of `thread`.
+pub(crate) fn takes_spoken(thread: &Thread, entry: &Entry, given: &Given<'_>) -> bool {
+    request(entry).is_some_and(|mut asked| {
+        asked.reads = ide_agent_host::spoken::only_reads(thread, &entry.kind);
+        ide_companion::spoken::takes_answer(&asked, given.choice, given.answers)
+    })
 }
 
 /// The session command that gives `given` to request `entry` of agent `agent`, `None` when the answer does not fit the

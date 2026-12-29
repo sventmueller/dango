@@ -1,0 +1,49 @@
+[package]
+name = "ide-connectors"
+version.workspace = true
+description = "The services a server connects for its agents: recipes of what each action does, a client of the Model Context Protocol, signing in, what an agent may do unasked, and the file that keeps it"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[features]
+# Connections that cost per call without a recipe, for the tests of the server.
+testing = []
+
+[dependencies]
+ide-core.workspace = true
+ide-net.workspace = true
+ide-oauth.workspace = true
+ide-process.workspace = true
+ide-product.workspace = true
+ide-secrets.workspace = true
+base64.workspace = true
+bytes = "1.12"
+# The version whose trait the iterators of postgres-protocol implement.
+fallible-iterator = "0.2"
+mail-parser = { version = "1.0.6", features = ["full_encoding"] }
+postgres-protocol = "0.6.13"
+ring = "0.17.14"
+roxmltree = "0.21.3"
+rustls = { version = "0.23.49", default-features = false, features = ["ring", "std", "tls12"] }
+rustls-platform-verifier = "0.7.1"
+rusqlite.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha2 = "0.11.3"
+splat-i18n.workspace = true
+toml.workspace = true
+ide-workspace-hack.workspace = true
+
+# Run by `cargo xtask connectors-check`.
+[[example]]
+name = "check"
+test = true
+
+[dev-dependencies]
+ide-core = { workspace = true, features = ["testing"] }
+rcgen = { version = "0.14.12", default-features = false, features = ["crypto", "ring"] }

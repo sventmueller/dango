@@ -10,12 +10,17 @@ publish.workspace = true
 [lints]
 workspace = true
 
+[features]
+default = ["server"]
+# What keeps and times them; without it only what they are and `wire` is left, all the iPhone's app needs.
+server = ["dep:ide-core"]
+
 [dependencies]
-ide-core.workspace = true
+ide-core = { workspace = true, optional = true }
 serde.workspace = true
+serde_json.workspace = true
 splat-i18n.workspace = true
 ide-workspace-hack.workspace = true
 
 [dev-dependencies]
-serde_json.workspace = true
 ide-core = { workspace = true, features = ["testing"] }

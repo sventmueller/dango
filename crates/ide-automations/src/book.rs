@@ -1,13 +1,18 @@
-//! The automations of a server with when each is due next and how it last ran, kept in a file.
+//! The automations of a server with when each is due next and how it last ran, kept in a file or on a [`Shelf`].
 
+mod shelf;
+
+use std::collections::BTreeMap;
 use std::path::PathBuf;
 
-use ide_core::atomic_write;
 use serde::{Deserialize, Serialize};
 use splat_i18n::t;
 
 use crate::wire::{AutomationList, ListedAutomation, RunList};
-use crate::{Automation, LONGEST_RUN, Need, Outcome, Run, RunOrder, Schedule};
+use crate::{Automation, LONGEST_RUN, LOOKS_APART, Need, Outcome, Run, RunOrder, Schedule, Sent, SentStep};
+
+use shelf::Place;
+pub use shelf::Shelf;
 
 /// How many automations a server keeps.
 const MOST: usize = 200;
@@ -38,6 +43,12 @@ struct Kept {
     /// How many runs in a row failed since it was last set or switched on.
     #[serde(default)]
     failed: u32,
+    /// When to find out what its source has by now, which then counts as known; none once that is done.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    begins: Option<u64>,
+    /// Where shelves written before `Stored::Book::agreed` hold it.
+    #[serde(default, skip_serializing)]
+    agreed: Option<String>,
 }
 
 /// What the file holds.
@@ -49,13 +60,21 @@ enum Stored {
     Book {
         paused: bool,
         automations: Vec<Kept>,
+        #[serde(default)]
+        agreed: Marks,
     },
 }
+
+/// The marks of what the user agreed to, by automation.
+pub type Marks = BTreeMap<String, String>;
 
 #[derive(Serialize)]
 struct Written<'a> {
     paused: bool,
     automations: &'a [Kept],
+    /// Only on a shelf, as any program of the user can change a plain file.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    agreed: Option<&'a Marks>,
 }
 
 /// Why an automation was not taken.
@@ -65,6 +84,8 @@ pub enum NotSet {
     /// It has no script, prompt or goal, or one that is too long or of a newer version.
     Work,
     Schedule,
+    /// It would look for something new more often than [`LOOKS_APART`] allows.
+    TooOften,
     /// Its single time has passed.
     Past,
     /// No run may take that long, or none could run at all.
@@ -78,6 +99,7 @@ impl NotSet {
             NotSet::Unnamed => t("Die Automation braucht einen Namen."),
             NotSet::Work => t("Das Skript oder der Prompt fehlt oder ist zu lang."),
             NotSet::Schedule => t("Diesen Zeitplan gibt es nicht."),
+            NotSet::TooOften => t("Nach Neuem sieht eine Automation höchstens alle fünf Minuten."),
             NotSet::Past => t("Dieser Termin liegt in der Vergangenheit."),
             NotSet::Duration => t("Ein Lauf darf zwischen 1 Minute und 12 Stunden dauern."),
             NotSet::TooMany => t("Auf dem Server sind schon zu viele Automationen."),
@@ -129,9 +151,10 @@ impl Ending {
 /// The automations of a server.
 #[derive(Default)]
 pub struct Book {
-    file: Option<PathBuf>,
+    place: Place,
     kept: Vec<Kept>,
     paused: bool,
+    agreed: Marks,
 }
 
 /// The last `most` characters of `text`, from a whole line where there is one.
@@ -151,13 +174,34 @@ impl Book {
     }
 
     /// Reports each automation disabled during recovery once the recovered file is durable.
-    pub fn open_reporting(file: PathBuf, now: u64, mut disabled: impl FnMut(&str, &str)) -> std::io::Result<Book> {
+    pub fn open_reporting(file: PathBuf, now: u64, disabled: impl FnMut(&str, &str)) -> std::io::Result<Book> {
+        Self::open_in(Place::File(file), now, disabled)
+    }
+
+    /// The automations `shelf` keeps, opened like those of a file.
+    pub fn on_shelf(shelf: Box<dyn Shelf>, now: u64, disabled: impl FnMut(&str, &str)) -> std::io::Result<Book> {
+        Self::open_in(Place::Shelf(shelf), now, disabled)
+    }
+
+    fn open_in(place: Place, now: u64, mut disabled: impl FnMut(&str, &str)) -> std::io::Result<Book> {
         let mut stopped = Vec::new();
-        let (paused, mut kept) = match atomic_write::read_json(&file)? {
-            Some(Stored::List(kept)) => (false, kept),
-            Some(Stored::Book { paused, automations }) => (paused, automations),
-            None => (false, Vec::new()),
+        let (paused, mut kept, mut agreed) = match place.read()? {
+            Some(Stored::List(kept)) => (false, kept, Marks::new()),
+            Some(Stored::Book {
+                paused,
+                automations,
+                agreed,
+            }) => (paused, automations, agreed),
+            None => (false, Vec::new(), Marks::new()),
         };
+        for kept in &mut kept {
+            if let Some(mark) = kept.agreed.take() {
+                agreed.entry(kept.automation.id.clone()).or_insert(mark);
+            }
+        }
+        if !place.keeps_marks() {
+            agreed.clear();
+        }
         let mut recovered = false;
         for kept in &mut kept {
             kept.runs.extend(kept.last.take());
@@ -169,7 +213,8 @@ impl Book {
             for run in kept.runs.iter_mut().filter(cut_off) {
                 let why = t("Der Server wurde währenddessen beendet.").to_owned();
                 *run = run.clone().ended(now, Outcome::Failed, why);
-                run.need = Some(Need::Failure);
+                let unclear = run.steps.iter().any(|step| step.sent == Sent::Unclear);
+                run.need = Some(if unclear { Need::Unclear } else { Need::Failure });
                 recovered = true;
             }
             if interrupted && kept.count(Outcome::Failed, Some(Need::Failure)) {
@@ -177,9 +222,10 @@ impl Book {
             }
         }
         let book = Book {
-            file: Some(file),
+            place,
             kept,
             paused,
+            agreed,
         };
         if recovered {
             book.write()?;
@@ -191,14 +237,11 @@ impl Book {
     }
 
     fn write(&self) -> std::io::Result<()> {
-        let Some(file) = &self.file else { return Ok(()) };
-        atomic_write::write_json(
-            file,
-            &Written {
-                paused: self.paused,
-                automations: &self.kept,
-            },
-        )
+        self.place.write(&Written {
+            paused: self.paused,
+            automations: &self.kept,
+            agreed: self.place.keeps_marks().then_some(&self.agreed),
+        })
     }
 
     fn save(&self) {
@@ -229,6 +272,8 @@ impl Book {
                 .filter(|run| run.need.is_some())
                 .map(glimpse)
                 .collect(),
+            waits: kept.automation.work.needs_consent() && !self.agreed.contains_key(&kept.automation.id),
+            mark: None,
         };
         AutomationList {
             offset,
@@ -291,6 +336,10 @@ impl Book {
         if !automation.schedule.is_valid() {
             return Err(NotSet::Schedule);
         }
+        let too_often = matches!(automation.schedule, Schedule::Minutes { count } if count < LOOKS_APART);
+        if automation.watches() && too_often {
+            return Err(NotSet::TooOften);
+        }
         if (automation.most_minutes).is_some_and(|minutes| !(1..=LONGEST_RUN).contains(&minutes)) {
             return Err(NotSet::Duration);
         }
@@ -299,6 +348,9 @@ impl Book {
             return Err(NotSet::Past);
         }
         let full = self.kept.len() >= MOST;
+        if self.get(&automation.id) != Some(&automation) {
+            self.agreed.remove(&automation.id);
+        }
         match self.find(&automation.id) {
             Some(kept) => {
                 let same = kept.automation.schedule == automation.schedule && kept.automation.on == automation.on;
@@ -306,6 +358,9 @@ impl Book {
                     kept.due = due;
                 }
                 kept.failed = 0;
+                if kept.automation != automation {
+                    kept.begins = None;
+                }
                 kept.automation = automation;
             }
             None if full => return Err(NotSet::TooMany),
@@ -315,10 +370,47 @@ impl Book {
                 last: None,
                 runs: Vec::new(),
                 failed: 0,
+                begins: None,
+                agreed: None,
             }),
         }
         self.save();
         Ok(())
+    }
+
+    /// Keeps that the user agreed to `id` as `mark` stands for it; one that waits for something new looks from `now` on.
+    pub fn agree(&mut self, id: &str, mark: String, now: u64) {
+        if self.get(id).is_some() {
+            self.agreed.insert(id.to_owned(), mark);
+            self.look_soon(id, now);
+            self.save();
+        }
+    }
+
+    /// Forgets the agreement to `id`, as something it uses is no longer what the user saw.
+    pub fn disagree(&mut self, id: &str) {
+        if self.agreed.remove(id).is_some() {
+            self.save();
+        }
+    }
+
+    /// The mark of what the user agreed to of `id`.
+    pub fn agreed(&self, id: &str) -> Option<&str> {
+        self.agreed.get(id).map(String::as_str)
+    }
+
+    /// The marks of all the user agreed to, for whoever keeps those of a book in a plain file.
+    pub fn marks(&self) -> &Marks {
+        &self.agreed
+    }
+
+    /// Takes up the `marks` kept elsewhere since before the book was opened.
+    pub fn remember(&mut self, marks: Marks) {
+        for (id, mark) in marks {
+            if self.get(&id).is_some() {
+                self.agreed.entry(id).or_insert(mark);
+            }
+        }
     }
 
     /// Switches `id` on, due from `now` on, or off; false where there is none.
@@ -332,6 +424,8 @@ impl Book {
             kept.automation.on = on;
             kept.failed = 0;
             kept.due = due;
+            kept.begins = None;
+            self.look_soon(id, now);
             self.save();
         }
         Ok(true)
@@ -339,7 +433,13 @@ impl Book {
 
     pub fn remove(&mut self, id: &str) {
         self.kept.retain(|kept| kept.automation.id != id);
+        self.agreed.remove(id);
         self.save();
+    }
+
+    pub fn get(&self, id: &str) -> Option<&Automation> {
+        let kept = self.kept.iter().find(|kept| kept.automation.id == id)?;
+        Some(&kept.automation)
     }
 
     pub fn name(&self, id: &str) -> Option<String> {
@@ -347,12 +447,56 @@ impl Book {
         Some(kept.automation.name.clone())
     }
 
-    /// When the next one is due; none while every schedule is held.
+    /// When there is something to do next; while every schedule is held, only to find out what a source has by now.
     pub fn next(&self) -> Option<u64> {
+        let begins = self.kept.iter().filter(|kept| self.is_agreed(kept));
+        let begins = begins.filter_map(|kept| kept.begins).min();
         if self.paused {
-            return None;
+            return begins;
         }
-        self.kept.iter().filter_map(|kept| kept.due).min()
+        self.kept.iter().filter_map(|kept| kept.due).chain(begins).min()
+    }
+
+    fn is_agreed(&self, kept: &Kept) -> bool {
+        self.agreed.contains_key(&kept.automation.id)
+    }
+
+    /// The automations whose source has to be asked at `now` for what it has already, whatever their schedule says;
+    /// each again later until [`Self::has_begun`].
+    pub fn take_beginnings(&mut self, now: u64) -> Vec<Automation> {
+        let agreed = &self.agreed;
+        let is_due = |kept: &&mut Kept| {
+            agreed.contains_key(&kept.automation.id) && kept.begins.is_some_and(|begins| begins <= now)
+        };
+        let mut found = Vec::new();
+        for kept in self.kept.iter_mut().filter(is_due) {
+            kept.begins = Some(now + u64::from(LOOKS_APART) * 60);
+            found.push(kept.automation.clone());
+        }
+        found
+    }
+
+    /// What the source of `automation` had already is known now.
+    pub fn has_begun(&mut self, automation: &Automation) {
+        if let Some(kept) = (self.find(&automation.id)).filter(|kept| kept.automation == *automation) {
+            kept.begins = None;
+            self.save();
+        }
+    }
+
+    /// Has one that waits for something new find out soon what is there now, which counts as known from then on. Only one
+    /// that looks every few minutes does so by its schedule, as a look may start a run.
+    fn look_soon(&mut self, id: &str, now: u64) {
+        let (paused, agreed) = (self.paused, self.agreed.contains_key(id));
+        let Some(kept) = self.find(id) else { return };
+        if !agreed || !kept.automation.on || !kept.automation.watches() {
+            return;
+        }
+        if matches!(kept.automation.schedule, Schedule::Minutes { .. }) && !paused {
+            kept.due = Some(now);
+        } else {
+            kept.begins = Some(now);
+        }
     }
 
     /// The automations due at `now`, each running from now on and due again after it; one whose last run still works
@@ -366,7 +510,7 @@ impl Book {
         for kept in self
             .kept
             .iter_mut()
-            .filter(|kept| kept.due.is_some_and(|due| due <= now))
+            .filter(|kept| !kept.automation.watches() && kept.due.is_some_and(|due| due <= now))
         {
             moved = true;
             kept.due = kept.automation.schedule.next(now);
@@ -379,6 +523,29 @@ impl Book {
         begun
     }
 
+    /// The automations that look for something new at `now`, each again after it; one that runs or waits for the user's
+    /// agreement does not look.
+    pub fn take_looks(&mut self, now: u64) -> Vec<Automation> {
+        let mut looks = Vec::new();
+        if self.paused {
+            return looks;
+        }
+        let is_due = |kept: &&mut Kept| kept.automation.watches() && kept.due.is_some_and(|due| due <= now);
+        let mut moved = false;
+        for kept in self.kept.iter_mut().filter(is_due) {
+            moved = true;
+            kept.due = kept.automation.schedule.next(now);
+            kept.automation.on = kept.due.is_some();
+            if self.agreed.contains_key(&kept.automation.id) && !kept.runs.last().is_some_and(Run::is_running) {
+                looks.push(kept.automation.clone());
+            }
+        }
+        if moved {
+            self.save();
+        }
+        looks
+    }
+
     /// Has `id` run from `now` on, with its run before; none where there is none or it still runs.
     pub fn begin(&mut self, id: &str, now: u64) -> Option<(Automation, Option<Run>)> {
         let begun = self.find(id)?.begin(now)?;
@@ -389,6 +556,14 @@ impl Book {
     /// The run of `id` that began at `started`, while it runs.
     fn running(&mut self, id: &str, started: u64) -> Option<&mut Run> {
         (self.find(id)?.runs.last_mut()).filter(|run| run.is_running() && run.started == started)
+    }
+
+    /// The run of `id` that began at `started` is a trial.
+    pub fn is_trial(&mut self, id: &str, started: u64) {
+        if let Some(run) = self.running(id, started) {
+            run.trial = true;
+            self.save();
+        }
     }
 
     /// The agent of the run of `id` that began at `started` works in `tab`.
@@ -405,6 +580,19 @@ impl Book {
             run.orders = orders;
             self.save();
         }
+    }
+
+    /// Keeps step `at` of the run of `id` that began at `started`; false where that is not on the disk, so nothing may be
+    /// sent yet.
+    pub fn sent(&mut self, id: &str, started: u64, (at, step): (usize, SentStep)) -> bool {
+        let Some(run) = self.running(id, started) else {
+            return false;
+        };
+        match run.steps.get_mut(at) {
+            Some(kept) => *kept = step,
+            None => run.steps.push(step),
+        }
+        self.write().is_ok()
     }
 
     /// The runs whose orders are not settled: the automation, its workspace and the run.
@@ -465,7 +653,11 @@ impl Book {
         let (outcome, need) = (ending.outcome, ending.need);
         *run = run.clone().ended(now, outcome, tail(&ending.output, OUTPUT).to_owned());
         run.need = need;
-        let gave_up = self.find(id).is_some_and(|kept| kept.count(outcome, need));
+        let gave_up = self.find(id).is_some_and(|kept| {
+            let gave_up = kept.count(outcome, need);
+            kept.wait_longer(now);
+            gave_up
+        });
         self.save();
         gave_up
     }
@@ -481,6 +673,18 @@ impl Kept {
         let old = self.runs.len().saturating_sub(RUNS);
         self.runs.drain(..old);
         Some((self.automation.clone(), before))
+    }
+
+    /// Puts the next look off after a failure, or a service that is down for minutes would use up every attempt.
+    fn wait_longer(&mut self, now: u64) {
+        let wait = match self.failed {
+            0 => return,
+            1 => 3600,
+            _ => 6 * 3600,
+        };
+        if self.automation.watches() {
+            self.due = self.due.map(|due| due.max(now.saturating_add(wait)));
+        }
     }
 
     /// Counts how the last run ended; whether it was one failure too many, which switches the automation off. A
@@ -503,6 +707,7 @@ impl Kept {
         if gives_up {
             self.automation.on = false;
             self.due = None;
+            self.begins = None;
         }
         gives_up
     }
@@ -516,253 +721,4 @@ fn glimpse(run: &Run) -> Run {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::Work;
-
-    fn automation(id: &str) -> Automation {
-        Automation {
-            id: id.into(),
-            name: "Backup".into(),
-            workspace: "w1".into(),
-            work: Work::Script {
-                text: "true".into(),
-                again_at_limit: false,
-            },
-            schedule: Schedule::Minutes { count: 10 },
-            on: true,
-            most_minutes: None,
-        }
-    }
-
-    #[test]
-    fn interrupted_runs_count_once_across_restarts() {
-        let dir = ide_core::testing::Scratch::new("automation-interruptions");
-        let file = dir.path().join("book.json");
-        let mut book = Book::open(file.clone(), 0).unwrap();
-        book.set(automation("a"), 0).unwrap();
-        for n in 1..=3 {
-            book.begin("a", n).unwrap();
-            let mut notices = Vec::new();
-            book = Book::open_reporting(file.clone(), n + 1, |id, _| notices.push(id.to_owned())).unwrap();
-            assert_eq!(notices.len(), usize::from(n == 3));
-            assert_eq!(book.last("a").unwrap().ended, Some(n + 1));
-            book = Book::open(file.clone(), n + 2).unwrap();
-            assert_eq!(u64::from(book.kept[0].failed), n);
-            assert_eq!(book.next().is_none(), n == 3);
-            assert_eq!(book.listed(0).automations[0].needs.len(), 1);
-        }
-    }
-
-    #[test]
-    fn one_that_is_due_runs_once_and_is_due_again_later() {
-        let mut book = Book::default();
-        book.set(automation("a"), 1000).unwrap();
-        assert_eq!(book.next(), Some(1600));
-        assert!(book.take_due(1599).is_empty());
-        assert_eq!(book.take_due(1600).len(), 1);
-        assert_eq!(book.next(), Some(2200));
-        assert!(book.take_due(2200).is_empty(), "the last run still works");
-        assert_eq!(book.next(), Some(2800));
-        assert!(book.begin("a", 2300).is_none());
-        book.end("a", (1600, 2400), Ending::done("ok"));
-        assert_eq!(
-            book.last("a").map(|run| (run.outcome, run.ended)),
-            Some((Outcome::Done, Some(2400)))
-        );
-        let (_, before) = book.begin("a", 2500).unwrap();
-        assert_eq!(before.map(|run| run.output), Some("ok".into()));
-        book.end("a", (1600, 2600), Ending::failed("an earlier run"));
-        assert!(book.last("a").unwrap().is_running());
-    }
-
-    #[test]
-    fn a_time_missed_while_the_server_was_down_is_made_up_once_and_a_cut_off_run_failed() {
-        let dir = ide_core::testing::Scratch::new("automations-book");
-        let file = dir.path().join("automations.json");
-        let mut book = Book::open(file.clone(), 1000).unwrap();
-        book.set(automation("a"), 1000).unwrap();
-        book.set(automation("b"), 1000).unwrap();
-        assert_eq!(book.switch("b", false, 1100), Ok(true));
-        assert_eq!(book.switch("c", false, 1100), Ok(false));
-        book.take_due(1600);
-        let mut book = Book::open(file, 90_000).unwrap();
-        assert_eq!(book.last("a").map(|run| run.outcome), Some(Outcome::Failed));
-        assert_eq!(
-            book.take_due(90_000).len(),
-            1,
-            "not one for each missed time, nor one that is off"
-        );
-        assert_eq!(book.next(), Some(90_600));
-        book.remove("a");
-        assert_eq!(book.listed(60).automations.len(), 1);
-    }
-
-    #[test]
-    fn a_change_of_the_text_keeps_when_it_is_due_and_nonsense_is_refused() {
-        let mut book = Book::default();
-        book.set(automation("a"), 1000).unwrap();
-        let mut renamed = automation("a");
-        renamed.name = " Nightly ".into();
-        book.set(renamed, 1500).unwrap();
-        let listed = book.listed(0);
-        assert_eq!(listed.automations[0].next, Some(1600));
-        assert_eq!(listed.automations[0].automation.name, "Nightly");
-        let changed = |change: fn(&mut Automation)| {
-            let mut automation = automation("a");
-            change(&mut automation);
-            automation
-        };
-        let unnamed = changed(|a| a.name = " ".into());
-        assert_eq!(book.set(unnamed, 1500), Err(NotSet::Unnamed));
-        assert_eq!(book.set(changed(|a| a.id = "../x".into()), 1500), Err(NotSet::Unnamed));
-        assert_eq!(book.set(changed(|a| a.work = Work::Unknown), 1500), Err(NotSet::Work));
-        let never = changed(|a| a.schedule = Schedule::Unknown);
-        assert_eq!(book.set(never, 1500), Err(NotSet::Schedule));
-    }
-
-    #[test]
-    fn a_single_time_runs_once_and_switches_itself_off() {
-        let mut book = Book::default();
-        let once = |time| Automation {
-            schedule: Schedule::Once { time },
-            ..automation("a")
-        };
-        assert_eq!(book.set(once(900), 1000), Err(NotSet::Past));
-        book.set(once(2000), 1000).unwrap();
-        book.pause(true, 1500);
-        assert_eq!((book.next(), book.take_due(2100).len()), (None, 0));
-        book.pause(false, 2200);
-        assert_eq!(book.take_due(2200).len(), 1, "made up after the pause");
-        assert!(!book.listed(0).automations[0].automation.on);
-        assert_eq!(book.switch("a", true, 2300), Err(NotSet::Past));
-    }
-
-    #[test]
-    fn one_that_keeps_failing_is_switched_off_until_the_user_switches_it_on() {
-        let mut book = Book::default();
-        book.set(automation("a"), 1000).unwrap();
-        let mut run = |now, ending| {
-            book.begin("a", now).unwrap();
-            book.end("a", (now, now + 1), ending)
-        };
-        assert!(!run(1100, Ending::failed("")) && !run(1200, Ending::failed("")));
-        assert!(!run(1300, Ending::done("")), "counts from the start again");
-        assert!(!run(1400, Ending::failed("")) && !run(1410, Ending::skipped("")));
-        assert!(!run(1415, Ending::held("")), "its order still waits");
-        assert!(run(1420, Ending::failed("")));
-        assert!(book.listed(0).automations[0].gave_up);
-        assert_eq!(book.next(), None);
-        assert_eq!(book.switch("a", true, 1500), Ok(true));
-        assert!(!book.listed(0).automations[0].gave_up);
-    }
-
-    #[test]
-    fn the_inbox_holds_what_a_run_wants_until_it_is_seen_or_settled() {
-        let mut book = Book::default();
-        book.set(automation("a"), 1000).unwrap();
-        let mut run = |now, ending| {
-            book.begin("a", now).unwrap();
-            book.end("a", (now, now + 1), ending);
-        };
-        run(1100, Ending::failed("first"));
-        run(1200, Ending::failed("second"));
-        run(1300, Ending::found("a stale branch"));
-        run(1400, Ending::done("nothing"));
-        let needs = |book: &Book| -> Vec<(u64, Option<Need>)> {
-            let needs = &book.listed(0).automations[0].needs;
-            needs.iter().map(|run| (run.started, run.need)).collect()
-        };
-        assert_eq!(
-            needs(&book),
-            [(1300, Some(Need::Finding))],
-            "what works now failed before"
-        );
-        book.wants("a", 1300, None);
-        assert!(needs(&book).is_empty());
-    }
-
-    #[test]
-    fn mixed_results_count_once_and_keep_the_error_after_acceptance() {
-        let mut book = Book::default();
-        book.set(automation("a"), 0).unwrap();
-        for n in 1..=3 {
-            book.begin("a", n).unwrap();
-            let mut end = Ending::failed("failure");
-            end.need = Some(Need::Acceptance);
-            book.end("a", (n, n + 1), end);
-            assert!(!book.settle_orders("a", n, Some("failure".into())));
-            assert_eq!(book.last("a").unwrap().need, Some(Need::Failure));
-            assert_eq!(u64::from(book.kept[0].failed), n);
-            assert_eq!(book.next().is_none(), n == 3);
-        }
-    }
-
-    #[test]
-    fn a_run_with_orders_goes_on_after_the_server_ended() {
-        let dir = ide_core::testing::Scratch::new("automations-orders");
-        let file = dir.path().join("automations.json");
-        let mut book = Book::open(file.clone(), 1000).unwrap();
-        let work = Work::Issues { most: 2 };
-        book.set(
-            Automation {
-                work,
-                ..automation("a")
-            },
-            1000,
-        )
-        .unwrap();
-        book.begin("a", 1100).unwrap();
-        let order = RunOrder {
-            id: "o1".into(),
-            title: "Fix it".into(),
-        };
-        book.made("a", 1100, vec![order]);
-        let mut book = Book::open(file, 1200).unwrap();
-        assert!(book.last("a").unwrap().is_running());
-        assert_eq!(book.with_orders().len(), 1);
-        let accepts = Ending {
-            need: Some(Need::Acceptance),
-            ..Ending::done("")
-        };
-        book.end("a", (1100, 1300), accepts);
-        assert_eq!(book.with_orders().len(), 1, "the user has not accepted it yet");
-        book.wants("a", 1100, None);
-        assert!(book.with_orders().is_empty());
-        let too_many = Work::Issues { most: 21 };
-        let too_many = Automation {
-            work: too_many,
-            ..automation("a")
-        };
-        assert_eq!(book.set(too_many, 1400), Err(NotSet::Work));
-    }
-
-    #[test]
-    fn the_latest_runs_are_kept_and_an_older_file_is_read() {
-        let dir = ide_core::testing::Scratch::new("automations-older");
-        let file = dir.path().join("automations.json");
-        let older = serde_json::json!([{
-            "automation": automation("a"), "due": 5000,
-            "last": Run::started(900).ended(950, Outcome::Done, "said".into()),
-        }]);
-        std::fs::write(&file, older.to_string()).unwrap();
-        let mut book = Book::open(file.clone(), 1000).unwrap();
-        assert_eq!(book.run("a", 900).map(|run| run.output.as_str()), Some("said"));
-        for now in 1000..1040 {
-            book.begin("a", now).unwrap();
-            book.end("a", (now, now), Ending::done(""));
-        }
-        book.pause(true, 1100);
-        let book = Book::open(file, 1200).unwrap();
-        let runs = book.runs("a").unwrap().runs;
-        assert_eq!((runs.len(), runs[0].started), (RUNS, 1039));
-        assert!(book.listed(0).paused);
-    }
-
-    #[test]
-    fn the_end_of_an_output_starts_at_a_whole_line() {
-        assert_eq!(tail("one\ntwo\nthree", 8), "three");
-        assert_eq!(tail("short", 8), "short");
-        assert_eq!(tail("äöüäöü", 3), "üäöü");
-    }
-}
+mod tests;

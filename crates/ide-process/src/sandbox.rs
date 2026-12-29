@@ -22,10 +22,12 @@ use std::process::Command;
 use ide_core::diag::unless_missing;
 
 mod bwrap;
+mod hull;
 #[cfg(target_os = "linux")]
 mod landlock;
 
 pub use bwrap::{BWRAP, BWRAP_HIDDEN, launcher, probe};
+pub use hull::Hull;
 
 /// The program that runs a command under a profile on macOS.
 pub const SANDBOX_EXEC: &str = "/usr/bin/sandbox-exec";
@@ -739,7 +741,7 @@ fn regex(path: &Path) -> String {
 }
 
 /// `path` with symbolic links resolved through its longest existing part, such as `/tmp` to `/private/tmp`.
-fn resolved(path: &Path) -> PathBuf {
+pub fn resolved(path: &Path) -> PathBuf {
     let mut existing = path.to_path_buf();
     let mut rest = Vec::new();
     while !existing.exists() {

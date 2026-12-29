@@ -1,11 +1,14 @@
 [
 {"method":"new","params":{"folder":"text","order":{"title":"text","goal":"text","criteria":"text","risk":{"risk":"automatic"},"scope":[],"budget":null,"casting":{},"skip_spec_approval":true,"issue":{"url":"text","number":3,"author":null,"body":"text","hash":"text","title":"text","release":{"by":"text","at":3,"how":"label","hash":"text"}},"rule_proposal":true,"flow":"single","attachments":[],"automation":"text"},"once":"o"}},
 {"method":"save_draft","params":{"folder":"text","draft":{"id":"text","created":3,"title":"text","description":"text","criteria":[],"flow":"direct","single":true,"risk":{"risk":"automatic"},"scope":"text","budget":"text","skip":true,"issue":{"url":"text","number":3,"author":null,"body":"text","hash":"text","title":"text","release":{"by":"text","at":3,"how":"click","hash":"text"}},"files":[]}}},
+{"method":"new","params":{"folder":"text","order":{"title":"text","goal":"text","criteria":"text","risk":{"risk":"automatic"},"scope":[],"budget":null,"casting":{},"skip_spec_approval":true,"flow":"single","services":{"agent":"text","model":"a","uses":[{"connection":"a","action":"n"}],"agreed":"text"}},"once":"o"}},
+{"method":"save_draft","params":{"folder":"text","draft":{"id":"text","created":3,"title":"text","description":"text","criteria":[],"flow":"direct","single":true,"risk":{"risk":"automatic"},"scope":"text","budget":"text","skip":true,"services":{"agent":"text","model":"a","uses":[{"connection":"a","action":"n"}],"agreed":"text"},"files":[]}}},
 {"method":"command","params":{"folder":"text","command":{"confirm_loosening":{"loosening":{"loosening":"issue_intake","intake":{"label":"l","authors":["a"],"label_releases":true}}}},"once":"o"}},
 {"method":"automation_work","params":{"folder":"text","automation":"text","work":{"work":"order","title":"text","goal":"text","flow":"single","criteria":["text"]},"once":"o"}},
 {"method":"automation_work","params":{"folder":"text","automation":"text","work":{"work":"issues","most":3},"once":"o"}},
 {"method":"order_states","params":{"folder":"text","orders":["text"]}},
 {"method":"waiting_issues","params":{"folder":"text","all":true}},
 {"method":"release_issue","params":{"folder":"text","url":"text","hash":"text","once":"o"}},
-{"method":"recurring","params":{"folder":"text"}}
+{"method":"recurring","params":{"folder":"text"}},
+{"method":"order_from","params":{"folder":"text","order":{"title":"text","goal":"text","criteria":"","risk":{"risk":"automatic"},"scope":[],"budget":null,"casting":{},"skip_spec_approval":false,"flow":"single","services":{"agent":"text","model":"a","uses":[],"agreed":"text"},"elsewhere":{"server":"cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd","name":"mini","id":"w-3"}},"once":"o"}}
 ]

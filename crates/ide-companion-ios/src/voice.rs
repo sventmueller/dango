@@ -1,12 +1,15 @@
 //! Speaking to the app through OpenAI from the iPhone: an app-wide conversation over the Realtime API (E243), whose
 //! model operates the app through functions the app carries out itself (E245), and dictation into one thread's input
-//! field (E247). The Mac takes no part in either.
+//! field (E247). The Mac takes no part in either. On the page of the central workspace the conversation is with its
+//! agent instead (docs/phase-43.md, E633).
 
 mod audio;
 mod background;
 mod bar;
 mod dictate;
+mod hub_tools;
 mod key;
+mod leave;
 mod push;
 mod settings;
 mod socket;
@@ -20,9 +23,10 @@ use std::rc::Rc;
 use std::sync::Arc;
 use std::time::Duration;
 
-pub(crate) use bar::button;
+pub(crate) use bar::{button, hub_button};
 use block2::RcBlock;
 use dispatch2::DispatchQueue;
+pub(crate) use leave::{is_given as reads_private, set as set_reads_private};
 use objc2::rc::{Retained, Weak};
 use objc2::runtime::{AnyObject, NSObject};
 use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, define_class, ffi, msg_send};
@@ -39,6 +43,7 @@ use talk::Talk;
 use self::audio::Change;
 use crate::appearance::ns;
 use crate::speech::dictating::{self, Heard, Tap, Tapped, Worth};
+use crate::speech::realtime::Room;
 use crate::speech::state::{self, Phase, Shown};
 
 /// The thread of session `old` goes on under the id `new`; a dictation into it stays with it.
@@ -65,11 +70,29 @@ pub(crate) fn backgrounded(mtm: MainThreadMarker) {
 pub(crate) fn locked(mtm: MainThreadMarker) {
     let hub = hub(mtm);
     hub.stop_dictation();
-    let talk = hub.talk.borrow().clone();
-    if let Some(talk) = talk {
-        talk.end(Phase::Ended, "");
+    hub.end_talk();
+}
+
+/// The user left the hub or chose another: a conversation with it ends, so its sign shows as long as it listens.
+pub(crate) fn leave_hub(mtm: MainThreadMarker) {
+    let hub = hub(mtm);
+    if hub.speaks_with_hub() {
+        hub.end_talk();
     }
 }
+
+/// Where the conversation with the central agent stands, while there is one.
+pub(crate) fn hub_phase(mtm: MainThreadMarker) -> Option<Phase> {
+    let hub = hub(mtm);
+    hub.speaks_with_hub().then(|| hub.shown.borrow().phase())
+}
+
+/// Runs `f` whenever a conversation moves on, until it says that nothing watches any more.
+pub(crate) fn watch(mtm: MainThreadMarker, f: impl Fn() -> bool + 'static) {
+    hub(mtm).watchers.borrow_mut().push(Rc::new(f));
+}
+
+type Watcher = Rc<dyn Fn() -> bool>;
 
 type Dictations = dictating::Dictations<dictate::Recording>;
 
@@ -78,6 +101,8 @@ pub(crate) struct Hub {
     mtm: MainThreadMarker,
     talk: RefCell<Option<Rc<Talk>>>,
     shown: RefCell<Shown>,
+    /// What shows where the conversation stands beside the buttons.
+    watchers: RefCell<Vec<Watcher>>,
     dictations: RefCell<Dictations>,
     /// Held from the end of a recording until its text or its failure is there.
     transcribing: RefCell<Option<background::BackgroundTime>>,
@@ -114,6 +139,7 @@ pub(crate) fn hub(mtm: MainThreadMarker) -> Rc<Hub> {
         mtm,
         talk: RefCell::new(None),
         shown: RefCell::new(Shown::default()),
+        watchers: RefCell::default(),
         dictations: RefCell::new(Dictations::default()),
         transcribing: RefCell::new(None),
         bars: RefCell::new(Vec::new()),
@@ -185,6 +211,20 @@ impl Hub {
         for button in self.bars.borrow().iter().filter_map(Weak::load) {
             button.show(phase);
         }
+        let watchers = self.watchers.borrow().clone();
+        let gone: Vec<Watcher> = watchers.into_iter().filter(|watcher| !watcher()).collect();
+        (self.watchers.borrow_mut()).retain(|watcher| !gone.iter().any(|gone| Rc::ptr_eq(gone, watcher)));
+    }
+
+    fn speaks_with_hub(&self) -> bool {
+        self.talk.borrow().as_ref().is_some_and(|talk| talk.room() == Room::Hub)
+    }
+
+    fn end_talk(&self) {
+        let talk = self.talk.borrow().clone();
+        if let Some(talk) = talk {
+            talk.end(Phase::Ended, "");
+        }
     }
 
     /// Keeps the iPhone from locking by itself while a conversation runs, as locking ends it.
@@ -215,8 +255,8 @@ impl Hub {
         }
     }
 
-    /// The app-wide button: starts a conversation, ends the running one, or explains a failure.
-    fn toggle(self: &Rc<Self>, from: &UIView) {
+    /// The button of a conversation in `room`: starts it, ends the running one, or explains a failure.
+    fn toggle(self: &Rc<Self>, from: &UIView, room: Room) {
         let running = self.talk.borrow().clone();
         let tapped = (self.shown.borrow()).tapped(running.is_some(), self.dictations.borrow().runs(), key::load);
         let secret = match tapped {
@@ -234,12 +274,19 @@ impl Hub {
             state::Tapped::Ignored => return,
             state::Tapped::Begin(secret) => secret,
         };
-        self.show(Phase::Connecting, "");
-        let back = Back::of(self);
-        audio::permitted(move |granted| back.run(move |hub| hub.permitted(granted, &secret)));
+        if room == Room::Hub && !leave::is_decided() {
+            return leave::ask(self, from, secret);
+        }
+        self.begin(secret, room);
     }
 
-    fn permitted(self: &Rc<Self>, granted: bool, secret: &str) {
+    fn begin(self: &Rc<Self>, secret: String, room: Room) {
+        self.show(Phase::Connecting, "");
+        let back = Back::of(self);
+        audio::permitted(move |granted| back.run(move |hub| hub.permitted(granted, &secret, room)));
+    }
+
+    fn permitted(self: &Rc<Self>, granted: bool, secret: &str, room: Room) {
         if !granted {
             self.finished(
                 Phase::Failed,
@@ -250,7 +297,7 @@ impl Hub {
         if self.talk.borrow().is_some() {
             return;
         }
-        match Talk::start(self.mtm, self, secret) {
+        match Talk::start(self.mtm, self, secret, room) {
             Ok(talk) => {
                 *self.talk.borrow_mut() = Some(talk);
                 self.keep_awake(true);
@@ -278,10 +325,7 @@ impl Hub {
             settings::present(from);
             return;
         };
-        let talk = self.talk.borrow().clone();
-        if let Some(talk) = talk {
-            talk.end(Phase::Ended, "");
-        }
+        self.end_talk();
         self.dictations.borrow_mut().begin(session, key);
         self.show_pushes();
         let back = Back::of(self);

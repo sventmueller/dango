@@ -37,6 +37,7 @@ pub mod portable;
 pub mod prices;
 pub mod prompt;
 pub mod provider;
+pub mod reading;
 mod real_path;
 mod replay;
 pub mod session;

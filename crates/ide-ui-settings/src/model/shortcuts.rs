@@ -78,7 +78,7 @@ fn without_dots(title: &'static str) -> &'static str {
     title.trim_end_matches(['…', '.']).trim_end()
 }
 
-fn file() -> [Entry; 11] {
+fn file() -> [Entry; 12] {
     [
         ("file.new", t("Neue Datei")),
         ("window.new", t("Neues Fenster")),
@@ -89,6 +89,7 @@ fn file() -> [Entry; 11] {
         ("project.quickOpen", t("Schnell öffnen …")),
         ("file.save", t("Sichern")),
         ("file.saveAs", t("Sichern unter …")),
+        ("central.sendDraft", t("Entwurf senden")),
         ("tab.close", t("Tab schließen")),
         ("window.close", t("Fenster schließen")),
     ]

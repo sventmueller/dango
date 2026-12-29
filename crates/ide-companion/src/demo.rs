@@ -192,6 +192,7 @@ fn requests(session: &str) -> Vec<Request> {
         questions,
         token: format!("{session}-8"),
         declinable: true,
+        reads: false,
     };
     match session {
         "app-3" => vec![Request {
@@ -211,6 +212,7 @@ fn requests(session: &str) -> Vec<Request> {
             token: format!("{session}-8"),
             declinable: true,
             questions: Vec::new(),
+            reads: false,
         }],
         "site-3" => vec![question(
             FONT_QUESTION,

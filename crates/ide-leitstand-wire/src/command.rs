@@ -106,6 +106,34 @@ pub enum Command {
 }
 
 impl Command {
+    /// The order it is for; `None` where it concerns the folder, every order or a new one.
+    pub fn order(&self) -> Option<&OrderId> {
+        match self {
+            Command::Approve(order)
+            | Command::DiffOpened(order)
+            | Command::ByHand(order)
+            | Command::BackToLeitstand(order)
+            | Command::Edited(order)
+            | Command::Abort(order)
+            | Command::Delete(order)
+            | Command::Continue(order)
+            | Command::TakeIssueChange(order)
+            | Command::CommentSpec { order, .. }
+            | Command::Accept { order, .. }
+            | Command::KeepBranch { order, .. }
+            | Command::Publish { order, .. }
+            | Command::BackToBuilder { order, .. }
+            | Command::ChangeCriteria { order, .. }
+            | Command::ChangeOption { order, .. }
+            | Command::Answer { order, .. }
+            | Command::Decide { order, .. }
+            | Command::AnswerQuestions { order, .. }
+            | Command::ApproveSplit { order, .. } => Some(order),
+            Command::Resume(order) => order.as_ref(),
+            Command::New(_) | Command::ConfirmGates(_) | Command::ConfirmLoosening(_) => None,
+        }
+    }
+
     /// The command for `kind`, if that is one a view sends as such; a new order comes as [`super::Call::New`].
     pub fn of(kind: InputKind) -> Option<Command> {
         Some(match kind {
@@ -158,6 +186,7 @@ impl Command {
             InputKind::ApproveSplit { order, edits } => Command::ApproveSplit { order, edits },
             InputKind::NewOrder { .. }
             | InputKind::IssueRead { .. }
+            | InputKind::ServiceRead { .. }
             | InputKind::Rules(_)
             | InputKind::Agents(_)
             | InputKind::Quota(_)

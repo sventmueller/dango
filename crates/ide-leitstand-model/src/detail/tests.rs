@@ -11,11 +11,9 @@ fn a_merge_request_is_offered_only_for_a_branch_the_service_does_not_merge_into_
         &ready
     ));
     assert!(!merge_request_leads_somewhere(Some(&main), Some(&main), &ready));
-    assert!(!merge_request_leads_somewhere(
-        Some(&feature),
-        None,
-        &ForgeAccess::NoRemote
-    ));
+    for without in [ForgeAccess::NoRemote, ForgeAccess::Unknown] {
+        assert!(!merge_request_leads_somewhere(Some(&feature), None, &without));
+    }
     assert!(!merge_request_leads_somewhere(None, Some(&main), &ready));
 }
 

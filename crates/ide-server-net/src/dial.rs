@@ -23,7 +23,7 @@ const MOST_PATIENT: Duration = Duration::from_secs(30);
 /// How often a follower checks that its connection still carries messages.
 const CHECK: Duration = Duration::from_secs(1);
 /// The prefix of a server's keychain account; the rest names the server.
-const ACCOUNT: &str = "server-network:";
+pub const ACCOUNT: &str = "server-network:";
 
 /// Which way a client reached a server.
 #[derive(Debug, Clone, PartialEq, Eq)]

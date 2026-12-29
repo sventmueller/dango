@@ -96,6 +96,7 @@ mod tests {
             id: id.into(),
             sent: NOW,
             action: prompt("s".into(), "Go on".into(), std::iter::empty()),
+            spoken: false,
         }
     }
 

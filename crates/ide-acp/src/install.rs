@@ -308,12 +308,12 @@ impl From<io::Error> for InstallError {
 
 /// Whether `name` is one plain folder name, as an agent's id and version must be to name a folder inside the agents
 /// folder.
-fn plain_name(name: &str) -> bool {
+pub(crate) fn plain_name(name: &str) -> bool {
     !name.is_empty() && name != "." && name != ".." && !name.contains(['/', '\0'])
 }
 
 /// `path` inside `folder`, refusing anything that climbs out of it.
-fn inside(folder: &Path, path: &str) -> Option<PathBuf> {
+pub(crate) fn inside(folder: &Path, path: &str) -> Option<PathBuf> {
     let relative = Path::new(path);
     let clean = relative
         .components()
@@ -331,7 +331,7 @@ fn inside(folder: &Path, path: &str) -> Option<PathBuf> {
 /// Installs agents; every helper runs through the supervisor with the login shell's environment.
 pub struct Installer {
     runner: Runner,
-    installs: Installs,
+    pub(crate) installs: Installs,
     net: Arc<dyn Net>,
 }
 
@@ -487,18 +487,9 @@ impl Installer {
             });
         }
         progress(Progress::Unpacking);
-        let file_text = file.to_string_lossy().into_owned();
-        let folder_text = folder.to_string_lossy().into_owned();
-        let (program, args): (&str, Vec<&str>) = if name.ends_with(".zip") {
-            ("/usr/bin/ditto", vec!["-x", "-k", &file_text, &folder_text])
-        } else {
-            ("/usr/bin/tar", vec!["-xf", &file_text, "-C", &folder_text])
-        };
-        let output = self.runner.run(Path::new(program), &args, folder, &[], SHORT_TIMEOUT)?;
+        let unpacked = self.unpack(&file, folder);
         unless_missing("removing an unpacked download", &file, fs::remove_file(&file));
-        if !output.succeeded() {
-            return Err(InstallError::Tool(output.stderr));
-        }
+        unpacked?;
         let path = inside(folder, cmd).ok_or_else(|| InstallError::Unusable(format!("{cmd} leaves its folder")))?;
         if !path.is_file() {
             return Err(InstallError::Unusable(format!("{cmd} is not in the archive")));
@@ -511,8 +502,24 @@ impl Installer {
         Ok(path.strip_prefix(folder).map(Path::to_path_buf).unwrap_or(path))
     }
 
+    /// Unpacks the archive `file` into `folder`.
+    pub(crate) fn unpack(&self, file: &Path, folder: &Path) -> Result<(), InstallError> {
+        let file_text = file.to_string_lossy().into_owned();
+        let folder_text = folder.to_string_lossy().into_owned();
+        let (program, args): (&str, Vec<&str>) = if file_text.ends_with(".zip") {
+            ("/usr/bin/ditto", vec!["-x", "-k", &file_text, &folder_text])
+        } else {
+            ("/usr/bin/tar", vec!["-xf", &file_text, "-C", &folder_text])
+        };
+        let output = self.runner.run(Path::new(program), &args, folder, &[], SHORT_TIMEOUT)?;
+        if output.succeeded() {
+            return Ok(());
+        }
+        Err(InstallError::Tool(output.stderr))
+    }
+
     /// Streams `url` into `file`; the SHA-256 of what arrived.
-    fn download(&self, url: &str, file: &Path, progress: &dyn Fn(Progress)) -> Result<String, InstallError> {
+    pub(crate) fn download(&self, url: &str, file: &Path, progress: &dyn Fn(Progress)) -> Result<String, InstallError> {
         let progress = &mut |done, _| progress(Progress::Downloading(done));
         ide_net::download(&*self.net, url, file, &Cancel::new(), Some(MAX_ARCHIVE_BYTES), progress).map_err(|error| {
             match error {

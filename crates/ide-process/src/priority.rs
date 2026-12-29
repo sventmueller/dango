@@ -5,7 +5,7 @@
 
 use std::collections::HashSet;
 
-use ide_core::system::children;
+use ide_core::system::Processes;
 
 use crate::kind::Kind;
 
@@ -87,16 +87,16 @@ pub(crate) fn runs_commands(name: &str) -> bool {
 /// Gives every process below one of `agents` [`AGENT_COMMAND_NICE`], whatever it runs, except the agent programs an
 /// adapter starts, which get [`AGENT_NICE`]. `lowered` remembers the ones done between calls and loses those that
 /// ended.
-pub(crate) fn lower_agent_commands(agents: &[u32], lowered: &mut HashSet<u32>) {
+pub(crate) fn lower_agent_commands(processes: &Processes, agents: &[u32], lowered: &mut HashSet<u32>) {
     let mut seen = HashSet::new();
     for &agent in agents {
-        walk(agent, false, &mut seen, lowered);
+        walk(processes, agent, false, &mut seen, lowered);
     }
     lowered.retain(|pid| seen.contains(pid));
 }
 
-fn walk(parent: u32, below_command: bool, seen: &mut HashSet<u32>, lowered: &mut HashSet<u32>) {
-    for child in children(parent) {
+fn walk(processes: &Processes, parent: u32, below_command: bool, seen: &mut HashSet<u32>, lowered: &mut HashSet<u32>) {
+    for child in processes.children(parent) {
         if !seen.insert(child) {
             continue;
         }
@@ -104,7 +104,7 @@ fn walk(parent: u32, below_command: bool, seen: &mut HashSet<u32>, lowered: &mut
         if lowered.insert(child) {
             lower(child, if command { AGENT_COMMAND_NICE } else { AGENT_NICE });
         }
-        walk(child, command, seen, lowered);
+        walk(processes, child, command, seen, lowered);
     }
 }
 
@@ -112,6 +112,8 @@ fn walk(parent: u32, below_command: bool, seen: &mut HashSet<u32>, lowered: &mut
 mod tests {
     use std::os::unix::process::CommandExt;
     use std::process::{Command, Stdio};
+
+    use ide_core::system::children;
 
     use super::*;
 
@@ -138,7 +140,7 @@ mod tests {
             sleeps(&below) && shell.is_some_and(|shell| sleeps(&children(shell)))
         });
         let mut lowered = HashSet::new();
-        lower_agent_commands(&[pid], &mut lowered);
+        lower_agent_commands(&Processes::now(), &[pid], &mut lowered);
         let below = children(pid);
         let named = |wanted: &str| {
             below
@@ -158,7 +160,7 @@ mod tests {
         // SAFETY: Ends the stand-in's own process group, which the test started.
         unsafe { libc::killpg(libc::pid_t::try_from(pid).unwrap(), libc::SIGKILL) };
         let _ = agent.wait();
-        lower_agent_commands(&[pid], &mut lowered);
+        lower_agent_commands(&Processes::now(), &[pid], &mut lowered);
         assert!(lowered.is_empty(), "ended processes are forgotten");
     }
 

@@ -32,6 +32,7 @@ mod order_view;
 mod panel;
 mod project;
 mod rows;
+pub mod services;
 mod state;
 mod table;
 mod tabs;
@@ -49,8 +50,8 @@ use objc2::rc::Retained;
 use objc2_app_kit::NSMenuItem;
 
 pub use host::{
-    Backend, DescriptionField, FactoryHost, FieldOwner, FolderNotices, Host, KeptFile, OpenHost, SettingsHost,
-    SpecAction, Then, ViewsHost, install, template_file, workflow_file,
+    Backend, DescriptionField, FactoryHost, FieldOwner, FolderNotices, Host, KeptFile, OpenHost, ServicesHost,
+    SettingsHost, SpecAction, Then, ViewsHost, install, template_file, workflow_file,
 };
 pub use project::roles::fill as fill_choices;
 pub use state::State;

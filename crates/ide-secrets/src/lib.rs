@@ -16,6 +16,8 @@
 
 mod bounded;
 mod once;
+#[cfg(target_vendor = "apple")]
+mod protected;
 mod remembered;
 mod turns;
 
@@ -28,6 +30,8 @@ use zeroize::Zeroizing;
 
 pub use bounded::{Bounded, Read, keychain_lane};
 pub use once::Once;
+#[cfg(target_vendor = "apple")]
+pub use protected::Protected;
 pub use remembered::Remembered;
 pub use turns::{Turn, Turns};
 
@@ -42,6 +46,16 @@ pub struct SecretError {
     pub(crate) status: i32,
     /// What the system says about it.
     pub(crate) message: String,
+}
+
+impl SecretError {
+    /// The refusal of a store without status codes, for `why`.
+    pub fn other(why: String) -> SecretError {
+        SecretError {
+            status: 0,
+            message: why,
+        }
+    }
 }
 
 impl fmt::Display for SecretError {

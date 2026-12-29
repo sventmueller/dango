@@ -241,7 +241,11 @@ impl Workspace<'_> {
         self.controller
             .sidebar()
             .set_saved_panel_width(super::super::sidebar::activity_width() + look.width);
-        if let Some(panel) = look.panel {
+        // The row that leads to the central workspace and back stands in this panel only.
+        let panel = look
+            .panel
+            .map(|panel| if self.is_central() { Panel::Workspaces } else { panel });
+        if let Some(panel) = panel {
             self.controller
                 .sidebar()
                 .show_panel(first_shown(panel, &activity_bar::hidden()));

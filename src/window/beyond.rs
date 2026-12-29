@@ -12,7 +12,7 @@ use ide_ui_terminal::TerminalView;
 use ide_wire::WorkspaceEntry;
 use objc2::MainThreadMarker;
 use objc2::rc::Retained;
-use objc2_app_kit::{NSMenuItem, NSToolbarItem};
+use objc2_app_kit::{NSMenuItem, NSToolbarItem, NSView};
 
 use super::{AppContext, Back, Part, WindowController};
 use crate::project::FollowsFolder;
@@ -158,6 +158,25 @@ pub(crate) trait WorkspacesHost {
     fn remove_server(&self, cx: &AppContext, server: &str);
 }
 
+/// The tabs of the central workspace that the menus open.
+#[derive(Clone, Copy)]
+pub(crate) enum CentralList {
+    Tasks,
+    Plans,
+}
+
+/// The central workspace, whose content the window does not know.
+pub(crate) trait CentralHost {
+    /// What the central workspace's fixed tab shows in the window of `controller`.
+    fn page(&self, controller: &WindowController) -> Retained<NSView>;
+    /// What its inspector shows.
+    fn overview(&self, controller: &WindowController) -> Retained<NSView>;
+    /// Puts the keyboard's focus where the user writes on `page`, what [`CentralHost::page`] made.
+    fn write(&self, page: &NSView);
+    /// Opens the tab `list` in the central workspace `controller`, or brings it to the front.
+    fn show_list(&self, controller: &WindowController, list: CentralList);
+}
+
 /// Everything the window asks of the parts above it.
 #[derive(Clone, Copy)]
 pub(crate) struct Beyond {
@@ -167,6 +186,7 @@ pub(crate) struct Beyond {
     pub(crate) tools: &'static dyn ToolsHost,
     pub(crate) orders: &'static dyn OrdersHost,
     pub(crate) workspaces: &'static dyn WorkspacesHost,
+    pub(crate) central: &'static dyn CentralHost,
     /// What follows the changes on disk below a window's folder, in the app the way leads back to.
     pub(crate) folders: fn(Back) -> Arc<dyn FollowsFolder>,
     /// What lives as long as a window shows its folder, in the order it attaches.

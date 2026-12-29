@@ -6,20 +6,11 @@ use std::path::PathBuf;
 use std::rc::Rc;
 use std::time::Instant;
 
+pub use ide_lsp::agent::FoundSymbol;
 use ide_lsp::symbol_search::Planned;
-use ide_lsp::{Language, ProjectSymbol, Server, Ticket};
+use ide_lsp::{Language, Server, Ticket};
 
 use super::servers::Follower;
-
-/// A symbol a search found, with the server that knows more about it.
-#[derive(Clone)]
-pub struct FoundSymbol {
-    pub symbol: ProjectSymbol,
-    pub path: PathBuf,
-    /// Whether it belongs to other people's code, such as a standard library or an installed package.
-    pub dependency: bool,
-    pub(crate) server: Server,
-}
 
 /// What a search has found so far.
 pub struct SymbolAnswer {

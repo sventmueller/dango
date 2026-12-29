@@ -1,0 +1,30 @@
+[package]
+name = "ide-central"
+version.workspace = true
+description = "The workspace with the role central: what a server keeps of it, which projects it sees, the overview of what waits, runs and comes next, and how the app shows that"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[features]
+default = ["server"]
+# What a server keeps and does; without it only `wire` and `model` are left, all the iPhone's app needs.
+server = ["ide-automations/server", "dep:ide-companion", "dep:ide-core", "dep:ide-mcp", "dep:ring"]
+
+[dependencies]
+ide-automations = { path = "../ide-automations", default-features = false }
+ide-companion = { workspace = true, optional = true }
+ide-core = { workspace = true, optional = true }
+ide-mcp = { workspace = true, optional = true }
+ring = { version = "0.17.14", optional = true }
+serde.workspace = true
+serde_json.workspace = true
+splat-i18n.workspace = true
+ide-workspace-hack.workspace = true
+
+[dev-dependencies]
+ide-core = { workspace = true, features = ["testing"] }

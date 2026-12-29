@@ -23,19 +23,25 @@ required-features = ["stand-ins"]
 
 [features]
 # The stand-in agent above.
-stand-ins = ["dep:ide-acp", "ide-acp/testing"]
+stand-ins = ["ide-acp/testing"]
 
 [dependencies]
 ide-accounts.workspace = true
 ide-automations.workspace = true
+ide-central.workspace = true
+ide-connectors.workspace = true
 ide-core.workspace = true
 libc.workspace = true
+ide-mac-sources.workspace = true
 ide-mcp.workspace = true
+ide-net.workspace = true
+ide-peering.workspace = true
 ide-product.workspace = true
 ide-rpc = { path = "../ide-rpc" }
 ide-server-agents.workspace = true
 ide-server-client.workspace = true
 ide-server-cloud.workspace = true
+ide-server-code.workspace = true
 ide-server-common.workspace = true
 ide-server-factory.workspace = true
 ide-server-net.workspace = true
@@ -48,13 +54,13 @@ ide-factory.workspace = true
 ide-leitstand.workspace = true
 ide-secrets.workspace = true
 ide-process.workspace = true
-ide-session = { workspace = true, features = ["checkpoints", "own-agent"] }
+ide-session = { workspace = true, features = ["orders", "own-agent"] }
 ide-agent.workspace = true
 ide-agent-core.workspace = true
 ide-agent-host = { workspace = true, features = ["checkpoints", "companion", "files", "secrets"] }
 ide-git = { workspace = true, features = ["checkpoints"] }
 base64.workspace = true
-ide-acp = { workspace = true, optional = true }
+ide-acp.workspace = true
 rustix = { version = "1.1.7", features = ["process", "termios"] }
 serde_json.workspace = true
 ide-cloud = { path = "../ide-cloud" }
@@ -69,6 +75,9 @@ ide-wire = { workspace = true, features = ["testing"] }
 # Itself with the stand-in agent, for the tests of ACP sessions.
 ide-server = { path = ".", features = ["stand-ins"] }
 ide-acp = { workspace = true, features = ["testing"] }
+ide-mac-sources = { workspace = true, features = ["testing"] }
+ide-agent = { workspace = true, features = ["testing"] }
+ide-connectors = { workspace = true, features = ["testing"] }
 serde = { version = "1", features = ["derive"] }
 ide-core = { workspace = true, features = ["testing"] }
 ide-server-agents = { workspace = true, features = ["testing"] }
@@ -76,3 +85,4 @@ ide-server-cloud = { workspace = true, features = ["testing"] }
 ide-server-net = { workspace = true, features = ["testing"] }
 ide-server-tabs = { workspace = true, features = ["testing"] }
 ide-server-terminals = { workspace = true, features = ["testing"] }
+rusqlite.workspace = true

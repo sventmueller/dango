@@ -40,13 +40,16 @@ impl Client {
         &self.folder
     }
 
-    /// The tools on offer; an error while the app does not run.
-    pub fn tools(&self) -> io::Result<Vec<&'static Tool>> {
+    /// The tools on offer, each with its description for this agent; an error while the app does not run.
+    pub fn tools(&self) -> io::Result<Vec<(&'static Tool, String)>> {
         let since = std::time::Instant::now();
         match self.ask(What::Tools, &|| since.elapsed() > LISTING)? {
             Answer::Tools(listed) => Ok(listed
                 .iter()
-                .filter_map(|tool| catalog::find(tool["name"].as_str()?))
+                .filter_map(|listed| {
+                    let tool = catalog::find(listed["name"].as_str()?)?;
+                    Some((tool, listed["description"].as_str()?.to_owned()))
+                })
                 .collect()),
             Answer::Called(_) => Err(io::ErrorKind::InvalidData.into()),
         }

@@ -1,20 +1,29 @@
 //! What the server itself asks the user in a session's thread, such as whether its agent may push: a card beside those
 //! of the agent, which every client answers as it answers them (docs/phase-40.md, E580).
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
+use std::path::{Path, PathBuf};
 use std::sync::mpsc::{Receiver, Sender, channel};
+use std::sync::{Arc, Mutex};
 use std::time::SystemTime;
 
-use ide_session::{AnswerError, Command, Driver, PermissionReply, Reply as SessionReply, SessionId};
+use ide_core::explain::Explained;
+use ide_core::{Cancel, LockRepairing};
+use ide_session::turns::{Progress, TurnAsk, Turns};
+use ide_session::{
+    AgentPath, AnswerError, Command, Driver, Launch, PermissionReply, PortableLaunch, PortablePath,
+    Reply as SessionReply, SessionId, UserChoices, UserRule,
+};
 use ide_thread::actor::Actor;
 use ide_thread::{
     APP_REQUEST, Decision, EntryKind, Lane, PermissionOption, PermissionRequest, RequestState, RuleScope, Status,
     ThreadId, Update,
 };
 use serde_json::Value;
+use splat_i18n::t;
 
 use super::queue::{Kind, Queued};
-use super::{Agents, Book, flush, watch};
+use super::{Agents, Answer, Book, flush, not_started, watch};
 
 /// What the server asks.
 pub struct Question {
@@ -27,6 +36,8 @@ pub struct Question {
     pub command: Option<String>,
     /// What allowing it for good covers, where the user can.
     pub always: Option<String>,
+    /// Whether only a proven app answers it.
+    pub guarded: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -42,6 +53,18 @@ pub struct Waiting {
     pub answer: Receiver<Verdict>,
     session: SessionId,
     request: String,
+    guarded: Guarded,
+}
+
+/// The ids of the questions only a proven app answers.
+pub(super) type Guarded = Arc<Mutex<HashSet<String>>>;
+
+const GUARDED: &str = "the questions only the app answers";
+
+impl Drop for Waiting {
+    fn drop(&mut self) {
+        (self.guarded.lock_repairing(GUARDED, |_| {})).remove(&self.request);
+    }
 }
 
 /// Who hears the answers, by the request's id, with the session that is asked.
@@ -77,7 +100,68 @@ impl Question {
     }
 }
 
+/// The agent of a thread that is there for a question alone.
+struct Mute(String);
+
+impl Turns for Mute {
+    fn agent(&self) -> &str {
+        &self.0
+    }
+
+    fn run(&self, _: &TurnAsk, _: &(dyn Fn(Progress) + Sync), _: &Cancel) -> Result<String, Explained> {
+        Err(Explained(
+            t("Hier arbeitet kein Agent. Beantworte die Frage.").to_owned(),
+        ))
+    }
+}
+
+/// What the book keeps of such a thread, which it never starts again: nothing without an agent's process is released.
+fn unstarted(folder: &Path) -> PortableLaunch {
+    PortableLaunch {
+        path: PortablePath::Claude {
+            program: PathBuf::new(),
+            remote_control: None,
+            rewind: None,
+        },
+        folder: folder.to_owned(),
+        env: Vec::new(),
+        model: None,
+        effort: None,
+        resume: None,
+        session_id: None,
+        thread: None,
+        trusted: false,
+        choices: UserChoices::default(),
+        checkpoints: false,
+        there: None,
+        record_traffic: false,
+        tools: None,
+    }
+}
+
 impl Agents {
+    /// Opens a thread in `folder` without any agent, to ask the user in before one of the kind `agent` starts; answered
+    /// with its session's number.
+    pub fn start_asking(&self, folder: PathBuf, agent: &str, answer: Answer<u64>) {
+        let mute = Arc::new(Mute(agent.to_owned()));
+        self.answered(Kind::Request(0), answer, move |book, answer| {
+            let portable = unstarted(&folder);
+            let launch = Launch::new(AgentPath::Turns(mute), folder, Vec::new(), UserChoices::default());
+            match book.registry.start(launch, Box::new(UserRule)) {
+                Ok(session) => {
+                    (book.numbered).fetch_max(session.get(), std::sync::atomic::Ordering::Relaxed);
+                    if let Some(host) = book.host.upgrade() {
+                        host.tabs().numbered(session.get());
+                    }
+                    book.sessions.started(session, portable, false);
+                    watch::keep(book, session);
+                    answer.send(session.get());
+                }
+                Err(error) => answer.refuse(not_started(&error)),
+            }
+        });
+    }
+
     /// Puts `question` to the user in the thread of session `id`.
     pub fn ask_user(&self, id: u64, question: Question) -> Waiting {
         let (tell, answer) = channel();
@@ -87,7 +171,11 @@ impl Agents {
             answer,
             session,
             request: request.clone(),
+            guarded: Arc::clone(&self.guarded),
         };
+        if question.guarded {
+            (self.guarded.lock_repairing(GUARDED, |_| {})).insert(request.clone());
+        }
         let job = Box::new(move |book: &mut Book| {
             if let Err(why) = watch::wake(book, session) {
                 return ide_core::diag::report("asking the user for an agent", why.reason);
@@ -110,6 +198,16 @@ impl Agents {
         });
         self.post(Queued::plain(Kind::Request(0), job).of(session));
         waiting
+    }
+
+    /// Whether only a proven app answers `request`.
+    pub(super) fn is_guarded(&self, request: &str) -> bool {
+        (self.guarded.lock_repairing(GUARDED, |_| {})).contains(request)
+    }
+
+    /// Whether a question waits that only a proven app answers.
+    pub fn asks_guarded(&self) -> bool {
+        !(self.guarded.lock_repairing(GUARDED, |_| {})).is_empty()
     }
 
     /// Takes a question back that nobody needs an answer to any more.

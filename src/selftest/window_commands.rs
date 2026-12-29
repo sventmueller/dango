@@ -468,7 +468,7 @@ fn focused_field(window: &NSWindow) -> Option<(Retained<NSTextField>, Retained<N
 }
 
 /// Types `text` into `field` as the keyboard does, which tells the field's delegate.
-fn type_into(field: &NSTextField, text: &str) {
+pub(super) fn type_into(field: &NSTextField, text: &str) {
     field.setStringValue(&ns(text));
     let name = constant!(NSControlTextDidChangeNotification);
     // SAFETY: The notification a field posts while it is edited, with the field as its object.

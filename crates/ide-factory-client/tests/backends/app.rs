@@ -206,6 +206,8 @@ impl ide_leitstand::ForgeHost for Services {
     }
 }
 
+impl ide_leitstand::LimitedHost for Services {}
+
 impl ide_leitstand::OwnAgentHost for Services {
     fn own_choice(&self) -> Option<(ModelChoice, Endpoint)> {
         None

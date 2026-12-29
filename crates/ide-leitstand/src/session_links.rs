@@ -85,6 +85,11 @@ impl Sessions {
         registry.working().iter().filter_map(|id| self.links.get(id)).collect()
     }
 
+    /// The links of the open sessions of `agent`, whether they work or wait.
+    pub(super) fn open_with(&self, agent: &Agent) -> impl Iterator<Item = &Link> {
+        self.links.values().filter(move |link| link.agent == *agent)
+    }
+
     /// Whether a session of an order works in `folder` or below it; the AI tabs answer for their own sessions.
     pub(super) fn works_in(&self, folder: &Path) -> bool {
         (self.registry.as_ref()).is_some_and(|r| r.working_in(folder).iter().any(|id| self.links.contains_key(id)))

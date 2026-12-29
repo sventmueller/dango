@@ -14,6 +14,13 @@ fn target(host: &str) -> Target {
     }
 }
 
+fn kept(host: &str) -> Kept {
+    Kept {
+        target: target(host),
+        server: None,
+    }
+}
+
 fn entry(id: &str) -> WorkspaceEntry {
     WorkspaceEntry {
         id: id.to_owned(),
@@ -37,10 +44,13 @@ fn served(name: &str) -> (ide_core::testing::Scratch, Arc<Client>) {
 #[test]
 fn added_servers_are_listed_by_account_in_the_order_they_came() {
     let servers = Servers::default();
-    servers.attach(target("one"));
-    servers.attach(Target {
-        port: Some(2222),
-        ..target("two")
+    servers.attach(kept("one"));
+    servers.attach(Kept {
+        target: Target {
+            port: Some(2222),
+            ..target("two")
+        },
+        server: None,
     });
     let sections = servers.sections();
     let keys: Vec<&str> = sections.iter().map(|(key, _, _)| key.as_str()).collect();
@@ -58,17 +68,14 @@ fn added_servers_are_listed_by_account_in_the_order_they_came() {
 #[test]
 fn the_app_keeps_each_server_by_its_machine() {
     let servers = Servers::default();
-    servers.attach(target("one"));
-    servers.attach(target("two"));
-    let kept = servers.kept();
-    assert_eq!(
-        kept,
-        vec![Kept { target: target("one") }, Kept { target: target("two") }]
-    );
-    let json = serde_json::to_string(&kept).unwrap();
-    assert_eq!(serde_json::from_str::<Vec<Kept>>(&json).unwrap(), kept);
+    servers.attach(kept("one"));
+    servers.attach(kept("two"));
+    let listed = servers.kept();
+    assert_eq!(listed, vec![kept("one"), kept("two")]);
+    let json = serde_json::to_string(&listed).unwrap();
+    assert_eq!(serde_json::from_str::<Vec<Kept>>(&json).unwrap(), listed);
     servers.remove("dev@one");
-    assert_eq!(servers.kept(), vec![Kept { target: target("two") }]);
+    assert_eq!(servers.kept(), vec![kept("two")]);
     servers.remove("dev@nowhere");
     assert_eq!(servers.sections().len(), 1);
 }
@@ -76,7 +83,7 @@ fn the_app_keeps_each_server_by_its_machine() {
 #[test]
 fn a_workspace_is_found_on_its_server_and_left_out_once_forgotten() {
     let servers = Servers::default();
-    servers.attach(target("one"));
+    servers.attach(kept("one"));
     servers.update("dev@one", |server| {
         server.list = WorkspaceList {
             revision: 2,
@@ -99,7 +106,7 @@ fn a_workspace_is_found_on_its_server_and_left_out_once_forgotten() {
 #[test]
 fn a_failed_server_is_tried_again_and_a_connected_one_is_not() {
     let servers = Servers::default();
-    servers.attach(target("one"));
+    servers.attach(kept("one"));
     assert!(!servers.reached("dev@one", Err(Explained("refused".into()).into())));
     assert_eq!(servers.sections()[0].1, Reach::Failed("refused".into()));
     assert_eq!(servers.again("dev@one"), Some(target("one")));
@@ -121,7 +128,7 @@ fn a_failed_server_is_tried_again_and_a_connected_one_is_not() {
 #[test]
 fn a_server_one_side_is_too_old_for_says_so_and_is_still_tried_again() {
     let servers = Servers::default();
-    servers.attach(target("one"));
+    servers.attach(kept("one"));
     servers.reached("dev@one", Err(Explained("refused".into()).into()));
     assert_eq!(servers.mismatch("dev@one"), None, "it may answer later");
     let mismatch = Mismatch {
@@ -132,4 +139,36 @@ fn a_server_one_side_is_too_old_for_says_so_and_is_still_tried_again() {
     assert_eq!(servers.sections()[0].1, Reach::Mismatch(mismatch));
     assert_eq!(servers.mismatch("dev@one").as_deref(), Some("update it"));
     assert_eq!(servers.again("dev@one"), Some(target("one")));
+}
+
+#[test]
+fn a_server_is_found_by_the_id_others_know_it_by_also_after_the_app_started_anew() {
+    let servers = Servers::default();
+    servers.attach(kept("one"));
+    assert_eq!(servers.known_as("ab"), None);
+    assert!(servers.know("dev@one", "ab") && !servers.know("dev@one", "ab"));
+    assert!(!servers.know("dev@two", "ab"), "it is not added");
+    let next = Servers::default();
+    servers.kept().into_iter().for_each(|kept| next.attach(kept));
+    assert_eq!(next.known_as("ab").as_deref(), Some("dev@one"));
+    let before = serde_json::json!({ "target": target("one") });
+    assert_eq!(
+        serde_json::from_value::<Kept>(before).unwrap(),
+        kept("one"),
+        "as an earlier app kept it"
+    );
+}
+
+#[test]
+fn the_end_of_a_connection_that_gave_way_to_another_is_told_from_that_of_the_last() {
+    let servers = Servers::default();
+    servers.attach(kept("one"));
+    let ((_a, first), (_b, second)) = (served("srv-first"), served("srv-second"));
+    let own = Arc::downgrade(&first);
+    servers.reached("dev@one", Ok(first));
+    assert!(!servers.is_replaced("dev@one", &own));
+    servers.reached("dev@one", Ok(second));
+    assert!(servers.is_replaced("dev@one", &own));
+    servers.reached("dev@one", Err(Explained("ended".into()).into()));
+    assert!(!servers.is_replaced("dev@one", &own), "nothing is connected");
 }

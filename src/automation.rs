@@ -1,14 +1,18 @@
 //! The Automation module (`ide_ui_automation`) as the app reaches it: the panel and tabs of a window, and the app as
 //! their host, which asks the server that keeps the window's workspace (E592, E593).
 
+use std::path::PathBuf;
+
 use ide_automations::wire::Call;
+use ide_connectors::wire::Call as ServicesCall;
 use ide_core::explain::Explained;
 use ide_factory::OrderId;
 use ide_layout::Tab;
-use ide_ui_automation::{Answer, KeptAutomation, Place, Then};
+use ide_ui_automation::{Answer, KeptAutomation, Place, ServicesAnswer, ServicesThen, Then};
 use ide_ui_common::workspace_host::{Tabs, WorkspaceId};
 use ide_wire::Reply;
 use ide_wire::capability::AUTOMATIONS;
+use objc2::MainThreadMarker;
 use splat_i18n::t;
 
 use crate::app_host::AppHost;
@@ -56,6 +60,7 @@ fn answer(kind: Kind, reply: Result<Reply, Failure>) -> Result<Answer, Explained
         Kind::Runs => content.read().map(Answer::Runs),
         Kind::Run => content.read().map(Answer::Run),
         Kind::Project => content.read().map(Answer::Project),
+        Kind::Targets => content.read().map(Answer::Targets),
     };
     read.map_err(|why| said(&why))
 }
@@ -67,6 +72,7 @@ enum Kind {
     Runs,
     Run,
     Project,
+    Targets,
 }
 
 impl Kind {
@@ -75,6 +81,7 @@ impl Kind {
             Call::Output { .. } => Kind::Run,
             Call::Runs { .. } => Kind::Runs,
             Call::Project { .. } | Call::Release { .. } => Kind::Project,
+            Call::Targets {} => Kind::Targets,
             _ => Kind::List,
         }
     }
@@ -104,6 +111,50 @@ impl ide_ui_automation::ServerHost for AppHost {
                 crate::server_workspaces::ask_on(&self.context(), place.server.clone(), call, answered);
             }
             Err(why) => then(Err(Explained(why.to_string()))),
+        }
+    }
+}
+
+impl ide_ui_automation::ServicesHost for AppHost {
+    fn refuses_services(&self, place: &Place) -> Option<String> {
+        ide_ui_connectors::Host::refuses(self, place.server.as_deref())
+    }
+
+    fn project(&self, place: &Place) -> Option<PathBuf> {
+        let cx = self.context();
+        let entries = match &place.server {
+            None => cx.server_workspaces().entries(),
+            Some(server) => {
+                let mut sections = cx.servers().sections().into_iter();
+                sections
+                    .find(|(key, ..)| key == server)
+                    .map(|(_, _, entries)| entries)?
+            }
+        };
+        let mut entries = entries.into_iter();
+        entries
+            .find(|entry| entry.id == place.workspace)
+            .map(|entry| entry.folder)
+    }
+
+    fn ask_services(&self, place: &Place, call: ServicesCall, then: ServicesThen) {
+        use ide_ui_connectors::Answer as Said;
+        let answered = move |answer: Result<Said, Explained>| {
+            then(answer.and_then(|said| match said {
+                Said::List(list) => Ok(ServicesAnswer::List(list)),
+                Said::Connected(looked) => Ok(ServicesAnswer::Look(looked)),
+                Said::Models(models) => Ok(ServicesAnswer::Models(models)),
+                Said::Step(_) => Err(Explained(
+                    t("Der Server hat etwas anderes geantwortet als erwartet.").to_owned(),
+                )),
+            }));
+        };
+        ide_ui_connectors::Host::ask(self, place.server.as_deref(), call, Box::new(answered));
+    }
+
+    fn show_services(&self, server: Option<&str>) {
+        if let Some(mtm) = MainThreadMarker::new() {
+            ide_ui_settings::show_connectors(self.context().settings(), server, mtm);
         }
     }
 }

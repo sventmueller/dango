@@ -324,6 +324,12 @@ impl Leitstand {
         names
     }
 
+    /// The names of the orders with an open session of `agent`, also one that waits for its next prompt.
+    pub fn open_with(&self, agent: &ide_factory::routing::Agent) -> Vec<String> {
+        let sessions = self.sessions.borrow();
+        sessions.open_with(agent).map(|link| order_name(&link.title)).collect()
+    }
+
     /// Tells the views of `root` that its orders changed in a runtime elsewhere, such as the server's.
     pub fn changed_elsewhere(&self, root: &Path) {
         self.changed(root);

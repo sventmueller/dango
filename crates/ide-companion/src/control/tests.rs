@@ -4,6 +4,7 @@ fn a_presence_record_carries_the_commands_of_the_last_seconds_and_reads_an_older
         id: format!("c{n}"),
         sent,
         action: Action::Stop { session: "s".into() },
+        spoken: false,
     };
     let recent: Vec<Command> = (0..12).map(|n| command(n, 100_000.0 + f64::from(n))).collect();
     let kept = commands(&hint_json(&recent));
@@ -91,6 +92,7 @@ fn commands_survive_their_record_and_know_their_mac() {
             text: "run the tests".into(),
             images: vec![],
         },
+        spoken: false,
     };
     let read: Command = from_json(&to_json(&command)).expect("reads back");
     assert_eq!(read, command);
@@ -120,6 +122,7 @@ fn prompts_carry_their_images_and_older_ones_read_without() {
                 })
                 .collect(),
         },
+        spoken: false,
     };
     let read: Command = from_json(&to_json(&command)).expect("reads back");
     assert_eq!(read, command);

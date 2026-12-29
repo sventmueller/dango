@@ -5,13 +5,6 @@ use std::path::Path;
 use ide_core::settings::Settings;
 use ide_lsp::Choices;
 
-use crate::keys::{CHECKER, EMMET, FORMATTER};
-
 pub(crate) fn choices(folder: &Path) -> Choices {
-    let settings = Settings::load_user().in_project(folder);
-    Choices {
-        emmet: settings.get(&EMMET),
-        checkers: settings.get(&CHECKER),
-        formatters: settings.get(&FORMATTER),
-    }
+    ide_lsp::keys::choices(&Settings::load_user().in_project(folder))
 }

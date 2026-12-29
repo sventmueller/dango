@@ -5,15 +5,26 @@
 #![deny(clippy::indexing_slicing)]
 #![forbid(unsafe_code)]
 
+#[cfg(feature = "server")]
 mod book;
+mod connected;
+#[cfg(feature = "server")]
+mod inbox;
+mod own;
 mod report;
 mod schedule;
+pub mod templates;
 pub mod wire;
 
 use serde::{Deserialize, Serialize};
 
-pub use book::{Book, Ending, NotSet};
-pub use report::{Report, asking, report};
+#[cfg(feature = "server")]
+pub use book::{Book, Ending, Marks, NotSet, Shelf};
+pub use connected::{Connected, LIMITED_AGENTS, MOST_USES, Sent, SentStep, Source, Step, StepPrint};
+#[cfg(feature = "server")]
+pub use inbox::{BATCH, Batch, Entry, Inbox};
+pub use own::{Brief, LONGEST_REMINDER};
+pub use report::{Report, asking, readable, report};
 pub use schedule::{Moment, Schedule, Weekday};
 
 /// The longest script or prompt, in bytes.
@@ -24,6 +35,9 @@ pub const MOST_ISSUES: u32 = 20;
 
 /// The longest a run may take, in minutes.
 pub const LONGEST_RUN: u32 = 12 * 60;
+
+/// The fewest minutes between two looks for something new.
+pub const LOOKS_APART: u32 = 5;
 
 /// What a server runs by itself.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -45,6 +59,11 @@ impl Automation {
     /// How many seconds a run may take.
     pub fn most_seconds(&self) -> u64 {
         u64::from(self.most_minutes.unwrap_or(LONGEST_RUN)) * 60
+    }
+
+    /// Whether it runs only where one of its sources has something new, which its schedule says when to look for.
+    pub fn watches(&self) -> bool {
+        matches!(&self.work, Work::Connected(connected) if connected.watched().is_some())
     }
 }
 
@@ -81,16 +100,49 @@ pub enum Work {
         /// How many issues one run takes at most.
         most: u32,
     },
+    /// Goes to a model of the server that uses connected services; a kind of its own, so an older client neither changes
+    /// nor mistakes it.
+    Connected(Connected),
+    /// Becomes an order for one agent alone at another server this one is connected with; a kind of its own, so an older
+    /// version does not take it for an order here.
+    Distant(Distant),
+    /// Tells the user `text` at its time and runs nothing.
+    Reminder {
+        text: String,
+        /// Has the notice leave the text out, as it may repeat what somebody else wrote.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        private: bool,
+    },
+    /// A report of the central workspace for the user alone.
+    Brief(Brief),
     /// One of a newer version, which this one does not run.
     #[serde(other)]
     Unknown,
+}
+
+/// An order for another server.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Distant {
+    pub server: String,
+    /// The id of that server's workspace.
+    pub project: String,
+    /// What the server and the project were called when the user picked them.
+    pub server_name: String,
+    pub project_name: String,
+    pub text: String,
 }
 
 impl Work {
     /// The script, prompt or goal; empty where the work has none.
     pub fn text(&self) -> &str {
         match self {
-            Work::Script { text, .. } | Work::Prompt { text, .. } | Work::Order { text, .. } => text,
+            Work::Script { text, .. }
+            | Work::Prompt { text, .. }
+            | Work::Order { text, .. }
+            | Work::Reminder { text, .. } => text,
+            Work::Connected(connected) => &connected.text,
+            Work::Distant(distant) => &distant.text,
+            Work::Brief(brief) => &brief.text,
             Work::Issues { .. } | Work::Unknown => "",
         }
     }
@@ -99,6 +151,10 @@ impl Work {
     pub fn is_valid(&self) -> bool {
         match self {
             Work::Issues { most } => (1..=MOST_ISSUES).contains(most),
+            Work::Connected(connected) if !connected.is_valid() => false,
+            Work::Distant(distant) if distant.server.is_empty() || distant.project.is_empty() => false,
+            Work::Brief(brief) => brief.is_valid() && brief.text.len() <= LONGEST,
+            Work::Reminder { text, .. } => !text.trim().is_empty() && text.len() <= LONGEST_REMINDER,
             _ => !self.text().trim().is_empty() && self.text().len() <= LONGEST,
         }
     }
@@ -106,6 +162,16 @@ impl Work {
     /// Whether the Software Factory does it.
     pub fn makes_orders(&self) -> bool {
         matches!(self, Work::Order { .. } | Work::Issues { .. })
+    }
+
+    /// Whether only the central workspace sets and runs it.
+    pub fn is_central(&self) -> bool {
+        matches!(self, Work::Reminder { .. } | Work::Brief(_))
+    }
+
+    /// Whether it runs only once the user agreed to all of it.
+    pub fn needs_consent(&self) -> bool {
+        matches!(self, Work::Connected(_) | Work::Brief(_))
     }
 }
 
@@ -132,6 +198,10 @@ pub enum Need {
     /// It found something, or did not say whether it did.
     Finding,
     Failure,
+    /// A service it uses wants the user to sign in again.
+    SignIn,
+    /// Nobody knows whether one of its steps was carried out.
+    Unclear,
     #[serde(other)]
     Unknown,
 }
@@ -141,6 +211,9 @@ pub enum Need {
 pub struct RunOrder {
     pub id: String,
     pub title: String,
+    /// The name of the other server that has it; none for one of this server.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub server: Option<String>,
 }
 
 /// One run of an automation; times in seconds since 1970.
@@ -161,6 +234,12 @@ pub struct Run {
     pub need: Option<Need>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub orders: Vec<RunOrder>,
+    /// What it sent to connected services.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub steps: Vec<SentStep>,
+    /// Whether it only showed what its steps would send.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub trial: bool,
 }
 
 impl Run {
@@ -173,6 +252,8 @@ impl Run {
             tab: None,
             need: None,
             orders: Vec::new(),
+            steps: Vec::new(),
+            trial: false,
         }
     }
 

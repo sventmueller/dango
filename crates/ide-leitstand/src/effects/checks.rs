@@ -30,8 +30,11 @@ struct Gate {
     frozen: FrozenDir,
 }
 
-impl Leitstand {
-    pub(super) fn check_effect(&self, root: &Path, effect: CheckEffect) {
+/// Runs what an order wants to know.
+pub(super) struct Checks<'a>(pub(super) &'a Leitstand);
+
+impl Checks<'_> {
+    pub(super) fn run(&self, root: &Path, effect: CheckEffect) {
         match effect {
             CheckEffect::FreezeConfig { order, paths } => self.freeze(root, order, paths),
             CheckEffect::SnapshotRefs { order } => self.snapshot_refs(root, order),
@@ -48,7 +51,7 @@ impl Leitstand {
                 run_id,
                 base,
                 head,
-            } => self.bridge.diff_names(root, order, run_id, base, head),
+            } => self.0.bridge.diff_names(root, order, run_id, base, head),
             CheckEffect::RunGate {
                 order,
                 run_id,
@@ -72,7 +75,7 @@ impl Leitstand {
                 },
             ),
             CheckEffect::StopGate { order } => {
-                if let Some(folder) = self.folders.borrow().get(root)
+                if let Some(folder) = self.0.folders.borrow().get(root)
                     && let Some(cancel) = folder.work.gates.get(&order)
                 {
                     cancel.cancel();
@@ -83,8 +86,8 @@ impl Leitstand {
                 base,
                 head,
                 worktree,
-            } => self.bridge.review_input(root, order, base, head, worktree),
-            CheckEffect::ReadManifest { order, copied } => self.bridge.read_manifest(root, order, copied),
+            } => self.0.bridge.review_input(root, order, base, head, worktree),
+            CheckEffect::ReadManifest { order, copied } => self.0.bridge.read_manifest(root, order, copied),
             CheckEffect::CompareDiffs {
                 order,
                 run_id,
@@ -92,7 +95,7 @@ impl Leitstand {
                 old_head,
                 new_base,
                 new_head,
-            } => self.bridge.compare_diffs(
+            } => self.0.bridge.compare_diffs(
                 root,
                 order,
                 run_id,
@@ -110,11 +113,11 @@ impl Leitstand {
 
     fn snapshot_refs(&self, root: &Path, order: OrderId) {
         let (folder, id) = (root.to_path_buf(), order.clone());
-        let owed = Owed::new(self.back(), move |why| {
+        let owed = Owed::new(self.0.back(), move |why| {
             Delivery::Repository(folder, RepositoryNews::Refs(id, Err(why.into())))
         });
         let folder = root.to_path_buf();
-        self.bridge.on_lane(root, owed, move |main, _| {
+        self.0.bridge.on_lane(root, owed, move |main, _| {
             let snapshot = main.and_then(|main| git::refs(&main)).map_err(cause);
             Delivery::Repository(folder.clone(), RepositoryNews::Refs(order.clone(), snapshot))
         });
@@ -122,12 +125,13 @@ impl Leitstand {
 
     fn compare_refs(&self, root: &Path, order: OrderId) {
         let before = self
+            .0
             .folders
             .borrow()
             .get(root)
             .and_then(|f| f.work.snapshots.get(&order).cloned());
         let id = order.clone();
-        self.bridge.on_git(
+        self.0.bridge.on_git(
             root,
             move |why| InputKind::Refs(id, Err(why.into())),
             move |main, _| {
@@ -146,9 +150,9 @@ impl Leitstand {
         worktree: WorktreePath,
         frozen: FrozenDir,
     ) {
-        let desk = self.folders.desk(root, &order);
+        let desk = self.0.folders.desk(root, &order);
         let (folder, id) = (root.to_path_buf(), order.clone());
-        self.bridge.on_git(
+        self.0.bridge.on_git(
             root,
             move |why| InputKind::Scanned(id, run_id, Err(why.into())),
             move |main, _| {
@@ -167,14 +171,14 @@ impl Leitstand {
 
     /// Freezes the agent configuration of the working copy for the order.
     fn freeze(&self, root: &Path, order: OrderId, patterns: Vec<String>) {
-        let Some(project) = self.folders.project(root) else {
+        let Some(project) = self.0.folders.project(root) else {
             return;
         };
         let into = store::frozen(&project, &order);
         let root = root.to_path_buf();
         let owed = {
             let (root, order) = (root.clone(), order.clone());
-            Owed::new(self.back(), move |why| {
+            Owed::new(self.0.back(), move |why| {
                 Delivery::Input(root, Box::new(InputKind::Frozen(order, Err(why.into()))))
             })
         };
@@ -191,19 +195,19 @@ impl Leitstand {
 
     /// Runs a gate command in the worktree under the gate sandbox, stoppable through `StopGate`.
     fn run_gate(&self, root: &Path, gate: Gate) {
-        let title = self.with_order(root, &gate.order, |o| o.title().to_string());
-        let (Some(title), Some(folder)) = (title, self.folders.next_run(root, &gate.order)) else {
+        let title = self.0.with_order(root, &gate.order, |o| o.title().to_string());
+        let (Some(title), Some(folder)) = (title, self.0.folders.next_run(root, &gate.order)) else {
             return;
         };
         let cancel = Cancel::new();
-        if let Some(f) = self.folders.borrow_mut().get_mut(root) {
+        if let Some(f) = self.0.folders.borrow_mut().get_mut(root) {
             f.work.gates.insert(gate.order.clone(), cancel.clone());
         }
         let label = splat_i18n::tf("Prüfstation {} von „{}“", &[&gate.name, &title]);
-        let services = self.bridge.services();
+        let services = self.0.bridge.services();
         let owed = {
             let (root, order, run_id, index) = (root.to_path_buf(), gate.order.clone(), gate.run_id, gate.index);
-            Owed::new(self.back(), move |why| {
+            Owed::new(self.0.back(), move |why| {
                 Delivery::Input(root, Box::new(gate_done(order, run_id, index, Err(why.into()))))
             })
         };

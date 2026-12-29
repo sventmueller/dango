@@ -194,6 +194,7 @@ define_class!(
                 || crate::unchecked::closes(self.mtm(), Unchecked::Window),
                 || match self.tabs().of_window(window) {
                     Some(_) if workspaces::closes_group_instead(self, window) => false,
+                    Some(tab) if self.workspace().closes_around_fixed(&tab) => false,
                     Some(tab) if self.tabs().is_last() && self.workspace().keeps() => {
                         self.workspace().close_last_tab(&tab);
                         false

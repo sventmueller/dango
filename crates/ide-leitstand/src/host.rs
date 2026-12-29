@@ -13,6 +13,7 @@ use ide_factory::ids::BranchName;
 use ide_session::SessionId;
 use ide_thread::ThreadId;
 
+use crate::limited_orders::LimitedHost;
 use crate::model::detail::ForgeAccess;
 
 /// The app's windows, as the Leitstand reaches them by folder.
@@ -39,9 +40,9 @@ pub trait SleepHost {
 }
 
 /// What the Leitstand needs of the app on any thread.
-pub trait Services: LoginHost + TrustHost + ForgeHost + OwnAgentHost + Send + Sync {}
+pub trait Services: LoginHost + TrustHost + ForgeHost + OwnAgentHost + LimitedHost + Send + Sync {}
 
-impl<T: LoginHost + TrustHost + ForgeHost + OwnAgentHost + Send + Sync> Services for T {}
+impl<T: LoginHost + TrustHost + ForgeHost + OwnAgentHost + LimitedHost + Send + Sync> Services for T {}
 
 /// The login shell's environment and the git found with it.
 pub trait LoginHost {
@@ -52,7 +53,8 @@ pub trait LoginHost {
     /// The git of the login shell's environment, the user's own pushes use; `None` without that environment.
     fn git(&self) -> Option<ide_git::Git>;
     /// The account of `harness` an order's session runs with; `None` where the agent uses its own login, and an error
-    /// where nobody could say which account the user chose, so that no order runs on another.
+    /// where nobody could say which account the user chose, so that no order runs on another, or where no order may run
+    /// with the agent now.
     fn agent_account(
         &self,
         harness: ide_session::accounts::Harness,

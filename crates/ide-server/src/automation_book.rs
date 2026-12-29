@@ -1,11 +1,12 @@
 //! The automations a server keeps (E592), what of them runs now, and the sleep of the thread that starts
 //! them.
 
+use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
-use std::sync::{Condvar, Mutex, MutexGuard, OnceLock};
+use std::sync::{Arc, Condvar, Mutex, MutexGuard, OnceLock};
 use std::time::Duration;
 
-use ide_automations::{Book, Ending};
+use ide_automations::{Book, Ending, Inbox, Marks};
 use ide_core::{IgnoringPoison, LockRepairing};
 
 /// How long the thread sleeps at most, so it notices a clock that was set and a machine that slept.
@@ -14,6 +15,9 @@ const NAP: Duration = Duration::from_secs(20);
 /// How often it looks after the agents that work.
 const LOOK: Duration = Duration::from_secs(2);
 
+/// The entries of one automation, which its looks and its runs share.
+pub(crate) type Shared = Arc<Mutex<Inbox>>;
+
 /// The automations this server keeps; none until it reads them.
 #[derive(Default)]
 pub(crate) struct Automations {
@@ -21,6 +25,8 @@ pub(crate) struct Automations {
     pub(crate) runs: OnceLock<PathBuf>,
     pub(crate) state: Mutex<State>,
     pub(crate) changed: Condvar,
+    /// The entries of those that wait for something new, by automation.
+    inboxes: Mutex<HashMap<String, Shared>>,
 }
 
 #[derive(Default)]
@@ -31,9 +37,25 @@ pub(crate) struct State {
     pub(crate) scripts: Vec<String>,
     /// When the orders of the runs are looked at again.
     pub(crate) orders_due: Option<std::time::Instant>,
+    /// The automations that look for something new right now.
+    pub(crate) looking: HashSet<String>,
+    /// Since when the source of an automation is not reached, in seconds since 1970.
+    pub(crate) unreached: HashMap<String, u64>,
+    pub(crate) agreements: Agreements,
+}
+
+/// What the user agreed to as it stands among the server's secrets.
+#[derive(Debug, Default, PartialEq, Eq)]
+pub(crate) enum Agreements {
+    #[default]
+    Unread,
+    /// They could not be read, which was told; every automation waits for the user.
+    Unreadable,
+    Kept(Marks),
 }
 
 /// An agent that works on a prompt.
+#[derive(Debug, Clone)]
 pub(crate) struct Working {
     pub(crate) run: RunId,
     pub(crate) tab: String,
@@ -65,6 +87,35 @@ impl Automations {
     /// The names of the scripts that run, which the server's end would stop.
     pub(crate) fn scripts(&self) -> Vec<String> {
         self.state().scripts.clone()
+    }
+
+    /// The entries that wait for a run of the automation `id`.
+    pub(crate) fn inbox(&self, id: &str) -> std::io::Result<Shared> {
+        let runs = (self.runs.get()).ok_or_else(|| std::io::Error::other("this server keeps no automations"))?;
+        let mut inboxes = self
+            .inboxes
+            .lock_repairing("the entries of automations", HashMap::clear);
+        if let Some(inbox) = inboxes.get(id) {
+            return Ok(Arc::clone(inbox));
+        }
+        let inbox = Arc::new(Mutex::new(Inbox::open(runs.join(id).join("inbox.json"))?));
+        inboxes.insert(id.to_owned(), Arc::clone(&inbox));
+        Ok(inbox)
+    }
+
+    /// Forgets the entries of the automation `id`, which is gone.
+    pub(crate) fn forget_inbox(&self, id: &str) {
+        let mut inboxes = self
+            .inboxes
+            .lock_repairing("the entries of automations", HashMap::clear);
+        inboxes.remove(id);
+        // Only a kept one names a folder of its own.
+        let is_kept = self.state().book.get(id).is_some();
+        if let Some(runs) = self.runs.get().filter(|_| is_kept)
+            && let Err(error) = ide_core::atomic_write::remove(&runs.join(id).join("inbox.json"))
+        {
+            ide_core::diag::report("forgetting the entries of an automation", error);
+        }
     }
 
     /// Keeps how `run` ended; the automation's name where that was one failure too many, which switched it off.

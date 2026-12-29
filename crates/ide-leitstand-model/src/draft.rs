@@ -12,6 +12,7 @@ use ide_factory::intake::{IssueOrigin, task_list};
 use ide_factory::options::{Attachment, Flow, NewOrder, OptionProblem, RiskChoice, SheetCheck, check_new_order};
 use ide_factory::release::{IssueRelease, ReleaseHow};
 use ide_factory::routing::{Agent, AgentStatus, Capabilities, RankEntry, Readiness, vendors_differ};
+use ide_factory::services::OrderServices;
 use ide_factory::station::{RiskClass, Role, Stage};
 use ide_factory::workflow::rules::Rules;
 use serde::{Deserialize, Serialize};
@@ -311,6 +312,9 @@ pub struct Draft {
     issue: Option<IssueOrigin>,
     #[serde(default)]
     files: Vec<DraftFile>,
+    /// The connected services a single agent's order reads; kept while the user looks at another course.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    services: Option<OrderServices>,
 }
 
 impl Draft {
@@ -437,6 +441,49 @@ impl Draft {
         self.skip = skip;
     }
 
+    /// The connected services chosen for it, on whatever course.
+    pub fn services(&self) -> Option<&OrderServices> {
+        self.services.as_ref()
+    }
+
+    /// Takes the connected services as chosen now, which the user has not agreed to yet; none without any action.
+    pub fn set_services(&mut self, services: Option<OrderServices>) {
+        self.services = super::services::chosen(services);
+    }
+
+    /// The draft with the server's mark of what the user agreed to, or with none.
+    #[must_use]
+    pub fn agreed(mut self, mark: &str) -> Draft {
+        if let Some(services) = &mut self.services {
+            mark.clone_into(&mut services.agreed);
+        }
+        self
+    }
+
+    /// The services an order of it under `cx` names: only a single agent's.
+    pub fn services_for(&self, cx: &DraftContext) -> Option<&OrderServices> {
+        self.services.as_ref().filter(|_| self.flow(cx) == Flow::Single)
+    }
+
+    /// The agents that will run it under `cx`, as [`DraftContext::chain`] names them.
+    pub fn chain(&self, cx: &DraftContext) -> Option<String> {
+        let Some(services) = self.services_for(cx) else {
+            return cx.chain(self.flow(cx));
+        };
+        let builder = tf("Builder {}", &[&super::services::agent_title(&services.agent)]);
+        Some(format!("{builder} → {}", t("ohne Prüfer")))
+    }
+
+    /// The draft with the issue `kept`, the same draft as the folder keeps it, came from: a client that leaves it out
+    /// makes no text the user's own.
+    #[must_use]
+    pub fn with_origin_of(mut self, kept: Option<&Draft>) -> Draft {
+        if self.issue.is_none() {
+            self.issue = kept.and_then(|kept| kept.issue.clone());
+        }
+        self
+    }
+
     pub fn set_flow(&mut self, flow: Flow) {
         self.single = flow == Flow::Single;
         self.flow = Some(if self.single { Flow::Direct } else { flow });
@@ -482,6 +529,8 @@ impl Draft {
             flow: self.flow(cx),
             attachments,
             automation: None,
+            services: self.services_for(cx).cloned().map(Box::new),
+            elsewhere: None,
         }
     }
 
@@ -532,7 +581,11 @@ impl Draft {
         if pdfs.is_empty() {
             return None;
         }
-        let blind = cx.pdf_blind(self.flow(cx));
+        let blind = match self.services_for(cx) {
+            Some(services) if services.agent == "claude" => Vec::new(),
+            Some(services) => vec![super::services::agent_title(&services.agent)],
+            None => cx.pdf_blind(self.flow(cx)),
+        };
         (!blind.is_empty()).then(|| {
             tf(
                 "„{}“ geht so nicht mit: {} kann keine PDFs lesen.",

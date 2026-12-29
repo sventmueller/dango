@@ -331,7 +331,7 @@ impl Tab {
 }
 
 /// A new id: 128 random bits in hex.
-pub(crate) fn new_id() -> String {
+pub fn new_id() -> String {
     let mut bytes = [0_u8; 16];
     if let Err(error) = getrandom::fill(&mut bytes) {
         ide_core::diag::report("server", format!("no random bytes for a workspace id: {error}"));

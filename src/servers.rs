@@ -12,7 +12,7 @@ use std::sync::Arc;
 use ide_core::explain::Explained;
 use ide_remote::{Connection, Target};
 use ide_server::Client;
-use ide_servers::added::{self, Lost};
+use ide_servers::added::{self, Kept, Lost};
 use ide_servers::connect::{self, Heard};
 use ide_wire::{Call, NewWorkspace, Reply, WorkspaceEntry};
 use splat_i18n::t;
@@ -21,7 +21,7 @@ use crate::window::AppContext;
 use crate::window::Back;
 use crate::window::WindowController;
 
-pub(crate) use open::{create_in, open_entry};
+pub(crate) use open::{create_in, open_entry, pick_folder};
 
 fn keep(cx: &AppContext) {
     if let Err(error) = added::store(cx.servers()) {
@@ -32,7 +32,7 @@ fn keep(cx: &AppContext) {
 /// Connects the servers the user added, as the app starts.
 pub(crate) fn launched(cx: &AppContext) {
     for kept in added::stored() {
-        attach(cx, kept.target);
+        attach(cx, kept);
     }
 }
 
@@ -62,7 +62,7 @@ pub(crate) fn add(cx: &AppContext, target: Target) {
     if cx.servers().target(&target.account()).is_some() {
         return;
     }
-    attach(cx, target);
+    attach(cx, Kept { target, server: None });
     keep(cx);
 }
 
@@ -70,14 +70,17 @@ pub(crate) fn add(cx: &AppContext, target: Target) {
 pub(crate) fn remove(cx: &AppContext, key: &str) {
     cx.servers().remove(key);
     keep(cx);
+    if let Some(parts) = cx.server().hears.get() {
+        parts.added_changed(cx, key);
+    }
     crate::companion::grant::removed(cx, key);
     ide_ui_settings::forget_kept(cx.settings(), key);
     crate::server_workspaces::refresh_panels(cx);
 }
 
-fn attach(cx: &AppContext, target: Target) {
-    let key = target.account();
-    cx.servers().attach(target.clone());
+fn attach(cx: &AppContext, kept: Kept) {
+    let (key, target) = (kept.target.account(), kept.target.clone());
+    cx.servers().attach(kept);
     let connection = cx.remotes().connection_to(&target);
     start(cx.back(), key, connection);
     crate::server_workspaces::refresh_panels(cx);
@@ -89,7 +92,7 @@ fn start(back: Back, key: String, connection: Arc<Connection>) {
         let client = connect::reach(&connection, ide_ui_remote::carried_server, ide_product::VERSION)
             .map(|client| hear(client, &back, &key));
         ide_core::main_thread::main_soon(move || {
-            back.with(|cx| reached(cx, &key, client.map(Arc::new)));
+            back.with(|cx| reached(cx, &key, client));
         });
     });
     if let Err(error) = spawned {
@@ -97,15 +100,38 @@ fn start(back: Back, key: String, connection: Arc<Connection>) {
     }
 }
 
-/// Has `client` tell the app when the list of server `key` changed or the connection ended, after which the app tries
-/// again a while later.
-fn hear(client: Client, back: &Back, key: &str) -> Client {
+/// Connects server `key` anew beside the connection it has, which gives way: a server says only at the beginning what it
+/// offers.
+pub(crate) fn renew(cx: &AppContext, key: &str) {
+    if let Some(target) = cx.servers().target(key) {
+        start(cx.back(), key.to_owned(), cx.remotes().connection_to(&target));
+    }
+}
+
+/// Keeps the id by which other servers know server `key`.
+pub(crate) fn know(cx: &AppContext, key: &str, id: &str) {
+    if cx.servers().know(key, id) {
+        keep(cx);
+    }
+}
+
+/// Has `client` tell the app when the list of server `key` or something of an add-on changed, or the connection ended,
+/// after which the app tries again a while later.
+fn hear(client: Client, back: &Back, key: &str) -> Arc<Client> {
     let (back, key) = (back.clone(), key.to_owned());
+    let client = Arc::new(client);
+    let own = Arc::downgrade(&client);
     connect::listen(&client, move |heard| {
-        let (back, key) = (back.clone(), key.clone());
+        let (back, key, own) = (back.clone(), key.clone(), own.clone());
         ide_core::main_thread::main_soon(move || {
             back.with(|cx| match heard {
                 Heard::ListChanged => crate::server_workspaces::read_added(cx, &key),
+                Heard::Addon(event) => {
+                    if let Some(parts) = cx.server().hears.get() {
+                        parts.added_heard(cx, &key, &event);
+                    }
+                }
+                Heard::Ended if cx.servers().is_replaced(&key, &own) => {}
                 Heard::Ended => reached(
                     cx,
                     &key,
@@ -132,6 +158,9 @@ fn reached(cx: &AppContext, key: &str, client: Result<Arc<Client>, Lost>) {
         });
     }
     crate::server_workspaces::refresh_panels(cx);
+    if let Some(parts) = cx.server().hears.get() {
+        parts.added_changed(cx, key);
+    }
 }
 
 /// Connects server `key` once more, if it is still added and not connected.

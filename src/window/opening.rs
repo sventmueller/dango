@@ -27,7 +27,7 @@ impl WindowController {
         let existing = match &project {
             Some(path) => open
                 .find(|w| w.folder().project().as_deref() == Some(path))
-                .or_else(|| open.find(|w| w.folder().project().is_none())),
+                .or_else(|| open.find(|w| w.folder().project().is_none() && !w.workspace().is_central())),
             None => None,
         };
         if let Some(controller) = existing {
@@ -122,6 +122,20 @@ impl WindowController {
         mtm: MainThreadMarker,
         project: Option<PathBuf>,
     ) -> Retained<WindowController> {
+        WindowController::build(cx, mtm, project, workspaces::State::default())
+    }
+
+    /// The window of the central workspace, which does not show yet, with its fixed tab.
+    pub(super) fn new_central(cx: &Rc<AppContext>, mtm: MainThreadMarker) -> Retained<WindowController> {
+        WindowController::build(cx, mtm, None, workspaces::State::central())
+    }
+
+    fn build(
+        cx: &Rc<AppContext>,
+        mtm: MainThreadMarker,
+        project: Option<PathBuf>,
+        workspace: workspaces::State,
+    ) -> Retained<WindowController> {
         let ivars = Ivars {
             id: WindowId::new(cx.windows().next_id()),
             used: Cell::new(0),
@@ -134,7 +148,7 @@ impl WindowController {
             notice: notice::Notice::default(),
             closing: ide_window_model::closing::Closing::default(),
             ticks: ticks::Ticks::default(),
-            workspace: workspaces::State::default(),
+            workspace,
             welcome: welcome::State::default(),
             accounts: account_menu::AccountMenu::new(cx, mtm),
             commands: commands::Targets::default(),
@@ -153,13 +167,23 @@ impl WindowController {
             this.sidebar().set_saved_panel_width(sidebar);
             this.inspector().set_saved(inspector_shown, inspector);
         }
+        if this.workspace().is_central() {
+            this.inspector().begin_central(&tab);
+        }
         this.tabs().make_current(&tab);
+        if this.workspace().is_central() {
+            this.sidebar().leave_out_symbols(&activity_bar::hidden());
+        }
         this.sidebar()
             .show_panel(sidebar::first_shown(sidebar.panel, &activity_bar::hidden()));
         if !sidebar.open {
             this.sidebar().set_panel_open(false);
         }
-        welcome::open(&this);
+        if this.workspace().is_central() {
+            this.workspace().open_fixed();
+        } else {
+            welcome::open(&this);
+        }
         // The window's parts reach it by id from the moment they attach to its folder, which `load_project` starts.
         this.context().windows().insert(this.id().get(), this.clone());
         this.folder().load_project();

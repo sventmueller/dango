@@ -59,12 +59,14 @@ impl Record {
 
 /// Writes `waiting` as it stands into `dir`; whether the disk holds it so now.
 pub(super) fn store(dir: Option<&Path>, waiting: &mut Waiting) -> bool {
+    waiting.settle();
     let Some(dir) = dir else {
         waiting.disk.wrote();
         return true;
     };
     match write(dir, waiting) {
         Ok(()) => {
+            waiting.ahead = None;
             waiting.disk.wrote();
             true
         }
@@ -110,7 +112,7 @@ pub(super) struct Left {
 }
 
 impl Left {
-    fn of(waiting: &Waiting) -> Left {
+    pub(super) fn of(waiting: &Waiting) -> Left {
         Left {
             file: waiting.file.clone(),
             order: waiting.head.order,
@@ -256,6 +258,8 @@ fn read(dir: &Path, file: &Path) -> Option<Waiting> {
             false => Delivery::Resting { asker: None },
         },
         disk,
+        ahead: None,
+        noting: None,
         stray: false,
     })
 }

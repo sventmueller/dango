@@ -1,6 +1,6 @@
 //! Agents that lead agents, and the orders of the Software Factory.
 
-use super::{Group, Kind, THREAD, Tool, WORKSPACE, needs, tool};
+use super::{Group, Kind, THREAD, Tool, WORKSPACE, needs, takes, tool};
 
 pub(super) const TOOLS: &[Tool] = &[
     tool(
@@ -55,12 +55,25 @@ pub(super) const TOOLS: &[Tool] = &[
         "new_order",
         Group::Agents,
         "Put a work order into the Software Factory, which plans, builds and checks it in a worktree of its own; the \
-         user accepts the result.",
+         user accepts the result. With `services`, one agent alone works on it in a closed environment and may read these \
+         connected services; the user has to agree first.",
         &[
             needs(
                 "text",
                 Kind::Text,
                 "What it should achieve and how to tell; the first line is its title.",
+            ),
+            takes(
+                "services",
+                Kind::Texts,
+                "Actions the order may read with, each as `connection/action` from `find_connector_tools`; only ones \
+                 that read and take no free text.",
+            ),
+            takes("agent", Kind::Text, "With `services`: claude, codex or opencode."),
+            takes(
+                "model",
+                Kind::Text,
+                "With `services`: the id of a model of the server; leave it out to hear which there are.",
             ),
             WORKSPACE,
         ],

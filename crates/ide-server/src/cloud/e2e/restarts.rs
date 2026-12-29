@@ -70,6 +70,7 @@ impl World {
             key: None,
             actor: ide_thread::actor::Actor::of(ide_thread::actor::PHONE),
             sent: None,
+            spoken: false,
         };
         super::super::prompt_lines::noting(hub, &identity.ids(), &agents, noted, || {
             super::super::commands::carry_out_keyed(hub, &identity, &agents, &command.action, images, &by)

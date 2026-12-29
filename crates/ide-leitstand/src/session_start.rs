@@ -26,6 +26,8 @@ pub(super) enum Program {
     Codex(PathBuf, Vec<String>),
     /// The own agent with what its thread starts with.
     Own(Box<ide_agent::Config>),
+    /// The agent of an order that reads connected services, run in bounds of its own.
+    Limited(std::sync::Arc<dyn ide_session::turns::Turns>),
     /// The scripted session of the self-test.
     #[cfg(feature = "selftest")]
     Script(ide_session::Script),

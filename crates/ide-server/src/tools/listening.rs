@@ -11,9 +11,9 @@ use std::time::Duration;
 use ide_agent_core::language::Cancellation;
 use ide_core::LockRepairing;
 use ide_core::settings::Settings;
-use ide_mcp::catalog::{self, Tool};
+use ide_mcp::catalog;
 use ide_mcp::harness::Harness;
-use ide_mcp::link::{Answer, Asked, Hello, Outcome, Reason, Told, What, endpoint, read_line, write_line};
+use ide_mcp::link::{Answer, Asked, CHANGED, Hello, Outcome, Reason, Told, What, endpoint, read_line, write_line};
 use ide_mcp::place::Place;
 use ide_mcp::settings::TOOLS;
 use ide_server_common::seats::{Seat, Seats};
@@ -48,6 +48,8 @@ struct Line {
     answers: Answers,
     running: Running,
     calls: Arc<Seats>,
+    /// Tells the agent that its tools changed, as long as it is connected.
+    _changes: crate::tool_book::Change,
 }
 
 /// The way of the answers back to the agent.
@@ -134,6 +136,17 @@ fn serve(hub: &Weak<Hub>, stream: UnixStream, calls: Arc<Seats>) -> std::io::Res
                 }
             }
         })?;
+    let changes: crate::tool_book::Change = {
+        let sender = sender.clone();
+        Arc::new(move || {
+            let answer = Answer::Tools(Vec::new());
+            // One that reads nothing now or is gone lists the tools when it needs them.
+            drop(sender.try_send(Told { id: CHANGED, answer }));
+        })
+    };
+    if let Some(hub) = hub.upgrade() {
+        hub.tool_server().hear_changes(&changes);
+    }
     let line = Line {
         hub: hub.clone(),
         hello: Arc::new(hello),
@@ -142,6 +155,7 @@ fn serve(hub: &Weak<Hub>, stream: UnixStream, calls: Arc<Seats>) -> std::io::Res
             sender,
             stream: Arc::new(ends),
         },
+        _changes: changes,
         running: Running::default(),
         calls,
     };
@@ -169,7 +183,8 @@ impl Line {
                 let settings = Settings::load_user();
                 let on = self.is_on(&settings);
                 let tools = catalog::offered(super::offered(&settings)).filter(|_| on);
-                let answer = Answer::Tools(tools.map(Tool::listed).collect());
+                let known = self.known().filter(|_| on);
+                let answer = Answer::Tools(tools.map(|tool| tool.listed_knowing(known.as_deref())).collect());
                 self.answers.send(Told { id, answer });
             }
             What::Cancel => {
@@ -184,6 +199,12 @@ impl Line {
                 }
             }
         }
+    }
+
+    /// What the agent is told of the services connected for it.
+    fn known(&self) -> Option<String> {
+        let starter = self.starter.as_deref().ok()?;
+        super::connectors::known(&*self.hub.upgrade()?, &self.hello, starter)
     }
 
     /// Whether the user left the tools on for this agent. The program looks too, but anyone can speak to the socket.

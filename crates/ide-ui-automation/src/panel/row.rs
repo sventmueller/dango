@@ -23,6 +23,9 @@ fn symbol(look: Look) -> (&'static str, &'static str, Retained<NSColor>) {
         Look::Acceptance => ("checkmark.circle.badge.questionmark", t("Zur Abnahme"), paint::orange()),
         Look::Finding => ("lightbulb", t("Befund"), paint::accent()),
         Look::Failure => ("xmark.octagon", t("Fehlgeschlagen"), paint::red()),
+        Look::SignIn => ("person.badge.key", t("Anmeldung nötig"), paint::orange()),
+        Look::Unclear => ("questionmark.circle", t("Unklar"), paint::orange()),
+        Look::Waits => ("hand.raised", crate::model::waits(), paint::orange()),
         Look::Issue => ("smallcircle.filled.circle", t("Issue"), paint::orange()),
         Look::Running => ("play.circle.fill", t("Läuft"), paint::green()),
         Look::On => ("clock", t("Eingeschaltet"), paint::text_muted()),
@@ -67,6 +70,17 @@ pub(super) fn view(owner: &AutomationPanel, line: &Line, place: usize) -> Retain
         switch.setTag(isize::try_from(place).unwrap_or(-1));
         set_label(&switch, Some(&line.title));
         row.addView_inGravity(&switch, NSStackViewGravity::Trailing);
+    }
+    let offer = match (&line.subject, line.look) {
+        (Subject::Agree(_), _) => Some((t("Bestätigen …"), sel!(ideAutomationAgree:))),
+        (Subject::Need { .. }, Look::SignIn) => Some((t("Anmelden …"), sel!(ideAutomationServices:))),
+        _ => None,
+    };
+    if let Some((words, action)) = offer {
+        let button = build::small_button(mtm, words, owner, action);
+        button.setTag(isize::try_from(place).unwrap_or(-1));
+        set_label(&button, Some(&format!("{words}: {}", line.title)));
+        row.addView_inGravity(&button, NSStackViewGravity::Trailing);
     }
     row.setEdgeInsets(build::insets(0.0, 0.0, 0.0, style::space::S));
     activate([icon.widthAnchor().constraintEqualToConstant(ui_size::scaled(18.0))]);

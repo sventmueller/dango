@@ -9,7 +9,7 @@
 
 use std::cell::RefCell;
 use std::collections::VecDeque;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
 use ide_layout::{Editor, Layout, Tab, Untitled, Welcome, WindowTab};
@@ -65,7 +65,8 @@ pub(crate) type Opener<'a> = dyn FnMut(&WindowController, Document) -> bool + 'a
 
 /// Saves the window tabs of `controller`'s window for its folder; a window without a folder keeps nothing.
 pub(crate) fn save(controller: &WindowController) {
-    let Some(root) = controller.folder().project_root() else {
+    let central = || controller.workspace().is_central().then(central_root);
+    let Some(root) = controller.folder().project_root().or_else(central) else {
         return;
     };
     if !controller.ivars().closing.keeps_layout() || controller.context().session().is_quitting() {
@@ -86,6 +87,30 @@ pub(crate) fn save(controller: &WindowController) {
         .context()
         .session()
         .write_soon("saving the window tabs", move || ide_layout::save(&root, &layout));
+}
+
+/// What the layout of the central workspace, which has no folder, goes by.
+fn central_root() -> PathBuf {
+    ide_core::paths::data_dir().join("central")
+}
+
+/// Opens the tabs the central workspace had beside its fixed one, each as a tab of its own.
+pub(super) fn restore_central(controller: &WindowController) {
+    let root = central_root();
+    let Some(layout) = ide_layout::load(&root) else { return };
+    let mut front = controller.tabs().selected();
+    let documents = controller.context().beyond().documents;
+    for (index, tab) in layout.tabs.iter().enumerate() {
+        for document in tab.documents() {
+            let opened = documents.reopen(controller, document, &root, false) == Some(true);
+            if opened && layout.selected == Some(index) {
+                front = controller.tabs().selected();
+            }
+        }
+    }
+    if let Some(front) = front {
+        controller.tabs().select(front);
+    }
 }
 
 /// How the document `id` opens again, if it can.

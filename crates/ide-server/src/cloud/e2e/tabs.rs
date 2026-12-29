@@ -20,6 +20,7 @@ impl World {
             id: id.to_owned(),
             sent: self.now(),
             action,
+            spoken: false,
         };
         let answered = self.server().direct(&command);
         (command, answered)
@@ -93,6 +94,7 @@ fn a_new_thread_cut_off_while_it_starts_opens_one_tab_and_sends_its_prompt_once(
         id: "n-early".into(),
         sent: world.now(),
         action: new_thread(&shown, "opened after the restart"),
+        spoken: false,
     };
     let once = world.server().hub.companion().once();
     once.begin(
@@ -113,6 +115,7 @@ fn a_new_thread_cut_off_while_it_starts_opens_one_tab_and_sends_its_prompt_once(
         id: "n-started".into(),
         sent: world.now(),
         action: new_thread(&shown, "sent into the started tab"),
+        spoken: false,
     };
     let once = world.server().hub.companion().once();
     once.begin(
@@ -272,6 +275,7 @@ fn a_mode_switch_the_restart_cut_off_stays_unclear_and_starts_nothing_in_it() {
             session: world.tab_id(&tab.id),
             mode: "plan".into(),
         },
+        spoken: false,
     };
     let once = world.server().hub.companion().once();
     once.begin(

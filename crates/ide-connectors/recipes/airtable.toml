@@ -1,0 +1,58 @@
+id = "airtable"
+name = "Airtable"
+address = "https://mcp.airtable.com/mcp"
+topic = "data"
+purpose = "bases, tables and records"
+sign_in = "oauth"
+scopes = ["data.records:read", "data.records:write", "schema.bases:read", "schema.bases:write", "data.recordComments:read", "data.recordComments:write", "workspacesAndBases:read"]
+cost = "account"
+
+[actions]
+build_custom_element = { class = "write", private = true, foreign = true }
+create_automation = { class = "write", private = true, foreign = true }
+create_base = { class = "write", private = true, foreign = true }
+create_custom_element = { class = "write", private = true, foreign = true }
+create_field = { class = "write", private = true, foreign = true }
+create_interface = { class = "write", private = true, foreign = true }
+create_page = { class = "write", private = true, foreign = true }
+create_records_for_table = { class = "write", private = true, foreign = true }
+create_table = { class = "write", private = true, foreign = true }
+delete_automation = { class = "delete", private = true, foreign = true }
+delete_interface = { class = "delete", private = true, foreign = true }
+delete_page = { class = "delete", private = true, foreign = true }
+delete_records_for_table = { class = "delete", private = true, foreign = true }
+delete_table = { class = "delete", private = true, foreign = true }
+describe_custom_element = { class = "read", private = true }
+describe_page_element = { class = "read" }
+describe_page_type = { class = "read" }
+display_records_for_table = { class = "read", private = true, foreign = true }
+fetch_automation_input_data = { class = "read", private = true }
+get_automation = { class = "read", private = true }
+get_create_automation_instructions = { class = "read" }
+get_custom_element_documentation = { class = "read" }
+get_form_schema = { class = "read", private = true }
+get_page_layout = { class = "read", private = true }
+get_record_for_page = { class = "read", private = true, foreign = true }
+get_table_schema = { class = "read", private = true }
+list_automations = { class = "read", private = true }
+list_bases = { class = "read", private = true }
+list_external_accounts = { class = "read", private = true }
+list_pages_for_base = { class = "read", private = true }
+list_permission_sets = { class = "read", private = true }
+list_records_for_page = { class = "read", private = true, foreign = true }
+list_records_for_table = { class = "read", private = true, foreign = true }
+list_tables_for_base = { class = "read", private = true }
+list_views_for_table = { class = "read", private = true }
+list_workspaces = { class = "read", private = true }
+revert_action = { class = "write", private = true, foreign = true }
+search_bases = { class = "read", private = true }
+search_candidate_linked_records = { class = "read", private = true, foreign = true }
+search_records = { class = "read", private = true, foreign = true }
+submit_form = { class = "write", private = true, foreign = true }
+test_automation_webhook_trigger = { class = "write", private = true, foreign = true }
+update_automation = { class = "write", private = true, foreign = true }
+update_custom_element_config = { class = "write", private = true, foreign = true }
+update_field = { class = "write", private = true, foreign = true }
+update_page = { class = "write", private = true, foreign = true }
+update_records_for_table = { class = "write", private = true, foreign = true }
+update_table = { class = "write", private = true, foreign = true }

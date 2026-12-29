@@ -4,6 +4,8 @@ use serde_json::{Value, json};
 
 use super::*;
 
+mod hub;
+
 /// A loudspeaker that plays until a test says it is done, and writes down what it was told.
 #[derive(Default)]
 struct Loud {
@@ -62,9 +64,13 @@ struct Scene {
 impl Scene {
     /// A conversation the server just configured.
     fn begun() -> Scene {
+        Scene::begun_in(Room::App)
+    }
+
+    fn begun_in(room: Room) -> Scene {
         let now = Instant::now();
         let mut scene = Scene {
-            conversation: Conversation::new(now),
+            conversation: Conversation::new(now, room),
             loud: Loud::default(),
             now,
         };
@@ -110,7 +116,7 @@ impl Scene {
 
     /// The model speaks answer `item`, which plays on.
     fn speaks(&mut self, item: &str) -> Vec<String> {
-        self.hears(Event::ResponseStarted);
+        self.hears(Event::ResponseStarted("r".into()));
         self.hears(Event::Audio {
             item: item.to_owned(),
             samples: vec![0; 24_000],
@@ -123,7 +129,7 @@ impl Scene {
         self.speaks("answer");
         self.hears(done(Vec::new()));
         self.loud.playing.set(false);
-        self.conversation.drained(self.now);
+        self.conversation.drained(&self.loud, self.now);
         self.loud.told();
         self.short();
     }
@@ -138,6 +144,8 @@ fn short(step: &Step) -> String {
         Step::OpenMicrophone => "open".to_owned(),
         Step::Show(phase) => format!("{phase:?}"),
         Step::Run(call) => format!("run {}", call.id),
+        Step::Decide(decision) => format!("decide {decision:?}"),
+        Step::Look(after) => format!("look {after}"),
         Step::Watch(id) => format!("watch {id}"),
         Step::Later(_, timer) => match timer {
             Timer::Transcript(item) => format!("later Transcript {item}"),
@@ -159,6 +167,7 @@ fn done(calls: Vec<Call>) -> Event {
         calls,
         usage: Usage::default(),
         cancelled: false,
+        whole: true,
     }
 }
 
@@ -331,7 +340,7 @@ fn a_yes_waits_for_what_the_user_said_since_and_may_be_taken_back() {
 fn calls_of_an_answer_the_user_cut_off_are_not_carried_out() {
     let mut scene = Scene::begun();
     scene.says("a", "Was ist neu?");
-    scene.hears(Event::ResponseStarted);
+    scene.hears(Event::ResponseStarted("r".into()));
     scene.says("b", "Stopp!");
     let calls = scene.hears(done(vec![call("c1", "stop")]));
     assert!(!calls.contains(&"run c1".to_owned()), "{calls:?}");
@@ -392,7 +401,7 @@ fn an_error_ends_only_a_conversation_that_cannot_go_on() {
     assert_eq!(scene.hears(error(false, "invalid_api_key")), ["end Failed no"]);
 
     let mut fresh = Scene {
-        conversation: Conversation::new(Instant::now()),
+        conversation: Conversation::new(Instant::now(), Room::App),
         loud: Loud::default(),
         now: Instant::now(),
     };

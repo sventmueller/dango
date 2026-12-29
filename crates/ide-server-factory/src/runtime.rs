@@ -142,6 +142,23 @@ impl crate::Factory for Port {
         });
     }
 
+    fn running_or_open(&self, answer: Box<dyn FnOnce(Vec<String>) + Send>) {
+        let factory = Arc::clone(&self.0);
+        ide_core::main_thread::main_soon(move || {
+            let running = MainThread::new()
+                .and_then(|mtm| factory.get(mtm).upgrade())
+                .map(|factory| {
+                    let mut names = factory.running();
+                    names.extend(factory.leitstand.open_with(&ide_factory::routing::Agent::Codex));
+                    names.sort();
+                    names.dedup();
+                    names
+                })
+                .unwrap_or_default();
+            answer(running);
+        });
+    }
+
     fn running_in(&self, root: PathBuf, answer: Box<dyn FnOnce(Vec<String>) + Send>) {
         let factory = Arc::clone(&self.0);
         ide_core::main_thread::main_soon(move || {

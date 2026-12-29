@@ -37,6 +37,12 @@ pub enum TabKind {
     Order,
     /// What a server runs by a schedule, with its runs.
     Automation,
+    /// What waits, runs and comes next in every project, in a tab the user cannot close.
+    Overview,
+    /// A mail, message or entry an agent wrote for the user to read, change and send.
+    Draft,
+    /// The threads and orders of every project.
+    Tasks,
 }
 
 impl TabKind {
@@ -56,6 +62,9 @@ impl TabKind {
             TabKind::Leitstand => crate::util::FACTORY_SYMBOL,
             TabKind::Order => "wrench.and.screwdriver",
             TabKind::Automation => "clock.arrow.2.circlepath",
+            TabKind::Overview => "tray",
+            TabKind::Draft => "envelope",
+            TabKind::Tasks => "checklist",
         }
     }
 }

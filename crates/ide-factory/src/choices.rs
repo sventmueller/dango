@@ -91,6 +91,21 @@ pub struct NewOrder {
     /// The automation that asked for it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub automation: Option<String>,
+    /// The connected services a single agent's order reads.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub services: Option<Box<crate::services::OrderServices>>,
+    /// The other server it came from.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub elsewhere: Option<Box<Elsewhere>>,
+}
+
+/// The server of the user's that asked for an order, under its own id of it. The order's text is foreign, and its agent
+/// works in a closed environment without any connected service.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Elsewhere {
+    pub server: String,
+    pub name: String,
+    pub id: String,
 }
 
 named_fields! {

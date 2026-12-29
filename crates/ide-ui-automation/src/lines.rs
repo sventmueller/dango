@@ -16,6 +16,8 @@ pub enum Subject {
         automation: String,
         started: u64,
     },
+    /// The automation with this id does nothing until the user agrees to it.
+    Agree(String),
     /// The issue at this page, which waits for its release.
     Issue(String),
     /// The automation with this id.
@@ -32,6 +34,9 @@ pub enum Look {
     Acceptance,
     Finding,
     Failure,
+    SignIn,
+    Unclear,
+    Waits,
     Issue,
     Running,
     On,
@@ -67,7 +72,10 @@ impl Line {
 
     /// Whether it waits for the user.
     pub fn is_open(&self) -> bool {
-        matches!(self.subject, Subject::Need { .. } | Subject::Issue(_))
+        matches!(
+            self.subject,
+            Subject::Need { .. } | Subject::Agree(_) | Subject::Issue(_)
+        )
     }
 }
 
@@ -81,6 +89,8 @@ fn look_of(run: &Run) -> Look {
         Some(Need::Question) => Look::Question,
         Some(Need::Acceptance) => Look::Acceptance,
         Some(Need::Failure) => Look::Failure,
+        Some(Need::SignIn) => Look::SignIn,
+        Some(Need::Unclear) => Look::Unclear,
         Some(Need::Finding | Need::Unknown) | None => Look::Finding,
     }
 }
@@ -113,7 +123,15 @@ pub fn lines(listed: &AutomationList, project: &ProjectOrders, workspace: &str, 
         detail: (issue.why.clone()).unwrap_or_else(|| t("Wartet auf Freigabe durch einen Maintainer").to_owned()),
         on: None,
     });
-    let inbox: Vec<Line> = needs.into_iter().map(|(_, line)| line).chain(issues).collect();
+    let waiting = own().filter(|entry| entry.waits).map(|entry| Line {
+        subject: Subject::Agree(entry.automation.id.clone()),
+        look: Look::Waits,
+        title: entry.automation.name.clone(),
+        detail: model::waits().to_owned(),
+        on: None,
+    });
+    let needs = needs.into_iter().map(|(_, line)| line);
+    let inbox: Vec<Line> = waiting.chain(needs).chain(issues).collect();
     let mut rows = Vec::new();
     if !inbox.is_empty() {
         rows.push(Line::heading(t("Wartet auf dich")));
@@ -126,6 +144,7 @@ pub fn lines(listed: &AutomationList, project: &ProjectOrders, workspace: &str, 
                 subject: Subject::Automation(entry.automation.id.clone()),
                 look: match (running, entry.automation.on) {
                     (true, _) => Look::Running,
+                    (false, true) if entry.waits => Look::Waits,
                     (false, true) => Look::On,
                     (false, false) => Look::Off,
                 },
@@ -184,6 +203,8 @@ mod tests {
             last: None,
             gave_up: false,
             needs: Vec::new(),
+            waits: false,
+            mark: None,
         }
     }
 
@@ -238,7 +259,23 @@ mod tests {
         );
         assert_eq!((rows[1].look, rows[2].look), (Look::Failure, Look::Acceptance));
         assert_eq!(rows[1].detail, "no disk");
+        let look = |need| {
+            look_of(&Run {
+                need: Some(need),
+                ..Run::started(1)
+            })
+        };
+        assert_eq!((look(Need::SignIn), look(Need::Unclear)), (Look::SignIn, Look::Unclear));
         assert_eq!(status(&rows), Some("3 warten auf dich".into()));
+
+        listed.automations[0].waits = true;
+        let asked = lines(&listed, &project, "w", &words);
+        assert_eq!(
+            (&asked[1].subject, asked[1].look),
+            (&Subject::Agree("b".into()), Look::Waits)
+        );
+        assert_eq!(status(&asked), Some("4 warten auf dich".into()));
+        listed.automations[0].waits = false;
 
         let selected = rows[5].subject.clone();
         let cleared = rows[1].subject.clone();

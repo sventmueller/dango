@@ -234,7 +234,7 @@ fn carry(
 }
 
 /// The document of the tab `local` in `controller`'s window, also of one opened since the plan was made.
-fn document_of(cx: &AppContext, controller: &WindowController, local: &Local) -> Option<TabId> {
+pub(super) fn document_of(cx: &AppContext, controller: &WindowController, local: &Local) -> Option<TabId> {
     match local {
         Local::Agent(thread) => (ide_ui_agent::of_workspace(cx.agent(), controller).into_iter())
             .find(|agent| agent.thread_id().to_string() == *thread)

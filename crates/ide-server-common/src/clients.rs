@@ -3,7 +3,7 @@
 
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Arc, Mutex, MutexGuard};
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
 use std::time::Duration;
 
 use ide_core::LockIgnoringPoison;
@@ -13,6 +13,9 @@ use crate::origin::Origin;
 
 /// Who hears a client's answer, `None` when none came.
 pub type Heard = Box<dyn FnOnce(Option<Content>) + Send>;
+
+/// Hears what every client is told.
+type Listener = Box<dyn Fn(&Event) + Send + Sync>;
 
 /// One connected client.
 pub trait Client: Send + Sync {
@@ -40,6 +43,7 @@ pub trait Client: Send + Sync {
 pub struct Clients {
     connected: Mutex<HashMap<u64, Arc<dyn Client>>>,
     next: AtomicU64,
+    listener: OnceLock<Listener>,
 }
 
 impl Default for Clients {
@@ -47,6 +51,7 @@ impl Default for Clients {
         Clients {
             connected: Mutex::default(),
             next: AtomicU64::new(1),
+            listener: OnceLock::new(),
         }
     }
 }
@@ -86,15 +91,35 @@ impl Clients {
 
     /// The clients that show the user's windows, the newest first.
     pub fn with_windows(&self) -> Vec<Arc<dyn Client>> {
-        let mut macs: Vec<(u64, Arc<dyn Client>)> = (self.lock().iter())
-            .filter(|(_, client)| client.has_windows())
-            .map(|(id, client)| (*id, Arc::clone(client)))
-            .collect();
-        macs.sort_by_key(|(id, _)| std::cmp::Reverse(*id));
+        let macs = self.with_windows_by_id();
         macs.into_iter().map(|(_, client)| client).collect()
     }
 
+    /// As [`Clients::with_windows`], each with the number of its connection.
+    pub fn with_windows_by_id(&self) -> Vec<(u64, Arc<dyn Client>)> {
+        let mut macs = self.by_id();
+        macs.retain(|(_, client)| client.has_windows());
+        macs
+    }
+
+    /// Every client with the number of its connection, the newest first.
+    pub fn by_id(&self) -> Vec<(u64, Arc<dyn Client>)> {
+        let mut clients: Vec<(u64, Arc<dyn Client>)> = (self.lock().iter())
+            .map(|(id, client)| (*id, Arc::clone(client)))
+            .collect();
+        clients.sort_by_key(|(id, _)| std::cmp::Reverse(*id));
+        clients
+    }
+
+    /// Has `listener` hear every event of [`Clients::broadcast`], whether or not a client is there; only the first counts.
+    pub fn on_broadcast(&self, listener: impl Fn(&Event) + Send + Sync + 'static) {
+        let _ = self.listener.set(Box::new(listener));
+    }
+
     pub fn broadcast(&self, event: &Event) {
+        if let Some(listener) = self.listener.get() {
+            listener(event);
+        }
         let clients: Vec<Arc<dyn Client>> = self.lock().values().cloned().collect();
         for client in clients {
             client.send_event(event.clone());

@@ -5,6 +5,8 @@
 pub(crate) mod heard;
 pub(crate) mod house;
 pub(crate) mod leitstand;
+#[cfg(feature = "selftest")]
+pub(crate) mod mac_sources;
 pub(crate) mod panels;
 pub(crate) mod reach;
 pub(crate) mod records;

@@ -20,16 +20,8 @@ CLAUDE.md
 # Crash inputs that `cargo xtask fuzz` found; each becomes a regression test before it is deleted.
 /fuzz/*/artifacts/
 
-# Project decisions and their references are versioned. Other notes stay local.
-/docs/*
-!/docs/plan.md
-!/docs/phase-*.md
-!/docs/development.md
-!/docs/glossary.md
-!/docs/host-duties.md
-!/docs/codex.md
-!/docs/opencode.md
-!/docs/snappy.md
+# Plans and notes stay local.
+/docs/
 
 # The local Linux test server (phase 22); it never goes to GitHub.
 /local/

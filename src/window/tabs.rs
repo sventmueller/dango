@@ -408,6 +408,7 @@ impl TabWindow {
         let follow = move || {
             if let Some(controller) = controller_ref.load() {
                 controller.sidebar().follow_toolbar();
+                controller.inspector().make_room();
             }
         };
         let toolbar_watch = super::full_screen::follow_frames(&[&content, &top], follow);
@@ -435,6 +436,11 @@ impl TabWindow {
         follow_interface_size(&tab);
         follow_file_icons(&tab, mtm);
         tab
+    }
+
+    /// The width of the documents' column now.
+    pub(in crate::window) fn content_width(&self) -> f64 {
+        self.content.frame().size.width
     }
 
     fn name_again(&self) {

@@ -196,13 +196,29 @@ fn now() -> u64 {
         .map_or(0, |since| since.as_secs())
 }
 
-/// Writes `kept` to `file` and then to its backup, each replaced whole.
-pub(crate) fn write(file: &Path, kept: &Kept) -> std::io::Result<()> {
-    ide_core::atomic_write::write_json(file, kept)?;
-    if let Err(error) = ide_core::atomic_write::write_json(&backup_of(file), kept) {
-        ide_core::diag::report("server", format!("the backup of the state was not refreshed: {error}"));
+/// What the file and its backup hold, as far as this run wrote both.
+#[derive(Default)]
+pub(crate) struct Written(Vec<u8>);
+
+impl Written {
+    /// Writes `kept` to `file` and then to its backup, each replaced whole, unless both hold it already: what only a
+    /// connected client says of a workspace changes `kept` but not the file.
+    pub(crate) fn write(&mut self, file: &Path, kept: &Kept) -> std::io::Result<()> {
+        let mut bytes = serde_json::to_vec_pretty(kept).map_err(std::io::Error::other)?;
+        bytes.push(b'\n');
+        if bytes == self.0 {
+            return Ok(());
+        }
+        self.0.clear();
+        ide_core::atomic_write::write(file, &bytes)?;
+        match ide_core::atomic_write::write(&backup_of(file), &bytes) {
+            Ok(()) => self.0 = bytes,
+            Err(error) => {
+                ide_core::diag::report("server", format!("the backup of the state was not refreshed: {error}"));
+            }
+        }
+        Ok(())
     }
-    Ok(())
 }
 
 #[cfg(test)]

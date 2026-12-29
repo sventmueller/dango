@@ -5,33 +5,26 @@
 
 use std::io::{self, Read};
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
+use std::sync::PoisonError;
 use std::time::Duration;
 
+use ide_core::Cancel;
 use ide_core::explain::Explain;
-use ide_core::{Cancel, LockRepairing};
 use ide_factory::effect::SandboxRun;
 use ide_factory::gates::{CommandOutcome, judge_command};
 
 use super::job::{Job, Place};
+use super::open_desk::PENDING;
+pub(super) use super::open_desk::{Checks, Desk, asks};
 use super::{gates, store, threads};
 
 /// How often a request is looked for while a builder's turn runs.
 const LOOK: Duration = Duration::from_millis(300);
 
-/// How long the work after a turn waits for a stopped check, longer than the supervisor takes to confirm an end.
-const QUIET: Duration = Duration::from_secs(15);
-
 /// The most of a request that is read.
 const REQUEST_LIMIT: u64 = 1024;
 
 const SCRIPT: &str = "check";
-const PENDING: &str = "pending";
-
-/// The folder below `desk` where the builder asks, the one it may write to.
-pub(super) fn asks(desk: &Path) -> PathBuf {
-    desk.join("ask")
-}
 
 /// The folder below `desk` with the script and the results.
 pub(super) fn answers(desk: &Path) -> PathBuf {
@@ -89,9 +82,6 @@ exit 75
     )
 }
 
-/// The check commands a builder may ask for, by name.
-pub(super) type Checks = Vec<(String, SandboxRun)>;
-
 /// What the prompt of a builder says about its checks; for the model, so not translated.
 pub(super) fn note(desk: &Path, checks: &Checks) -> String {
     let script = quoted(&answers(desk).join(SCRIPT));
@@ -105,144 +95,68 @@ pub(super) fn note(desk: &Path, checks: &Checks) -> String {
     )
 }
 
-#[derive(Default)]
-struct State {
-    /// The checks of the running turn; none between turns.
-    checks: Option<Checks>,
-    /// What stops the running check.
-    running: Option<Cancel>,
-    ended: bool,
+/// Takes requests for the checks of `place`, whose folder is the desk's, on a thread of its own; none without that
+/// thread, so no prompt offers checks nobody runs.
+pub(super) fn start(place: Place, login: Vec<(String, String)>, title: String) -> Option<Desk> {
+    let desk = Desk::at(place.folder.clone());
+    let serving = desk.clone();
+    if let Err(why) = threads::spawn("order-checks", move || serve(&serving, &place, &login, &title)) {
+        ide_core::diag::report("taking a builder's checks", why);
+        return None;
+    }
+    Some(desk)
 }
 
-#[derive(Default)]
-struct Shared {
-    state: Mutex<State>,
-    changed: Condvar,
-}
-
-/// Where one builder session asks for checks.
-#[derive(Clone)]
-pub(super) struct Desk {
-    shared: Arc<Shared>,
-    pub(super) folder: PathBuf,
-}
-
-impl Desk {
-    /// Takes requests for the checks of `place`, whose folder is the desk's, on a thread of its own; none without that
-    /// thread, so no prompt offers checks nobody runs.
-    pub(super) fn start(place: Place, login: Vec<(String, String)>, title: String) -> Option<Desk> {
-        let desk = Desk {
-            shared: Arc::default(),
-            folder: place.folder.clone(),
-        };
-        let serving = desk.clone();
-        if let Err(why) = threads::spawn("order-checks", move || serving.serve(&place, &login, &title)) {
-            ide_core::diag::report("taking a builder's checks", why);
-            return None;
-        }
-        Some(desk)
-    }
-
-    fn state(&self) -> MutexGuard<'_, State> {
-        self.shared.state.lock_repairing("a builder's checks", |state| {
-            state.checks = None;
-            state.running = None;
-        })
-    }
-
-    /// A turn begins, whose requests are for `checks`.
-    pub(super) fn open(&self, checks: Checks) {
-        let (pending, lock) = (asks(&self.folder).join(PENDING), asks(&self.folder).join("lock"));
-        let what = "clearing a builder's last request for checks";
-        ide_core::diag::unless_missing(what, &pending, std::fs::remove_file(&pending));
-        ide_core::diag::unless_missing(what, &lock, std::fs::remove_dir(&lock));
-        self.state().checks = Some(checks);
-        self.shared.changed.notify_all();
-    }
-
-    /// The turn is over: no request counts any more, and a running check stops.
-    pub(super) fn close(&self) {
-        let running = {
-            let mut state = self.state();
-            state.checks = None;
-            state.running.clone()
-        };
-        if let Some(cancel) = running {
-            cancel.cancel();
-        }
-    }
-
-    /// No turn follows: the thread ends.
-    pub(super) fn end(&self) {
-        self.state().ended = true;
-        self.close();
-        self.shared.changed.notify_all();
-    }
-
-    /// Waits until no check runs, so none writes in the worktree while the work after a turn reads it.
-    pub(super) fn quiet(&self) {
-        let state = self.state();
-        let waited = self
-            .shared
-            .changed
-            .wait_timeout_while(state, QUIET, |state| state.running.is_some())
-            .unwrap_or_else(PoisonError::into_inner);
-        if waited.1.timed_out() {
-            ide_core::diag::report("stopping a builder's check", "it still runs");
-        }
-    }
-
-    fn serve(&self, place: &Place, login: &[(String, String)], title: &str) {
-        let mut answered = String::new();
-        loop {
-            {
-                let state = self.state();
-                let state = self
-                    .shared
-                    .changed
-                    .wait_while(state, |state| state.checks.is_none() && !state.ended)
-                    .unwrap_or_else(PoisonError::into_inner);
-                if state.ended {
-                    return;
-                }
-            }
-            match request(&asks(&self.folder)).filter(|(token, _)| *token != answered) {
-                Some((token, name)) => {
-                    self.answer(place, login, title, &token, &name);
-                    answered = token;
-                }
-                None => std::thread::sleep(LOOK),
+fn serve(desk: &Desk, place: &Place, login: &[(String, String)], title: &str) {
+    let mut answered = String::new();
+    loop {
+        {
+            let state = desk.state();
+            let state = desk
+                .shared
+                .changed
+                .wait_while(state, |state| state.checks.is_none() && !state.ended)
+                .unwrap_or_else(PoisonError::into_inner);
+            if state.ended {
+                return;
             }
         }
-    }
-
-    /// Runs what the request asks for and leaves its result.
-    fn answer(&self, place: &Place, login: &[(String, String)], title: &str, token: &str, name: &str) {
-        let cancel = Cancel::new();
-        let checks = {
-            let mut state = self.state();
-            let Some(checks) = state.checks.clone() else { return };
-            state.running = Some(cancel.clone());
-            checks
-        };
-        self.shared.changed.notify_all();
-        let chosen = chosen(&checks, name);
-        let (code, text) = if chosen.is_empty() {
-            let names: Vec<&str> = checks.iter().map(|(name, _)| name.as_str()).collect();
-            (
-                2,
-                format!("There is no check `{name}`. The checks: {}", names.join(", ")),
-            )
-        } else {
-            run_all(chosen, place, login, title, &cancel)
-        };
-        let file = answers(&self.folder).join(format!("{token}.txt"));
-        if let Err(error) = store::write_atomically(&file, format!("{code}\n{text}\n").as_bytes()) {
-            ide_core::diag::report("answering a builder's check", error);
+        match request(&asks(&desk.folder)).filter(|(token, _)| *token != answered) {
+            Some((token, name)) => {
+                answer(desk, place, login, title, &token, &name);
+                answered = token;
+            }
+            None => std::thread::sleep(LOOK),
         }
-        self.state().running = None;
-        self.shared.changed.notify_all();
     }
+}
+
+/// Runs what the request asks for and leaves its result.
+fn answer(desk: &Desk, place: &Place, login: &[(String, String)], title: &str, token: &str, name: &str) {
+    let cancel = Cancel::new();
+    let checks = {
+        let mut state = desk.state();
+        let Some(checks) = state.checks.clone() else { return };
+        state.running = Some(cancel.clone());
+        checks
+    };
+    desk.shared.changed.notify_all();
+    let chosen = chosen(&checks, name);
+    let (code, text) = if chosen.is_empty() {
+        let names: Vec<&str> = checks.iter().map(|(name, _)| name.as_str()).collect();
+        (
+            2,
+            format!("There is no check `{name}`. The checks: {}", names.join(", ")),
+        )
+    } else {
+        run_all(chosen, place, login, title, &cancel)
+    };
+    let file = answers(&desk.folder).join(format!("{token}.txt"));
+    if let Err(error) = store::write_atomically(&file, format!("{code}\n{text}\n").as_bytes()) {
+        ide_core::diag::report("answering a builder's check", error);
+    }
+    desk.state().running = None;
+    desk.shared.changed.notify_all();
 }
 
 /// The request in `folder`: its token and the name it asks for. The builder writes there, so a link, a large file and
@@ -398,7 +312,7 @@ mod tests {
         prepare(&place.folder).unwrap();
         let folder = place.folder.clone();
         let login = vec![("PATH".to_string(), "/usr/bin:/bin".to_string())];
-        let desk = Desk::start(place, login, "Export".into()).unwrap();
+        let desk = start(place, login, "Export".into()).unwrap();
         desk.open(vec![
             check("unit", "echo fine"),
             check("database", "echo broken; exit 3"),
@@ -422,7 +336,7 @@ mod tests {
         prepare(&place.folder).unwrap();
         let folder = place.folder.clone();
         let login = vec![("PATH".to_string(), "/usr/bin:/bin".to_string())];
-        let desk = Desk::start(place, login, "Export".into()).unwrap();
+        let desk = start(place, login, "Export".into()).unwrap();
         desk.open(vec![check("slow", "sleep 60")]);
         std::fs::write(asks(&folder).join(PENDING), "1-1\nslow\n").unwrap();
         let started = Instant::now();

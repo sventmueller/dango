@@ -38,9 +38,11 @@ mod hop;
 pub mod install;
 mod net;
 pub mod node;
+mod outward;
 pub mod unpack;
 
-pub use download::{DownloadError, download};
+pub use download::{DownloadError, digest, download};
 pub use hop::{Reply, Request, host_of};
 pub use ide_core::Cancel;
 pub use net::{Answer, Download, Http, Net, Offline, Service};
+pub use outward::{Outward, Reaches, is_public, never_sent};

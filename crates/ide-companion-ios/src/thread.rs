@@ -266,6 +266,7 @@ impl ThreadController {
         });
         // SAFETY: `init` calls UIViewController's designated initializer and the ivars are set.
         let this: Retained<Self> = unsafe { msg_send![super(this), init] };
+        this.setHidesBottomBarWhenPushed(true);
         this.setTitle(Some(&ns(title)));
         this.navigationItem()
             .setLargeTitleDisplayMode(UINavigationItemLargeTitleDisplayMode::Never);

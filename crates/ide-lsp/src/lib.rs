@@ -14,10 +14,12 @@
 //! Window-free parts of the app's language features: [`workspace_edit`] carries out a server's workspace edit,
 //! [`offsets`] converts between document offsets and protocol positions, [`file_watch`] picks the file events each
 //! server registered for, [`checks`] runs the checkers without a server after a file was saved (E547), and
-//! [`symbol_search`] plans and ranks a project-wide symbol search.
+//! [`symbol_search`] plans and ranks a project-wide symbol search. [`agent`] holds what the language tools of coding
+//! agents need in the app and in the server alike, and [`keys`] the settings both read.
 
 #![forbid(unsafe_code)]
 
+pub mod agent;
 mod annotations;
 mod capabilities;
 pub mod checks;
@@ -36,6 +38,7 @@ mod incoming;
 mod install;
 mod installed;
 mod installs;
+pub mod keys;
 mod language;
 mod methods;
 mod navigation;

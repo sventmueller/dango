@@ -1,5 +1,5 @@
 //! What a server and a client with windows say to each other in the add-on `tools`: the server hands on the calls only
-//! the app can carry out, since the browser, the editor and the language servers live there, and has it ask the user
+//! the app can carry out, since the browser and the editor live there, and has it ask the user
 //! where no thread shows a question.
 
 use std::path::PathBuf;
@@ -71,6 +71,10 @@ pub enum Call {
         files: Vec<String>,
         errand: String,
     },
+    /// Whether the client runs language servers of its own for the project `folder`, by its path on the server's machine:
+    /// once it is about to start the first and once the last ended. Before it is answered with a flag, the server has
+    /// ended its own there, so that never two run at once.
+    LanguageServers { folder: PathBuf, runs: bool },
     /// Takes back what the user allowed agents for good.
     Forget {},
 }
@@ -131,6 +135,14 @@ mod tests {
         assert_eq!(
             serde_json::to_value(upload).unwrap(),
             json!({"method": "upload", "params": {"agent": "a", "origin": "https://shop.example", "files": ["a.png"], "errand": "2"}})
+        );
+        let runs = Call::LanguageServers {
+            folder: "/p".into(),
+            runs: true,
+        };
+        assert_eq!(
+            serde_json::to_value(runs).unwrap(),
+            json!({"method": "language_servers", "params": {"folder": "/p", "runs": true}})
         );
         assert_eq!(serde_json::to_value(Verdict::Always).unwrap(), "always");
     }

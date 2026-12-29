@@ -43,8 +43,18 @@ impl AgentTree {
         })
     }
 
-    /// Remembers live descendants even if their parent later exits and they are reparented.
+    /// Remembers live descendants even if their parent later exits and they are reparented; each process is asked for
+    /// its children anew, so also one started meanwhile is found.
     pub(super) fn refresh(&mut self) {
+        self.refresh_by(system::children);
+    }
+
+    /// [`AgentTree::refresh`] with the children `processes` knows, whose reading several trees share.
+    pub(super) fn refresh_from(&mut self, processes: &system::Processes) {
+        self.refresh_by(|pid| processes.children(pid));
+    }
+
+    fn refresh_by(&mut self, children: impl Fn(u32) -> Vec<u32>) {
         self.descendants
             .retain(|pid, birth| process(*pid).is_some_and(|(seen, _)| seen == *birth));
         let mut parents: Vec<_> = self.descendants.iter().map(|(&pid, &birth)| (pid, birth)).collect();
@@ -53,7 +63,7 @@ impl AgentTree {
             if !process(pid).is_some_and(|(seen, _)| seen == birth) {
                 continue;
             }
-            for child in system::children(pid) {
+            for child in children(pid) {
                 if let Some((born, info)) = process(child)
                     && info.parent == pid
                     && self.descendants.insert(child, born) != Some(born)
@@ -86,7 +96,7 @@ impl AgentTree {
     /// A command or a separately grouped worker may still be active while the agent reports Idle; the file watcher
     /// its git keeps is none of them.
     pub(super) fn has_work(&mut self) -> bool {
-        self.refresh();
+        self.refresh_from(&system::Processes::now());
         let members: Vec<Member> = (self.descendants.iter())
             .filter_map(|(&pid, &birth)| {
                 let (_, info) = process(pid).filter(|(seen, _)| *seen == birth)?;

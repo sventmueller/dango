@@ -1,8 +1,8 @@
-- Agenti teraz zo svojho prehliadača dostanú oveľa viac: vypĺňajú formuláre, presúvajú prvky ťahaním, nahrávajú a sťahujú súbory, odpovedajú na dialógy, čítajú sieťové požiadavky a pozerajú si stránky v iných veľkostiach. Vo vzdialenom pracovnom priestore otvárajú `localhost` daného počítača.
-- Agenti spúšťajú vaše testy a používajú ladiaci program v paneloch, kde ich môžete sledovať. Dango sa vás opýta raz pre každý projekt.
-- Vďaka jazykovým serverom si agenti vyhľadávajú typy, implementácie a dokumentáciu, formátujú súbory a presúvajú ich aj s ich importmi.
-- Agenti vám môžu poslať oznámenie, písať do terminálov, riadiť zákazky a nastavovať automatizácie na serveroch bez Macu.
-- Dango sa opýta znova, ak sa súbor zmení medzi vaším schválením a agentovým commitom, a ukáže, kam agentov push v skutočnosti smeruje.
-- Agent na vyťaženom Macu už nestráca kontrolu nad agentmi, ktorých spustil.
-- Agenti môžu opäť vyhľadávať definície a použitia a premenúvať symboly; Dango im doteraz hlásilo, že žiadny jazykový server nie je k dispozícii.
-- Keď potiahnete tab, ktorý bol na pozadí, presunie sa s ním opäť jeho vlastný obsah, a nie obsah susedného tabu.
+- Novinka v nastaveniach: konektory. Pripojte raz služby ako GitLab, Linear alebo Sentry, svoju poštovú schránku alebo databázu a vaši agenti ich môžu používať. Pri každej akcii rozhodujete, či ju agenti smú vykonať, musia sa opýtať, alebo nesmú. Konektor, ktorý ešte nebol overený so skutočným účtom, na to upozorní.
+- Centrum, nový riadok hore v bočnom paneli, je jedna konverzácia naprieč všetkými vašimi projektmi. Ukazuje, čo na vás čaká, a spúšťa agentov, keď to potvrdíte. Píše koncepty, ale odosielate ich len vy.
+- Ak to povolíte, centrum číta váš kalendár a pripomienky. Pred každou zmenou sa opýta.
+- Automatizácie majú vlastný panel s históriou. Vytvárajú sa zo šablón a môžu sa spustiť, keď sa v pripojenej službe niečo stane.
+- Zákazka môže ísť jedinému agentovi, bez plánovača a kontrolóra.
+- Servery možno navzájom prepojiť a centrum sa môže presťahovať z jedného servera na iný.
+- Na serveroch môžu agenti používať jazykové servery, aj keď Dango nie je otvorené.
+- Aplikácia pre iPhone zobrazuje centrum a tiež tabuľky a odkazy v správach agentov.

@@ -33,6 +33,7 @@ pub mod main_thread;
 pub mod main_thread;
 #[expect(unsafe_code, reason = "hands free pages back through libmalloc")]
 pub mod memory;
+pub mod open_files;
 pub mod panic;
 pub mod paths;
 #[cfg(any(test, feature = "testing"))]

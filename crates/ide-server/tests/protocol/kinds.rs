@@ -2,7 +2,9 @@
 
 use std::collections::BTreeMap;
 
-use ide_wire::capability::{ACCOUNTS, AUTOMATIONS, CI, CLOUD, ORDERS, PHONE, SESSIONS, TOOLS, WINDOW};
+use ide_wire::capability::{
+    ACCOUNTS, AUTOMATIONS, CENTRAL, CI, CLOUD, CONNECTORS, MAC_SOURCES, ORDERS, PHONE, SERVERS, SESSIONS, TOOLS, WINDOW,
+};
 use ide_wire::session::{Kind, Verb};
 use ide_wire::{Answered, Call, Content, Event, Incoming, Message, Reply};
 use serde::de::DeserializeOwned;
@@ -103,6 +105,115 @@ pub(crate) const KINDS: &[(&str, Read)] = &[
     }),
     ("automations_projects", |text| {
         content::<ide_automations::wire::ProjectOrders>(text, AUTOMATIONS)
+    }),
+    ("automations_targets", |text| {
+        content::<ide_automations::wire::Targets>(text, AUTOMATIONS)
+    }),
+    ("connectors_calls", |text| {
+        content::<ide_connectors::wire::Call>(text, CONNECTORS)
+    }),
+    ("connectors_lists", |text| {
+        content::<ide_connectors::wire::List>(text, CONNECTORS)
+    }),
+    ("connectors_steps", |text| {
+        content::<ide_connectors::wire::Step>(text, CONNECTORS)
+    }),
+    ("connectors_connected", |text| {
+        content::<ide_connectors::wire::Connected>(text, CONNECTORS)
+    }),
+    ("connectors_models", |text| {
+        content::<ide_connectors::wire::Models>(text, CONNECTORS)
+    }),
+    ("connectors_marks", |text| {
+        content::<ide_connectors::rights::Marks>(text, CONNECTORS)
+    }),
+    ("central_calls", |text| {
+        content::<ide_central::wire::Call>(text, CENTRAL)
+    }),
+    ("central_events", |text| {
+        content::<ide_central::wire::Event>(text, CENTRAL)
+    }),
+    ("central_overviews", |text| {
+        content::<ide_central::wire::CentralOverview>(text, CENTRAL)
+    }),
+    ("central_settings", |text| {
+        content::<ide_central::wire::CentralSettings>(text, CENTRAL)
+    }),
+    ("servers_calls", |text| {
+        content::<ide_peering::wire::Call>(text, SERVERS)
+    }),
+    ("servers_asks", |text| content::<ide_peering::wire::Ask>(text, SERVERS)),
+    ("servers_offers", |text| {
+        content::<ide_peering::wire::Offers>(text, SERVERS)
+    }),
+    ("servers_standings", |text| {
+        content::<ide_peering::wire::Standing>(text, SERVERS)
+    }),
+    ("servers_services", |text| {
+        content::<ide_peering::wire::Services>(text, SERVERS)
+    }),
+    ("servers_served", |text| {
+        content::<ide_peering::wire::Served>(text, SERVERS)
+    }),
+    ("servers_invitations", |text| {
+        content::<ide_peering::wire::Invitation>(text, SERVERS)
+    }),
+    ("servers_lists", |text| {
+        content::<ide_peering::wire::Servers>(text, SERVERS)
+    }),
+    ("servers_centrals", |text| {
+        content::<ide_peering::wire::CentralPlace>(text, SERVERS)
+    }),
+    ("servers_claims", |text| {
+        content::<ide_peering::wire::CentralClaim>(text, SERVERS)
+    }),
+    ("servers_moved", |text| {
+        content::<ide_peering::wire::Moved>(text, SERVERS)
+    }),
+    ("servers_states", |text| {
+        content::<ide_peering::wire::SharedState>(text, SERVERS)
+    }),
+    ("central_talks", |text| {
+        content::<ide_central::wire::Talk>(text, CENTRAL)
+    }),
+    ("central_entries", |text| {
+        content::<ide_central::wire::Entries>(text, CENTRAL)
+    }),
+    ("central_memories", |text| {
+        content::<ide_central::wire::Memory>(text, CENTRAL)
+    }),
+    ("central_versions", |text| {
+        content::<ide_central::wire::Versions>(text, CENTRAL)
+    }),
+    ("central_exports", |text| {
+        content::<ide_central::wire::Export>(text, CENTRAL)
+    }),
+    ("central_operators", |text| {
+        content::<ide_central::wire::Operators>(text, CENTRAL)
+    }),
+    ("central_drafts", |text| {
+        content::<ide_central::wire::Drafts>(text, CENTRAL)
+    }),
+    ("central_files", |text| {
+        content::<ide_central::wire::AttachedFile>(text, CENTRAL)
+    }),
+    ("central_plans", |text| {
+        content::<ide_central::wire::Plans>(text, CENTRAL)
+    }),
+    ("central_tasks", |text| {
+        content::<ide_central::wire::Tasks>(text, CENTRAL)
+    }),
+    ("central_sources", |text| {
+        content::<ide_central::wire::CentralSources>(text, CENTRAL)
+    }),
+    ("mac_sources_calls", |text| {
+        content::<ide_mac_sources::settings::Call>(text, MAC_SOURCES)
+    }),
+    ("mac_sources_events", |text| {
+        content::<ide_mac_sources::settings::Event>(text, MAC_SOURCES)
+    }),
+    ("mac_sources_pages", |text| {
+        content::<ide_mac_sources::settings::MacSources>(text, MAC_SOURCES)
     }),
     ("tools_errands", |text| content::<ide_mcp::wire::Errand>(text, TOOLS)),
     ("tools_verdicts", |text| content::<ide_mcp::wire::Verdict>(text, TOOLS)),

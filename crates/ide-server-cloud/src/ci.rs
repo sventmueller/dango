@@ -213,6 +213,7 @@ fn fix(
             key: None,
             actor: by.actor.clone(),
             sent: by.sent,
+            spoken: false,
         },
     };
     super::open::agent_with(hub, identity, agents, new)

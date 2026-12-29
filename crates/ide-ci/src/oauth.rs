@@ -1,18 +1,17 @@
 //! Signing in through the browser (E12): GitHub's device flow, and GitLab's authorization code with PKCE for a
 //! public client, whose browser comes back to a one-shot listener on the loopback address. Both give a [`Grant`].
 
-use std::io::{BufRead, BufReader, ErrorKind, Read, Write};
-use std::net::{TcpListener, TcpStream};
-use std::time::{Duration, Instant};
+use std::net::TcpListener;
+use std::time::Duration;
 
-use base64::Engine;
-use base64::engine::general_purpose::URL_SAFE_NO_PAD;
-use serde::{Deserialize, Serialize};
-use sha2::{Digest, Sha256};
+use ide_oauth::Halt;
+use serde::Deserialize;
 
 use crate::api::encode;
 use crate::error::Error;
 use crate::http::{Method, Request, Response, Transport, now};
+
+pub use ide_oauth::{Grant, challenge, redirect_uri};
 
 /// The scopes GitHub's device flow asks for: reading and re-running Actions of private repositories needs both.
 pub const GITHUB_SCOPES: &str = "repo workflow";
@@ -25,28 +24,6 @@ pub const CALLBACK_PORT: u16 = 47819;
 
 /// How long the browser has to come back.
 pub const CALLBACK_TIMEOUT: Duration = Duration::from_secs(300);
-
-/// The most of the browser's request line that is read; the callback's is a few hundred bytes.
-const REQUEST_LINE_LIMIT: u64 = 16 * 1024;
-
-/// A token from signing in, with what renews it where the service hands that out.
-#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct Grant {
-    pub token: String,
-    /// The refresh token; GitLab replaces it on every refresh.
-    pub refresh: Option<String>,
-    /// When the access token expires, in seconds since 1970.
-    pub expires: Option<i64>,
-}
-
-impl std::fmt::Debug for Grant {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("Grant")
-            .field("refresh", &self.refresh.as_ref().map(|_| "…"))
-            .field("expires", &self.expires)
-            .finish_non_exhaustive()
-    }
-}
 
 /// Why signing in did not work.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -70,6 +47,19 @@ pub enum LoginError {
 impl From<Error> for LoginError {
     fn from(error: Error) -> LoginError {
         LoginError::Api(error)
+    }
+}
+
+impl From<Halt> for LoginError {
+    fn from(halt: Halt) -> LoginError {
+        match halt {
+            Halt::Denied => LoginError::Denied,
+            Halt::Expired => LoginError::Expired,
+            Halt::StateMismatch => LoginError::StateMismatch,
+            Halt::PortInUse(port) => LoginError::PortInUse(port),
+            Halt::Cancelled => LoginError::Cancelled,
+            Halt::Refused(why) => LoginError::Refused(why),
+        }
     }
 }
 
@@ -216,81 +206,46 @@ pub fn device_token(
     }
 }
 
-/// The secrets of one authorization code login: the verifier, its challenge, and the state that ties the browser's
-/// answer to this login.
+/// The secrets of one sign-in at a GitLab.
 #[derive(Clone, PartialEq, Eq)]
-pub struct Pkce {
-    /// The verifier, sent only with the code exchange.
-    pub(crate) verifier: String,
-    /// Its S256 challenge, sent with the authorization.
-    pub(crate) challenge: String,
-    /// What the browser must bring back.
-    pub state: String,
-}
+pub struct Pkce(ide_oauth::Pkce);
 
 impl Pkce {
-    /// A new verifier from 32 random bytes and a new state from 16.
     pub fn new() -> Result<Pkce, LoginError> {
-        let random = |count: usize| -> Result<String, LoginError> {
-            let mut bytes = vec![0u8; count];
-            fill_random(&mut bytes).map_err(LoginError::Refused)?;
-            Ok(URL_SAFE_NO_PAD.encode(bytes))
-        };
-        Ok(Pkce::with(&random(32)?, &random(16)?))
+        Ok(Pkce(ide_oauth::Pkce::new()?))
     }
 
     pub fn with(verifier: &str, state: &str) -> Pkce {
-        Pkce {
-            verifier: verifier.to_string(),
-            challenge: challenge(verifier),
-            state: state.to_string(),
-        }
+        Pkce(ide_oauth::Pkce::with(verifier, state))
+    }
+
+    /// What the browser must bring back.
+    pub fn state(&self) -> &str {
+        &self.0.state
     }
 
     /// Where the browser goes to sign in to the GitLab at `web`.
     pub fn authorize_url(&self, web: &str, client_id: &str, redirect: &str, scopes: &str) -> String {
-        format!(
-            "{web}/oauth/authorize?client_id={}&redirect_uri={}&response_type=code&state={}&scope={}&code_challenge={}&code_challenge_method=S256",
-            encode(client_id),
-            encode(redirect),
-            encode(&self.state),
-            encode(scopes),
-            encode(&self.challenge)
-        )
+        let query = ide_oauth::form(&[
+            ("client_id", client_id),
+            ("redirect_uri", redirect),
+            ("response_type", "code"),
+            ("state", &self.0.state),
+            ("scope", scopes),
+            ("code_challenge", &self.0.challenge),
+            ("code_challenge_method", "S256"),
+        ]);
+        format!("{web}/oauth/authorize?{query}")
     }
-}
-
-#[cfg(target_vendor = "apple")]
-fn fill_random(bytes: &mut [u8]) -> Result<(), String> {
-    security_framework::random::SecRandom::default()
-        .copy_bytes(bytes)
-        .map_err(|e| e.to_string())
-}
-
-#[cfg(not(target_vendor = "apple"))]
-fn fill_random(bytes: &mut [u8]) -> Result<(), String> {
-    getrandom::fill(bytes).map_err(|e| e.to_string())
-}
-
-/// The S256 challenge of `verifier`: its SHA-256, base64url without padding.
-pub fn challenge(verifier: &str) -> String {
-    URL_SAFE_NO_PAD.encode(Sha256::digest(verifier.as_bytes()))
-}
-
-pub fn redirect_uri(port: u16) -> String {
-    format!("http://127.0.0.1:{port}/callback")
 }
 
 /// Listens on the loopback `port` for the browser's return.
 pub fn listen(port: u16) -> Result<TcpListener, LoginError> {
-    TcpListener::bind(("127.0.0.1", port)).map_err(|e| match e.kind() {
-        std::io::ErrorKind::AddrInUse => LoginError::PortInUse(port),
-        _ => LoginError::Refused(e.to_string()),
-    })
+    Ok(ide_oauth::listen(port)?)
 }
 
 /// Waits on `listener` for the browser to come back to `/callback`, shows it `page`, and gives the code, once its
-/// state is `state`; other paths, such as a favicon, get a 404.
+/// state is `state`.
 pub fn callback_code(
     listener: &TcpListener,
     state: &str,
@@ -298,108 +253,7 @@ pub fn callback_code(
     cancelled: &dyn Fn() -> bool,
     page: &str,
 ) -> Result<String, LoginError> {
-    listener
-        .set_nonblocking(true)
-        .map_err(|e| LoginError::Refused(e.to_string()))?;
-    let deadline = Instant::now() + timeout;
-    loop {
-        if cancelled() {
-            return Err(LoginError::Cancelled);
-        }
-        if Instant::now() >= deadline {
-            return Err(LoginError::Expired);
-        }
-        match listener.accept() {
-            Ok((stream, _)) => {
-                if let Some(result) = answer_browser(stream, state, page) {
-                    return result;
-                }
-            }
-            Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => std::thread::sleep(Duration::from_millis(50)),
-            Err(e) => return Err(LoginError::Refused(e.to_string())),
-        }
-    }
-}
-
-fn request_line(stream: &TcpStream) -> std::io::Result<String> {
-    stream.set_nonblocking(false)?;
-    stream.set_read_timeout(Some(Duration::from_secs(5)))?;
-    let mut line = String::new();
-    // Any local program can connect to the port; a request line without an end must not fill the memory.
-    BufReader::new(stream).take(REQUEST_LINE_LIMIT).read_line(&mut line)?;
-    Ok(line)
-}
-
-/// Reads one request; `None` when it is not the callback.
-fn answer_browser(stream: TcpStream, state: &str, page: &str) -> Option<Result<String, LoginError>> {
-    let line = match request_line(&stream) {
-        Ok(line) => line,
-        // Browsers open connections ahead of need and leave them silent.
-        Err(error) if matches!(error.kind(), ErrorKind::WouldBlock | ErrorKind::TimedOut) => return None,
-        Err(error) => {
-            ide_core::diag::report("reading the browser's return from a sign-in", error);
-            return None;
-        }
-    };
-    let target = line.split_whitespace().nth(1).unwrap_or("");
-    let mut out = stream;
-    let Some(query) = target.strip_prefix("/callback?") else {
-        let _ = out.write_all(b"HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
-        return None;
-    };
-    let body = format!("<!doctype html><meta charset=utf-8><p>{page}</p>");
-    let _ = out.write_all(
-        format!(
-            "HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
-            body.len()
-        )
-        .as_bytes(),
-    );
-    let get = |name: &str| {
-        query
-            .split('&')
-            .find_map(|pair| pair.strip_prefix(name)?.strip_prefix('='))
-            .map(decode)
-    };
-    Some(if get("state").as_deref() != Some(state) {
-        Err(LoginError::StateMismatch)
-    } else if let Some(error) = get("error") {
-        Err(if error == "access_denied" {
-            LoginError::Denied
-        } else {
-            LoginError::Refused(error)
-        })
-    } else {
-        get("code").ok_or(LoginError::Refused("no code".into()))
-    })
-}
-
-/// A percent-encoded query value as text.
-fn decode(value: &str) -> String {
-    let bytes = value.as_bytes();
-    let mut out = Vec::with_capacity(bytes.len());
-    let mut i = 0;
-    while i < bytes.len() {
-        match bytes[i] {
-            b'%' if i + 2 < bytes.len() => {
-                let hex = std::str::from_utf8(&bytes[i + 1..i + 3])
-                    .ok()
-                    .and_then(|h| u8::from_str_radix(h, 16).ok());
-                match hex {
-                    Some(byte) => {
-                        out.push(byte);
-                        i += 3;
-                        continue;
-                    }
-                    None => out.push(b'%'),
-                }
-            }
-            b'+' => out.push(b' '),
-            byte => out.push(byte),
-        }
-        i += 1;
-    }
-    String::from_utf8_lossy(&out).into_owned()
+    Ok(ide_oauth::callback(listener, state, timeout, cancelled, page)?.code)
 }
 
 /// Exchanges the browser's `code` for a token at the GitLab at `web`.
@@ -419,7 +273,7 @@ pub fn exchange_code(
             ("code", code),
             ("grant_type", "authorization_code"),
             ("redirect_uri", redirect),
-            ("code_verifier", &pkce.verifier),
+            ("code_verifier", &pkce.0.verifier),
         ],
     )?;
     let answer = answer(&response)?;
@@ -486,23 +340,6 @@ mod tests {
     }
 
     #[test]
-    fn the_challenge_of_rfc_7636s_example_verifier_is_its_example_challenge() {
-        assert_eq!(
-            challenge("dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk"),
-            "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM"
-        );
-        let fresh = Pkce::new().unwrap();
-        assert_eq!(fresh.verifier.len(), 43);
-        assert!(
-            fresh
-                .verifier
-                .chars()
-                .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
-        );
-        assert_ne!(fresh.state, Pkce::new().unwrap().state);
-    }
-
-    #[test]
     fn a_slow_down_without_a_wait_still_waits_a_second() {
         let url = "https://github.com/login/oauth/access_token";
         let recorded = crate::http::Recorded::new()
@@ -526,31 +363,6 @@ mod tests {
     }
 
     #[test]
-    fn a_request_line_without_an_end_is_cut_off_and_the_real_callback_still_counts() {
-        let listener = TcpListener::bind(("127.0.0.1", 0)).unwrap();
-        let port = listener.local_addr().unwrap().port();
-        let browser = std::thread::spawn(move || {
-            let mut flood = TcpStream::connect(("127.0.0.1", port)).unwrap();
-            let _ = flood.write_all(&vec![b'x'; 64 * 1024]);
-            let mut real = TcpStream::connect(("127.0.0.1", port)).unwrap();
-            let _ = real.write_all(b"GET /callback?code=c0de&state=s1 HTTP/1.1\r\n\r\n");
-            let mut answer = String::new();
-            let _ = real.read_to_string(&mut answer);
-            drop(flood);
-            answer
-        });
-        let started = Instant::now();
-        let code = callback_code(&listener, "s1", Duration::from_secs(30), &|| false, "done");
-        assert_eq!(code, Ok("c0de".to_string()));
-        assert!(
-            started.elapsed() < Duration::from_secs(4),
-            "the endless line held the login for {:?}",
-            started.elapsed()
-        );
-        assert!(browser.join().unwrap().contains("200 OK"));
-    }
-
-    #[test]
     fn the_authorize_url_carries_every_parameter_encoded() {
         let pkce = Pkce::with("verifier", "st/ate");
         let url = pkce.authorize_url(
@@ -563,6 +375,5 @@ mod tests {
         assert!(url.contains("redirect_uri=http%3A%2F%2F127.0.0.1%3A47819%2Fcallback"));
         assert!(url.contains("state=st%2Fate&scope=api&code_challenge="));
         assert!(url.ends_with("&code_challenge_method=S256"));
-        assert_eq!(decode("a%2Fb+c%3"), "a/b c%3");
     }
 }

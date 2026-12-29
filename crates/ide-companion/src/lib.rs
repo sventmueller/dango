@@ -23,6 +23,7 @@ pub mod reading;
 mod report;
 mod servers;
 mod snapshot;
+pub mod spoken;
 mod tail;
 mod typing;
 pub mod viewers;

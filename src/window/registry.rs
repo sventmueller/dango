@@ -120,7 +120,8 @@ pub(crate) fn for_project(root: &Path) -> Option<Retained<WindowController>> {
 /// What each open window shows, in the order they opened, for the next launch; the workspaces of a group follow one
 /// another in its order, each with its group's place among the groups.
 pub(crate) fn records(cx: &AppContext) -> Vec<ide_window_model::record::WindowRecord> {
-    let open: Vec<Retained<WindowController>> = cx.windows().all().into_iter().filter(|w| !w.is_closed()).collect();
+    let mut open: Vec<Retained<WindowController>> = cx.windows().all();
+    open.retain(|window| !window.is_closed() && !window.workspace().is_central());
     let groups = cx.workspaces().all();
     let mut placed: Vec<u64> = Vec::with_capacity(open.len());
     let mut records = Vec::with_capacity(open.len());

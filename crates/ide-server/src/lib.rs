@@ -13,19 +13,34 @@ mod automations;
 pub mod bridge;
 mod build_stamp;
 mod calls;
+mod central;
+mod central_book;
 mod ci_hosts;
 pub mod cloud;
 mod connection;
+mod connectors;
 pub mod factory;
+mod factory_host;
+mod facts;
 mod home;
 mod hub;
+mod keeping;
+mod known_services;
 mod launching;
+mod limited;
+mod linked;
+mod linked_book;
+mod mac_sources;
+mod mac_sources_book;
+mod models;
 #[cfg(test)]
 mod net_tests;
 mod origin;
 mod private_data;
+mod programs;
 #[cfg(test)]
 mod prompt_tests;
+mod proven;
 #[cfg(test)]
 mod question_tests;
 mod restart_gate;
@@ -51,6 +66,8 @@ pub use ide_server_client::{
     Turns, handover,
 };
 pub use ide_server_net::{self as net, grant};
+#[doc(hidden)]
+pub use limited::inside;
 pub use restart_gate::Running;
 pub use serve::serve;
 
@@ -68,7 +85,52 @@ pub fn keep_automations(hub: &std::sync::Arc<Hub>, file: &std::path::Path) {
     automations::start(hub, file.with_file_name("server-automations.json"));
 }
 
+/// Has `hub` keep the services it connects for its agents beside `file`, the server's own state.
+pub fn keep_connectors(hub: &std::sync::Arc<Hub>, file: &std::path::Path) {
+    connectors::start(hub, &file.with_file_name("connectors"));
+}
+
+/// Has `hub` keep its keys for other servers beside `file`, the server's own state, and follow the ones it is connected
+/// with.
+pub fn keep_servers(hub: &std::sync::Arc<Hub>, file: &std::path::Path) {
+    let folder = file.with_file_name("server-links");
+    linked::start(hub, &folder, connectors::secrets(&folder));
+}
+
+/// Gives `hub` its central workspace, kept beside `file`, the server's own state; for the user's own server on a Mac.
+pub fn keep_central(hub: &std::sync::Arc<Hub>, file: &std::path::Path) {
+    central::start(hub, file, true);
+}
+
+/// Lets `hub` take in the central workspace of another server, kept beside `file` then; for a server that has none of its
+/// own.
+pub fn await_central(hub: &std::sync::Arc<Hub>, file: &std::path::Path) {
+    central::start(hub, file, false);
+}
+
+/// Lets the central workspace of `hub` read the user's messages, calendar, reminders and contacts through `helper`; only
+/// where `file` is the state of the user's one server.
+pub fn keep_mac_sources(hub: &Hub, file: &std::path::Path, helper: std::sync::Arc<dyn ide_mac_sources::Helper>) {
+    mac_sources::start(hub, file, helper);
+}
+
+/// [`keep_mac_sources`] with artificial ones and a waiting `draft`, for the server of a self-test alone.
+#[doc(hidden)]
+pub fn keep_stand_in_mac_sources(
+    hub: &Hub,
+    helper: std::sync::Arc<dyn ide_mac_sources::Helper>,
+    draft: ide_mac_sources::draft::MessageDraft,
+) {
+    if std::env::var_os(HOME_VAR).is_some() {
+        hub.mac_sources()
+            .keep(helper, std::sync::Arc::new(ide_secrets::Memory::default()));
+        hub.mac_sources().add_draft(draft);
+    }
+}
+
 pub use home::HOME_VAR;
+#[doc(hidden)]
+pub use limited::{FILES as LIMITED_FILES, serve_files as serve_limited_files};
 
 /// The server's own state, which only it writes: the workspaces and tabs it keeps for when the app is gone.
 pub fn state_file() -> std::path::PathBuf {
@@ -144,16 +206,6 @@ pub fn listen(endpoint: &ide_wire::Endpoint) -> std::io::Result<ide_wire::Listen
 /// socket, in a folder of its own in the runtime folder or the temporary one.
 pub fn endpoint() -> ide_wire::Endpoint {
     let data = ide_core::paths::data_dir();
-    // Self-tests run apps of several homes at once, so the fallback names the data folder it stands for.
-    let mut hasher = std::hash::DefaultHasher::new();
-    std::hash::Hash::hash(&data, &mut hasher);
-    // The data folder's hash, not the bundle id, keeps the fallback short enough for a socket below `/var/folders`.
-    let name = format!(
-        "{}{:012x}",
-        ide_process::sandbox::SERVER_FALLBACK_PREFIX,
-        std::hash::Hasher::finish(&hasher) >> 16
-    );
-    let fallback = ide_process::sandbox::user_temp_dir().join(&name);
-    ide_wire::Endpoint::new(&data.join("server"), &fallback)
-        .with_runtime(runtime_dir().map(|runtime| runtime.join(&name)))
+    let runtime = runtime_dir().map(|runtime| runtime.join(ide_wire::Endpoint::fallback_name(&data)));
+    ide_wire::Endpoint::of_data(&data).with_runtime(runtime)
 }

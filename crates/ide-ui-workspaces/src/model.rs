@@ -21,6 +21,20 @@ impl Panel {
     pub const ALL: [Panel; 2] = [Panel::Files, Panel::Git];
 }
 
+/// A row the host pins above the workspaces, which is none of them: it is not moved, renamed or removed.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PinnedRow {
+    pub label: String,
+    /// The number at its end; none shows for 0.
+    pub count: usize,
+    /// The name of an SF Symbol.
+    pub symbol: String,
+    /// What VoiceOver reads after the label; may be empty.
+    pub spoken: String,
+    /// Whether what it stands for shows in the window.
+    pub shown: bool,
+}
+
 /// The state of a tab's session, as its dot shows it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum Status {

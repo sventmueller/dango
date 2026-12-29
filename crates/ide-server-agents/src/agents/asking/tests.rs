@@ -6,6 +6,7 @@ use crate::testing::{Server, WAIT, end, local, start_claude, thread};
 
 fn question() -> Question {
     Question {
+        guarded: false,
         tool: "push",
         title: "Push?".into(),
         detail: None,
@@ -136,5 +137,23 @@ fn a_stopped_turn_takes_its_questions_back() {
     assert_eq!(pending(agents, session), None);
     let late = reply(agents, session, &card.request_id, PermissionReply::Option(0));
     assert!(matches!(late, Some(SessionReply::Answered(Err(_)))), "{late:?}");
+    end(agents, session);
+}
+
+#[test]
+fn a_thread_without_an_agent_asks_and_does_no_work() {
+    let dir = ide_core::testing::Scratch::new("asking-alone");
+    let server = Server::new();
+    let agents = server.agents();
+    let (tell, started) = channel();
+    let answer = Box::new(move |answer: Result<u64, _>| drop(tell.send(answer)));
+    agents.start_asking(dir.path().to_owned(), "claude", answer);
+    let session = started.recv_timeout(WAIT).expect("an answer").expect("it starts");
+    assert_eq!(thread(agents, session).agent(), "claude");
+    let waiting = agents.ask_user(session, question());
+    let card = pending(agents, session).expect("it waits");
+    reply(agents, session, &card.request_id, PermissionReply::Option(0));
+    assert_eq!(waiting.answer.try_recv(), Ok(Verdict::Once));
+    assert!(sessions::works(agents, session).is_some());
     end(agents, session);
 }

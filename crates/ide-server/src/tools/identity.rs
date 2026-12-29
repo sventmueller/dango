@@ -2,12 +2,17 @@
 //! runs below the agent of the thread, or it is an app with windows, where the own agent runs (docs/phase-40.md, R218).
 
 use std::os::unix::net::UnixStream;
+use std::sync::Arc;
 
 use ide_core::{LockRepairing, system};
 use ide_mcp::link::{Hello, Reason};
 use ide_process::Supervisor;
+use ide_wire::capability::CENTRAL;
 
+use crate::clients::Client;
 use crate::hub::Hub;
+use crate::origin::Origin;
+use crate::tool_book::App;
 
 const FOREIGN: &str = "This program does not run below the agent of the thread it names, so it cannot act for it. Only the agent the thread was started with can use these tools.";
 
@@ -18,16 +23,33 @@ const OWN: &str = "This program runs below an agent that was started here, so it
 /// How far up the processes above one are followed.
 const DEEPEST: usize = 64;
 
-/// Notes that client `id`, whose connection is `stream`, came with windows.
-pub(crate) fn app_came(hub: &Hub, id: u64, stream: &UnixStream) {
-    match ide_wire::peer_pid(stream) {
-        Ok(pid) => {
-            let mut apps = hub.tool_server().apps.0.lock_repairing("the apps that came", |_| {});
-            apps.retain(|(id, _)| hub.connected().get(*id).is_some());
-            apps.push((id, pid));
-        }
-        Err(error) => ide_core::diag::report("telling which app came", error),
-    }
+/// Notes the process of client `id`, whose connection is `stream`; one with windows may be the user's app.
+pub(crate) fn app_came(hub: &Hub, id: u64, stream: &UnixStream, has_windows: bool) {
+    let pid = ide_wire::peer_pid(stream)
+        .inspect_err(|error| ide_core::diag::report("telling which app came", error))
+        .unwrap_or_default();
+    let app = App {
+        id,
+        pid,
+        proven: has_windows && pid != 0 && crate::connectors::is_the_app(stream),
+    };
+    let mut apps = hub.tool_server().apps.0.lock_repairing("the apps that came", |_| {});
+    apps.retain(|app| hub.connected().get(app.id).is_some());
+    apps.push(app);
+}
+
+/// Whether client `client` is the user's own app on this machine, which alone reaches the central workspace: no device, no
+/// other server, no agent and no command line. One that moved to a server without a Mac's app is reached by the app on
+/// the user's Mac, over ssh or as a paired Mac.
+pub(crate) fn reaches_central(hub: &Hub, client: u64) -> bool {
+    let on_a_mac = hub.central().is_born();
+    let may = |client: &Arc<dyn Client>| match client.origin() {
+        // An iPhone only ever comes over the network.
+        Origin::Local => (client.info()).is_some_and(|info| info.kind != ide_wire::ClientKind::Phone),
+        origin => !on_a_mac && origin.is_the_users(),
+    };
+    let can = |client: Arc<dyn Client>| client.can(CENTRAL) && may(&client);
+    hub.connected().get(client).is_some_and(can) && hub.central().is_kept() && crate::linked::may_manage(hub, client)
 }
 
 fn is_app(hub: &Hub, pid: u32) -> bool {
@@ -37,7 +59,8 @@ fn is_app(hub: &Hub, pid: u32) -> bool {
         .0
         .lock_repairing("the apps that came", |_| {})
         .clone();
-    (apps.into_iter()).any(|(id, app)| app == pid && hub.connected().get(id).is_some_and(|client| client.has_windows()))
+    (apps.into_iter())
+        .any(|app| app.pid == pid && hub.connected().get(app.id).is_some_and(|client| client.has_windows()))
 }
 
 /// Refuses a program that names a thread whose agent it does not belong to, or that names none though it runs below an

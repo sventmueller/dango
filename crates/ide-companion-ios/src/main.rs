@@ -7,10 +7,11 @@
 //!
 //! 1. the models and the helpers without the app, such as `feed`, `clock`, `outbox`, `appearance` and `ui_helpers`
 //! 2. `context`: what the running app keeps, which every layer above reaches
-//! 3. `direct`, `prompts`, `account_check`, then `link`, `remote_model` and `remote`: the ways to the Macs and servers
+//! 3. `direct`, `prompts`, `account_check`, then `link`, `hub_link`, `remote_model` and `remote`: the ways to the Macs and servers
 //! 4. `presence`, `notify`, `voice`, `deliver`, `mac_reach`, `subscriptions`: what runs beside the screens
 //! 5. `screen`, `list`, `code`, then one module per screen; `workspaces` opens all others
-//! 6. `app`: the delegates, which wire the layers to UIKit
+//! 6. `tabs`: the central workspace's screen and that list side by side
+//! 7. `app`: the delegates, which wire the layers to UIKit
 
 #[cfg(target_os = "ios")]
 mod account_check;
@@ -147,6 +148,15 @@ mod git;
     expect(dead_code, reason = "the screen that uses it builds for iOS only")
 )]
 mod git_model;
+#[cfg(target_os = "ios")]
+mod hub;
+#[cfg(target_os = "ios")]
+mod hub_link;
+#[cfg_attr(
+    all(not(target_os = "ios"), not(test)),
+    expect(dead_code, reason = "the screen that uses it builds for iOS only")
+)]
+mod hub_model;
 #[cfg_attr(
     all(not(target_os = "ios"), not(test)),
     expect(dead_code, reason = "the app that uses it builds for iOS only")
@@ -288,6 +298,8 @@ mod subscriptions;
     expect(dead_code, reason = "the screens that use it build for iOS only")
 )]
 mod tab_state;
+#[cfg(target_os = "ios")]
+mod tabs;
 #[cfg(target_os = "ios")]
 mod thread;
 #[cfg_attr(

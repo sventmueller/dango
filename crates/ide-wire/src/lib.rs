@@ -25,4 +25,6 @@ pub mod testing;
 pub use endpoint::{Endpoint, Listening, MAX_SOCKET_PATH};
 pub use ide_wire_types::*;
 pub use network::{host_name, listen_addresses};
+#[cfg(target_os = "macos")]
+pub use peer::{is_signed, peer_is_signed};
 pub use peer::{peer_pid, same_user};

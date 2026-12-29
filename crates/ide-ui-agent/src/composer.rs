@@ -3,29 +3,22 @@
 
 use std::rc::Rc;
 
+use ide_ui_agent_kit::send;
 use objc2::rc::Retained;
 use objc2::runtime::AnyObject;
 use objc2::{MainThreadMarker, sel};
-use objc2_app_kit::{
-    NSBezelStyle, NSBox, NSButton, NSCellImagePosition, NSColor, NSControlBorderShape, NSEvent, NSTintProminence,
-    NSView,
-};
-use objc2_foundation::NSObjectProtocol;
+use objc2_app_kit::{NSBox, NSButton, NSCellImagePosition, NSColor, NSEvent, NSView};
 use splat_i18n::{t, tf};
 
 use super::field::{ComposeField, Shape};
 use super::style;
 use super::ui;
 use ide_ui_common::build;
-use ide_ui_common::constant;
 use ide_ui_common::paint;
 use ide_ui_common::util::{ns, symbol};
 
 /// The text view's height on one line, and at most before it scrolls.
 pub(crate) const GROWS: Shape = Shape::Grows { min: 20.0, max: 180.0 };
-
-/// The side of the send button at the default text size.
-const SEND: f64 = 26.0;
 
 /// What the pills below the text show of the session's settings and whether they take clicks.
 pub(crate) struct Pills {
@@ -177,7 +170,7 @@ impl Composer {
             ui::resize_symbol(button, style::chat(13.0));
         }
         ui::resize_symbol(&self.sandbox, style::chat(12.0));
-        size_send(&self.send);
+        send::fit(&self.send);
     }
 
     /// Names the agent the message goes to, for VoiceOver.
@@ -222,22 +215,7 @@ impl Composer {
         if self.send_look.replace(Some((running, can_send))) == Some((running, can_send)) {
             return;
         }
-        let glass = has_glass(&self.send);
-        let (send, stop) = send_symbols(glass);
-        let (name, label) = if running && !can_send {
-            (stop, t("Stoppen"))
-        } else {
-            (send, t("Senden"))
-        };
-        self.send.setImage(symbol(name, label).as_deref());
-        self.send.setToolTip(Some(&ns(label)));
-        ide_ui_common::util::set_label(&self.send, Some(label));
-        let active = running || can_send;
-        if !glass {
-            let tint = if active { paint::accent() } else { paint::text_faint() };
-            self.send.setContentTintColor(Some(&tint));
-        }
-        self.send.setEnabled(active);
+        send::show(&self.send, running && !can_send, running || can_send);
     }
 
     pub(crate) fn has_focus(&self) -> bool {
@@ -285,7 +263,7 @@ impl Footer {
             sel!(ideAgentSandbox:),
             0,
         );
-        let send = send_button(mtm, target);
+        let send = send::button(mtm, target, sel!(ideAgentSend:));
         Footer {
             attach,
             slash,
@@ -295,55 +273,6 @@ impl Footer {
             send,
         }
     }
-}
-
-/// Whether AppKit draws `button` as Liquid Glass, which it can from macOS 26 on.
-fn has_glass(button: &NSButton) -> bool {
-    button.respondsToSelector(sel!(setTintProminence:))
-}
-
-/// The symbols of the send button for sending and stopping: bare on a glass button, which draws its own circle,
-/// else filled circles.
-fn send_symbols(glass: bool) -> (&'static str, &'static str) {
-    if glass {
-        ("arrow.up", "stop.fill")
-    } else {
-        ("arrow.up.circle.fill", "stop.circle.fill")
-    }
-}
-
-/// The round send button: a glass button tinted in the accent colour, or a filled circle symbol before macOS 26.
-fn send_button(mtm: MainThreadMarker, target: &AnyObject) -> Retained<NSButton> {
-    let send = ui::symbol_button(mtm, "arrow.up", t("Senden"), 12.0, target, sel!(ideAgentSend:), 0);
-    let glass = has_glass(&send);
-    send.setImage(symbol(send_symbols(glass).0, t("Senden")).as_deref());
-    if glass {
-        send.setBordered(true);
-        send.setBezelStyle(NSBezelStyle::Glass);
-        send.setBorderShape(NSControlBorderShape::Circle);
-        send.setTintProminence(NSTintProminence::Primary);
-        send.setContentTintColor(None);
-    } else {
-        send.setContentTintColor(Some(&paint::accent()));
-    }
-    ui::fixed_width(&send, SEND);
-    ui::fixed_height(&send, SEND);
-    size_send(&send);
-    send
-}
-
-/// Gives the send button the size that goes with the text size.
-fn size_send(send: &NSButton) {
-    let (points, weight) = if has_glass(send) {
-        (12.0, constant!(objc2_app_kit::NSFontWeightBold))
-    } else {
-        (22.0, constant!(objc2_app_kit::NSFontWeightRegular))
-    };
-    send.setSymbolConfiguration(Some(
-        &objc2_app_kit::NSImageSymbolConfiguration::configurationWithPointSize_weight(style::chat(points), weight),
-    ));
-    let side = Some(style::chat(SEND));
-    ui::resize(send, side, side);
 }
 
 #[cfg(feature = "selftest")]

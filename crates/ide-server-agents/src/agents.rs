@@ -30,6 +30,7 @@ mod busy;
 mod calls;
 mod checkpoints;
 mod choice;
+mod commands;
 mod editor_queries;
 mod git;
 mod prompt_handover;
@@ -77,6 +78,9 @@ pub trait Host: Send + Sync {
         None
     }
 
+    /// The session of `thread` begins; with the conversation `resumes` where it goes on with one.
+    fn begins(&self, _thread: &ide_thread::ThreadId, _resumes: Option<&str>) {}
+
     /// The variable, with its value, that proves the program of the tools was started for `thread`, for an agent whose
     /// process does not tell.
     fn proof(&self, _thread: &str) -> Option<(String, String)> {
@@ -105,6 +109,8 @@ pub struct Caller {
     pub actor: Actor,
     /// Whether it runs on the server's own machine, as the transport proves.
     pub here: bool,
+    /// Whether it surely is an app of the user's, whose word counts where another program's does not.
+    pub proven: bool,
 }
 
 impl Caller {
@@ -114,6 +120,7 @@ impl Caller {
             client: CLIENT,
             actor: actor.clone(),
             here: true,
+            proven: true,
         }
     }
 }
@@ -203,6 +210,8 @@ pub struct Agents {
     /// The prompts answered for that wait for their agent.
     kept: Arc<Mutex<kept_prompts::Kept>>,
     listed: Listed,
+    /// The questions that only a proven app answers, while somebody waits for the answer.
+    guarded: asking::Guarded,
     /// The thread that starts the tabs whose prompts waited over a restart.
     resuming: Mutex<Option<std::thread::JoinHandle<()>>>,
 }
@@ -254,6 +263,7 @@ impl Agents {
             once: Arc::default(),
             kept: Arc::default(),
             listed: Arc::default(),
+            guarded: asking::Guarded::default(),
             resuming: Mutex::default(),
         }
     }
@@ -459,8 +469,16 @@ impl Agents {
         keyed: (Command, Option<prompt_handover::Keyed>),
         answer: Answer<SessionReply>,
     ) {
-        let Caller { client, actor, .. } = caller;
+        let Caller {
+            client, actor, proven, ..
+        } = caller;
         let (mut command, key) = keyed;
+        if let Command::AnswerPermission { request, .. } = &command
+            && !proven
+            && self.is_guarded(request)
+        {
+            return answer(Err(Refusal::from("only the user's own app answers this")));
+        }
         command.sent_by(&actor);
         let kind = match command {
             Command::StopTurn | Command::StopTask(_) | Command::Close { .. } => Kind::Control,
@@ -468,63 +486,25 @@ impl Agents {
         };
         let session = SessionId::new(id);
         self.answered_of(session, kind, answer, move |book, answer| {
-            let asked = (client, session);
-            let feeds = calls::FeedCall::of(&command);
-            if feeds.is_stale(book, asked) {
-                return answer.send(SessionReply::Done);
-            }
-            // Reading the thread, as the iPhone bridge does every round, leaves a released session asleep.
-            if let Some(reply) = book.sessions.get(session).and_then(|record| asleep(record, &command)) {
-                return answer.send(reply);
-            }
-            if let Err(why) = watch::wake(book, session) {
-                return answer.refuse(why);
-            }
-            let there = (book.sessions.get(session)).and_then(|record| record.launch.there.clone());
-            let mut command = match (command, there) {
-                (Command::Send(prompt), Some(there)) => Command::Send(on_this_machine(prompt, there)),
-                (Command::Join(prompt), Some(there)) => Command::Join(on_this_machine(prompt, there)),
-                (command, _) => command,
+            let keyed = key.as_ref();
+            let ahead = keyed.and_then(|keyed| prompt_handover::ahead(book, session, keyed, &mut command));
+            let call = commands::Called {
+                asked: (client, session),
+                actor,
+                command,
+                key,
             };
-            if let Some(reply) = prompt_handover::came_back(book, asked, &command) {
-                return answer.send(reply);
-            }
-            let own = (book.registry.get_mut(session))
-                .and_then(|driver| asking::answered((session, driver), &mut book.hearers, &command, &actor));
-            if let Some(reply) = own {
-                flush(book, session);
-                return answer.send(reply);
-            }
-            if matches!(command, Command::StopTurn)
-                && let Some(driver) = book.registry.get_mut(session)
-            {
-                asking::stopped((session, driver), &mut book.hearers);
-            }
-            calls::only_held(book, asked, &mut command);
-            let sent = key.map(|key| prompt_handover::before(book, asked, key, &mut command));
-            let sent = match sent.transpose() {
-                Ok(sent) => sent,
-                Err(why) => return answer.refuse(why),
+            let Some(mut ahead) = ahead else {
+                return commands::carry_out(book, call, None, answer);
             };
-            let reply = match book.registry.get_mut(session) {
-                Some(driver) => match command.on_handle(Some(driver.kind())) {
-                    Some(call) => return run_on_handle(driver, call, answer, HandleReply::applied),
-                    None => Some(driver.apply_by(command, &actor)),
-                },
-                None => None,
+            let write = move || {
+                ahead.write();
+                ahead
             };
-            let reply = match sent {
-                Some(sent) => match prompt_handover::keep(book, session, &sent, reply) {
-                    Ok(reply) => reply,
-                    Err(why) => return answer.refuse(why),
-                },
-                None => reply,
-            };
-            let Some(reply) = reply else {
-                return answer.refuse(calls::gone());
-            };
-            feeds.answered(book, asked, &reply);
-            answer.send(reply);
+            book.jobs.write_first(session, write, move |ahead| {
+                let job = move |book: &mut Book, answer| commands::carry_out(book, call, Some(ahead), answer);
+                Queued::answered(Kind::Internal, answer, job)
+            });
         });
     }
 
@@ -693,23 +673,9 @@ impl Agents {
     }
 }
 
-/// What a released session answers `command` with from what it had, as reading it must not start it again.
-fn asleep(record: &sessions::Session, command: &Command) -> Option<SessionReply> {
-    let parked = record.parked()?;
-    match command {
-        Command::Thread => {
-            let thread = record.launch.thread.clone()?;
-            Some(SessionReply::Thread(Box::new(thread)))
-        }
-        Command::Offer => Some(SessionReply::Offer(parked.offer.clone())),
-        Command::Settings => Some(SessionReply::Settings(parked.settings.clone())),
-        _ => None,
-    }
-}
-
 fn flush(book: &mut Book, session: SessionId) {
     checkpoints::closes(book, session);
-    book.registry.flush(session);
+    prompt_handover::flush(book, session);
     let keeper = (book.sessions.get(session))
         .and_then(sessions::Session::running)
         .and_then(|running| running.keeper);

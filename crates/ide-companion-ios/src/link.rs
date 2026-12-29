@@ -243,6 +243,15 @@ pub(crate) fn command(action: Action) -> Command {
         id: command_id(sent),
         sent,
         action,
+        spoken: false,
+    }
+}
+
+/// `action` as a new command that came by speech, which the Mac judges by that again.
+pub(crate) fn spoken(action: Action) -> Command {
+    Command {
+        spoken: true,
+        ..command(action)
     }
 }
 

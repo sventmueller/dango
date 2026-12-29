@@ -233,6 +233,7 @@ impl ListController {
         });
         // SAFETY: `initWithStyle:` is UITableViewController's designated initializer and the ivars are set.
         let this: Retained<Self> = unsafe { msg_send![super(this), initWithStyle: UITableViewStyle::InsetGrouped] };
+        this.setHidesBottomBarWhenPushed(true);
         this.setTitle(Some(&ns(title)));
         this.navigationItem()
             .setLargeTitleDisplayMode(UINavigationItemLargeTitleDisplayMode::Always);

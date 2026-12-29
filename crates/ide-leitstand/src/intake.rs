@@ -18,7 +18,6 @@ use ide_factory::options::{NewOrder, check_new_order};
 use ide_factory::release::IssueRelease;
 use ide_factory::workflow::IssueIntake;
 use ide_factory::{InputKind, Order, OrderId};
-use serde::{Deserialize, Serialize};
 
 use super::issue_reads::Intake;
 use super::releases::{self, Judged, Look, Releases};
@@ -31,30 +30,6 @@ const EVERY: Duration = Duration::from_secs(5 * 60);
 
 /// The first read after the app starts, once the folders' factories have read their rules.
 const FIRST: Duration = Duration::from_secs(30);
-
-/// The issues taken in as orders, by their page, kept per project on this Mac.
-#[derive(Debug, Default, Serialize, Deserialize)]
-struct Taken {
-    taken: BTreeSet<String>,
-}
-
-fn taken_file(project: &Path) -> PathBuf {
-    project.join("intake.json")
-}
-
-/// The issues taken in before. A record that cannot be read is no empty one: every issue would become an order again.
-pub(super) fn load_taken(project: &Path) -> std::io::Result<BTreeSet<String>> {
-    match std::fs::read(taken_file(project)) {
-        Ok(bytes) => Ok(serde_json::from_slice::<Taken>(&bytes)?.taken),
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(BTreeSet::new()),
-        Err(error) => Err(error),
-    }
-}
-
-fn save_taken(project: &Path, taken: BTreeSet<String>) -> std::io::Result<()> {
-    let bytes = serde_json::to_vec_pretty(&Taken { taken }).map_err(std::io::Error::other)?;
-    store::write_atomically(&taken_file(project), &bytes)
-}
 
 /// What one read of a folder's issues found, with the issues taken before.
 struct Read {
@@ -75,7 +50,7 @@ fn read_issues(
     known: &BTreeSet<String>,
     judged: Judged,
 ) -> Read {
-    let taken = load_taken(project);
+    let taken = store::load_taken(project);
     let mut read = Read {
         issues: Ok(Vec::new()),
         released: BTreeMap::new(),
@@ -391,20 +366,11 @@ pub(super) fn commit_claims(
 ) {
     for (id, url) in claims {
         if appended.written.iter().any(|(order, _)| *order == id)
-            && let Err(error) = remember(project, url)
+            && let Err(error) = store::remember_taken(project, url)
         {
             ide_core::diag::report("keeping the issues taken in", error);
         }
     }
-}
-
-/// Merge on the serial disk lane. Never write the stale snapshot from before the network read.
-pub(super) fn remember(project: &Path, url: String) -> std::io::Result<()> {
-    let mut taken = load_taken(project)?;
-    if taken.insert(url) {
-        save_taken(project, taken)?;
-    }
-    Ok(())
 }
 
 /// The order `issue` makes under `release`.
@@ -462,10 +428,10 @@ mod tests {
             refused: vec![b],
             ..Default::default()
         };
-        remember(&project, "earlier".into()).unwrap();
+        store::remember_taken(&project, "earlier".into()).unwrap();
         commit_claims(&project, claims, &written);
         assert_eq!(
-            load_taken(&project).unwrap(),
+            store::load_taken(&project).unwrap(),
             BTreeSet::from(["earlier".into(), "one".into()])
         );
     }
@@ -473,10 +439,10 @@ mod tests {
     #[test]
     fn a_damaged_record_of_taken_issues_is_not_an_empty_one() {
         let project = ide_core::testing::scratch("leitstand-taken");
-        assert!(load_taken(&project).unwrap().is_empty(), "nothing was taken yet");
-        save_taken(&project, BTreeSet::from(["28".to_string()])).unwrap();
-        assert_eq!(load_taken(&project).unwrap().len(), 1);
-        std::fs::write(taken_file(&project), "{").unwrap();
-        assert!(load_taken(&project).is_err());
+        assert!(store::load_taken(&project).unwrap().is_empty(), "nothing was taken yet");
+        store::save_taken(&project, BTreeSet::from(["28".to_string()])).unwrap();
+        assert_eq!(store::load_taken(&project).unwrap().len(), 1);
+        std::fs::write(store::taken_file(&project), "{").unwrap();
+        assert!(store::load_taken(&project).is_err());
     }
 }

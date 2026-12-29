@@ -15,6 +15,7 @@
 #![deny(clippy::indexing_slicing)]
 #![forbid(unsafe_code)]
 
+mod apart;
 mod entries;
 pub mod folders;
 mod kept;
@@ -28,7 +29,8 @@ pub mod tab_list;
 mod trust;
 pub mod workspace_list;
 
-pub use kept::{ClientTab, Closed, Kept, Live, Start, Tab, Workspace, folder_name};
+pub use apart::set_apart;
+pub use kept::{ClientTab, Closed, Kept, Live, Start, Tab, Workspace, folder_name, new_id};
 pub use starting::Starting;
 pub use store::{KEPT_LOCK, Tabs, Unsaved};
 pub use tab_list::Inserted;

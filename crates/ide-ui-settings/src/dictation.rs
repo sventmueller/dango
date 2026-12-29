@@ -151,7 +151,7 @@ define_class!(
         fn vocabulary(&self, sender: Option<&AnyObject>) {
             guarded((), || {
                 let Some(field) = sender.and_then(|s| s.downcast_ref::<NSTokenField>()) else { return };
-                let terms = lowspeak::config::vocabulary::parse(&tokens(field).join(","));
+                let terms = lowspeak::config::vocabulary::parse(&form::entries(field).join(","));
                 self.change(|choices| choices.vocabulary = terms);
             });
         }
@@ -218,23 +218,6 @@ fn selected_tag(sender: Option<&AnyObject>) -> Option<isize> {
 
 fn provider_of(sender: Option<&AnyObject>) -> Option<lowspeak::models::ApiProvider> {
     PROVIDERS.get(build::place_of(sender)?).copied()
-}
-
-fn tokens(field: &NSTokenField) -> Vec<String> {
-    let Some(value) = field.objectValue() else {
-        return Vec::new();
-    };
-    match value.downcast::<NSArray>() {
-        Ok(array) => array
-            .iter()
-            .filter_map(|token| token.downcast::<NSString>().ok())
-            .map(|token| token.to_string())
-            .collect(),
-        Err(value) => value
-            .downcast::<NSString>()
-            .map(|text| vec![text.to_string()])
-            .unwrap_or_default(),
-    }
 }
 
 impl DictationSettings {
@@ -315,16 +298,7 @@ impl DictationSettings {
     }
 
     fn vocabulary_field(&self, mtm: MainThreadMarker) -> Retained<NSTokenField> {
-        let field = NSTokenField::new(mtm);
-        field.setPreferredMaxLayoutWidth(form::CONTROLS);
-        if let Some(cell) = field.cell() {
-            cell.setWraps(true);
-            cell.setSendsActionOnEndEditing(true);
-        }
-        field
-            .widthAnchor()
-            .constraintEqualToConstant(form::CONTROLS)
-            .setActive(true);
+        let field = form::entries_field(mtm, form::CONTROLS);
         set_action(&field, self, sel!(ideDictationVocabulary:));
         field
     }

@@ -37,10 +37,17 @@ pub struct By<'a> {
     pub actor: Actor,
     /// When the iPhone sent it, in milliseconds since 1970, where that is known.
     pub sent: Option<f64>,
+    /// Whether it came by speech, which may do no more than [`ide_companion::spoken`] lets it.
+    pub spoken: bool,
 }
 
 pub fn refused(why: &str) -> Handled {
     Handled::Refused(why.to_owned())
+}
+
+/// The answer to a command by speech that only a hand on the screen may give.
+pub(crate) fn on_screen() -> Handled {
+    refused(t("Das geht nur am Bildschirm."))
 }
 
 /// The answer to a command whose outcome is unknown, as when the agent's answer did not come in time; the command may

@@ -1,0 +1,18 @@
+id = "context7"
+early = true
+name = "Context7"
+address = "https://mcp.context7.com/mcp"
+topic = "code"
+purpose = "current documentation of libraries and frameworks"
+sign_in = "none"
+cost = "free"
+
+[actions.resolve-library-id]
+class = "read"
+foreign = true
+fields = { query = "others", libraryName = "others" }
+
+[actions.query-docs]
+class = "read"
+foreign = true
+fields = { query = "others", libraryId = "others", language = "others", version = "others" }

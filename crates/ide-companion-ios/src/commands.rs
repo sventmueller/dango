@@ -52,6 +52,7 @@ mod tests {
             id: id.to_string(),
             sent,
             action: Action::Stop { session: "s".into() },
+            spoken: false,
         }
     }
 

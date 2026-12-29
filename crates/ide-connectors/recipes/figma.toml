@@ -1,0 +1,48 @@
+id = "figma"
+name = "Figma"
+address = "https://mcp.figma.com/mcp"
+topic = "code"
+purpose = "designs, components and comments"
+sign_in = "oauth"
+cost = "account"
+
+[actions]
+add_code_connect_map = { class = "write", private = true, foreign = true }
+create_branch = { class = "write", private = true, foreign = true }
+create_generative_plugin = { class = "write", private = true, foreign = true }
+create_new_file = { class = "write", private = true, foreign = true }
+create_shader = { class = "write", private = true, foreign = true }
+download_assets = { class = "read", private = true, foreign = true }
+export_video = { class = "read", private = true, foreign = true }
+generate_diagram = { class = "write", private = true, foreign = true }
+generate_figma_design = { class = "write", private = true, foreign = true }
+generate_image = { class = "write", private = true, foreign = true }
+generate_vector_illustration = { class = "write", private = true, foreign = true }
+get_code_connect_map = { class = "read", private = true, foreign = true }
+get_code_connect_suggestions = { class = "read", private = true, foreign = true }
+get_comments = { class = "read", private = true, foreign = true }
+get_context_for_code_connect = { class = "read", private = true, foreign = true }
+get_design_context = { class = "read", private = true, foreign = true }
+get_figjam = { class = "read", private = true, foreign = true }
+get_generative_plugin = { class = "read", private = true, foreign = true }
+get_libraries = { class = "read", private = true }
+get_metadata = { class = "read", private = true, foreign = true }
+get_motion_context = { class = "read", private = true, foreign = true }
+get_screenshot = { class = "read", private = true, foreign = true }
+get_shader = { class = "read", private = true, foreign = true }
+get_variable_defs = { class = "read", private = true, foreign = true }
+html_to_figma = { class = "write", private = true, foreign = true }
+list_file_shaders = { class = "read", private = true, foreign = true }
+list_generative_plugins = { class = "read", private = true }
+list_shaders = { class = "read", private = true }
+save_file_version = { class = "write", private = true, foreign = true }
+search_design_system = { class = "read", private = true, foreign = true }
+send_code_connect_mappings = { class = "write", private = true, foreign = true }
+send_code_to_figma = { class = "write", private = true, foreign = true }
+send_feedback = { class = "write" }
+set_comment_resolved_state = { class = "write", private = true, foreign = true }
+update_generative_plugin = { class = "write", private = true, foreign = true }
+update_shader = { class = "write", private = true, foreign = true }
+upload_assets = { class = "write", private = true, foreign = true }
+use_figma = { class = "delete", private = true, foreign = true }
+whoami = { class = "read", private = true }

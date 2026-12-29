@@ -1,0 +1,12 @@
+id = "microsoft-learn"
+name = "Microsoft Learn"
+address = "https://learn.microsoft.com/api/mcp"
+topic = "code"
+purpose = "documentation and code samples of Microsoft products"
+sign_in = "none"
+cost = "free"
+
+[actions]
+microsoft_code_sample_search = { class = "read", foreign = true, fields = { language = "others", query = "others" } }
+microsoft_docs_fetch = { class = "read", foreign = true, fields = { url = "others" } }
+microsoft_docs_search = { class = "read", foreign = true, fields = { query = "others" } }

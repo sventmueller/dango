@@ -198,11 +198,13 @@ fn a_link_that_ends_fails_only_what_went_out_on_it() {
         let Heard::List(request) = hear(&line) else {
             panic!("a list");
         };
-        (id, Owed { request, link, lists })
+        let wants = if lists { Wants::Tools } else { Wants::Outcome };
+        (id, Owed { request, link, wants })
     };
     let shared = Shared {
         out: Mutex::new(Lines(sent, Vec::new())),
         waiting: Mutex::new(HashMap::from([owed(1, 1, true), owed(2, 2, false)])),
+        hears_changes: AtomicBool::new(false),
     };
     let (here, there) = UnixStream::pair().unwrap();
     drop(there);
@@ -244,4 +246,56 @@ fn an_agent_that_is_switched_off_gets_nothing() {
     assert_eq!(agent.hears()["result"]["tools"], json!([]));
     agent.calls(2, "workspaces");
     assert!(text(&agent.hears()).contains("no longer available"));
+}
+
+#[test]
+fn an_agent_hears_as_it_greets_what_is_connected_for_it_and_later_that_this_changed() {
+    let (here, there) = UnixStream::pair().unwrap();
+    let mut agent = Agent::new(
+        "relay-known",
+        Stage {
+            runs: Mutex::new(vec![here]),
+            ..Stage::default()
+        },
+        &[],
+    );
+    agent.says(&json!({"id": 1, "method": "initialize", "params": {"protocolVersion": "2025-06-18"}}));
+    let mut app = greeted(there);
+    let asked: Asked = read_line(&mut app).unwrap().unwrap();
+    assert_eq!(asked.what, What::Tools);
+    let known = "Connected: Notes.";
+    let tools = || Answer::Tools(catalog::all().map(|tool| tool.listed_knowing(Some(known))).collect());
+    let id = asked.id;
+    write_line(app.get_mut(), &Told { id, answer: tools() }).unwrap();
+    let greeting = agent.hears();
+    let told = greeting["result"]["instructions"].as_str().unwrap();
+    assert!(told.ends_with(known), "{told}");
+    let changed = Told {
+        id: CHANGED,
+        answer: Answer::Tools(Vec::new()),
+    };
+    write_line(app.get_mut(), &changed).unwrap();
+    assert_eq!(agent.hears()["method"], "notifications/tools/list_changed");
+}
+
+#[test]
+fn an_agent_is_greeted_while_the_app_is_not_there_or_ends_before_it_answers() {
+    let (here, there) = UnixStream::pair().unwrap();
+    let mut agent = Agent::new(
+        "relay-greeted",
+        Stage {
+            runs: Mutex::new(vec![here]),
+            ..Stage::default()
+        },
+        &[],
+    );
+    for (id, app) in [(1, Some(there)), (2, None)] {
+        agent.says(&json!({"id": id, "method": "initialize", "params": {}}));
+        if let Some(app) = app {
+            drop(greeted(app));
+        }
+        let greeting = agent.hears();
+        assert_eq!(greeting["id"], id);
+        assert!(greeting["result"]["instructions"].is_string(), "{greeting}");
+    }
 }

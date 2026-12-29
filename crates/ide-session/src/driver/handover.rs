@@ -16,8 +16,17 @@ use crate::backend::Backend;
 use crate::id::TurnId;
 use crate::{PathKind, words};
 
-/// Asked right before the prompt of a turn goes to the agent: whether it may, or the words for why it has to wait.
-pub type Gate = Box<dyn FnMut(TurnId) -> Result<(), Explained>>;
+/// Asked right before the prompt of a turn goes to the agent: whether it may, or why it has to wait.
+pub type Gate = Box<dyn FnMut(TurnId) -> Result<(), Wait>>;
+
+/// Why a [`Gate`] holds a prompt.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Wait {
+    /// It is being noted, and whoever notes it has the session flushed once that is done.
+    Noting,
+    /// For these words, which the thread shows; it is tried again by itself.
+    Told(Explained),
+}
 
 /// How many prompts the driver remembers as handed over.
 const REMEMBERED: usize = 256;
@@ -55,22 +64,19 @@ impl Handing {
     }
 
     /// Whether the prompt of `turn` may go to the agent now; a notice in its thread tells why one has to wait.
-    pub(super) fn may_go(&mut self, turn: TurnId, agent: &Backend) -> bool {
+    pub(super) fn may_go(&mut self, turn: TurnId, agent: &Backend) -> Result<(), Wait> {
         let Some(gate) = self.gate.as_mut() else {
-            return true;
+            return Ok(());
         };
-        match gate(turn) {
-            Ok(()) => {
-                self.let_go(turn, agent);
-                true
+        let asked = gate(turn);
+        match &asked {
+            Ok(()) => self.let_go(turn, agent),
+            Err(Wait::Told(Explained(why))) if self.held.replace(turn) != Some(turn) => {
+                agent.tell(vec![notice(&gate_key(turn), why)]);
             }
-            Err(Explained(why)) => {
-                if self.held.replace(turn) != Some(turn) {
-                    agent.tell(vec![notice(&gate_key(turn), &why)]);
-                }
-                false
-            }
+            Err(Wait::Told(_) | Wait::Noting) => {}
         }
+        asked
     }
 
     /// Takes back the notice that the gate holds the prompt of `turn`.

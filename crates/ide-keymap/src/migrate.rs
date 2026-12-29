@@ -150,6 +150,7 @@ pub const SHIPPED: &[(u32, &[&str])] = &[
             "edit.rewrite",
         ],
     ),
+    (6, &["central.sendDraft"]),
 ];
 
 /// Former command ids and the ids they became.

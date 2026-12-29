@@ -37,6 +37,6 @@ pub fn issues_taken(leitstand: &Leitstand, root: &Path) -> BTreeSet<String> {
         .folders
         .borrow()
         .get(root)
-        .and_then(|folder| load_taken(&folder.project).ok())
+        .and_then(|folder| crate::store::load_taken(&folder.project).ok())
         .unwrap_or_default()
 }

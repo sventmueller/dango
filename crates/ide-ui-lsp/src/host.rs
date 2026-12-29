@@ -90,6 +90,9 @@ pub trait Host: EditorsHost + AppearanceHost + CopyHost {
     fn license_dialog(&self) -> Option<LicenseDialog>;
     /// The app's store of secrets, which keeps the license key of PHP's server; without one there is no such key.
     fn secrets(&self) -> Option<Arc<dyn SecretStore>>;
+    /// Tells the server on this Mac that the app's servers for `folder` are about to run, or that they ended; the
+    /// returned part does it off the main thread and, before they run, returns once the server's own have ended.
+    fn tell_server(&self, folder: &Path, runs: bool) -> Box<dyn FnOnce() + Send>;
     /// Opens the settings page that lists the languages and their tools.
     fn show_tools_page(&self);
     /// How the tools stand changed, for an open page that shows them.
@@ -156,6 +159,10 @@ pub(crate) fn license_dialog() -> Option<LicenseDialog> {
 
 pub(crate) fn secrets() -> Option<Arc<dyn SecretStore>> {
     host().secrets()
+}
+
+pub(crate) fn tell_server(folder: &Path, runs: bool) -> Box<dyn FnOnce() + Send> {
+    host().tell_server(folder, runs)
 }
 
 pub(crate) fn show_tools_page() {

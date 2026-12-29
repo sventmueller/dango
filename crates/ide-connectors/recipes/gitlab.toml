@@ -1,0 +1,94 @@
+id = "gitlab"
+version = 2
+early = true
+name = "GitLab"
+address = "https://gitlab.com/api/v4/mcp"
+topic = "code"
+purpose = "repositories, merge requests, issues and pipelines"
+sign_in = "oauth"
+scopes = ["mcp"]
+cost = "account"
+
+[actions]
+accept_merge_request = { class = "write", private = true, foreign = true }
+add_branch = { class = "write", private = true, foreign = true }
+add_commit = { class = "write", private = true, foreign = true }
+apply_suggestion = { class = "write", private = true, foreign = true }
+attach_scan_profile = { class = "write", private = true, foreign = true }
+create_issue = { class = "write", private = true, foreign = true, fields = { assignee_ids = "others", description = "text", epic_id = "others", id = "others", labels = "others", milestone_id = "others", title = "text" } }
+delete_pipeline = { class = "delete", private = true, foreign = true }
+delete_project_memory = { class = "delete", private = true, foreign = true }
+fork_repository = { class = "write", private = true, foreign = true }
+get_artifact_file = { class = "read", private = true, foreign = true, fields = { artifact_path = "own", byte_limit = "plain", byte_offset = "plain", file_type = "own", job_id = "plain", project_id = "plain", url = "own" } }
+get_commit = { class = "read", private = true, foreign = true, fields = { commit_sha = "plain", diff_detail = "plain", include = "plain", notes_after = "plain", notes_first = "plain", project_id = "plain", url = "own" } }
+get_deployment = { class = "read", private = true, foreign = true, fields = { deployment_id = "plain", id = "plain" } }
+get_duo_session = { class = "read", private = true, foreign = true, fields = { workflow_id = "plain" } }
+get_environment = { class = "read", private = true, fields = { environment_id = "plain", id = "plain" } }
+get_group = { class = "read", private = true, fields = { group_id = "plain", url = "own" } }
+get_issue = { class = "read", private = true, foreign = true, fields = { id = "plain", issue_iid = "plain" } }
+get_job = { class = "read", private = true, foreign = true, fields = { byte_limit = "plain", byte_offset = "plain", from = "plain", id = "plain", include = "plain", job_id = "plain" } }
+get_mcp_server_version = { class = "read", private = true }
+get_merge_request = { class = "read", private = true, foreign = true, fields = { commits_after = "plain", commits_first = "plain", detail = "plain", diffs_after = "plain", diffs_first = "plain", discussions_after = "plain", discussions_first = "plain", include = "plain", merge_request_iid = "plain", notes_after = "plain", notes_before = "plain", notes_first = "plain", notes_last = "plain", pipelines_after = "plain", pipelines_first = "plain", project_id = "plain", url = "own" } }
+get_merge_request_commits = { class = "read", private = true, foreign = true, fields = { id = "plain", merge_request_iid = "plain", page = "plain", per_page = "plain" } }
+get_merge_request_conflicts = { class = "read", private = true, foreign = true, fields = { merge_request_iid = "plain", project_id = "plain" } }
+get_merge_request_diffs = { class = "read", private = true, foreign = true, fields = { id = "plain", merge_request_iid = "plain", page = "plain", per_page = "plain" } }
+get_merge_request_notes = { class = "read", private = true, foreign = true, fields = { after = "plain", before = "plain", first = "plain", last = "plain", merge_request_iid = "plain", project_id = "plain", url = "own" } }
+get_merge_request_pipelines = { class = "read", private = true, foreign = true, fields = { id = "plain", merge_request_iid = "plain" } }
+get_observability_aggregates = { class = "read", private = true, foreign = true, fields = { aggregations = "own", end = "plain", filter = "own", group_by = "own", group_id = "plain", limit = "plain", order_by = "plain", project_id = "plain", signal = "own", start = "plain", step_interval = "plain", url = "own" } }
+get_pages_content = { class = "read", private = true, foreign = true, fields = { byte_limit = "plain", byte_offset = "plain", url = "address" } }
+get_pipeline = { class = "read", private = true, foreign = true, fields = { after = "plain", first = "plain", id = "plain", include = "plain", job_status = "plain", pipeline_id = "plain" } }
+get_pipeline_jobs = { class = "read", private = true, foreign = true, fields = { id = "plain", page = "plain", per_page = "plain", pipeline_id = "plain" } }
+get_project = { class = "read", private = true, fields = { include = "plain", project_id = "plain", url = "own" } }
+get_project_memory = { class = "read", private = true, foreign = true, fields = { memory_ids = "plain", project_id = "plain" } }
+get_repository_file = { class = "read", private = true, foreign = true, fields = { file_path = "own", limit = "plain", line_byte_offset = "plain", offset = "plain", project_id = "plain", ref = "own", url = "own" } }
+get_saved_view_work_items = { class = "read", private = true, foreign = true, fields = { after = "plain", first = "plain", group_id = "plain", project_id = "plain", saved_view_id = "plain", url = "own" } }
+get_user = { class = "read", private = true, fields = { id = "plain", me = "own", username = "own" } }
+get_vulnerability = { class = "read", private = true, foreign = true, fields = { url = "own", vulnerability_id = "plain" } }
+get_wiki_page = { class = "read", private = true, foreign = true, fields = { discussions_after = "plain", discussions_first = "plain", group_id = "plain", include = "plain", limit = "plain", line_byte_offset = "plain", offset = "plain", project_id = "plain", slug = "plain" } }
+get_work_item = { class = "read", private = true, foreign = true, fields = { discussions_after = "plain", discussions_filter = "own", discussions_first = "plain", group_id = "plain", include = "plain", notes_after = "plain", notes_before = "plain", notes_first = "plain", notes_last = "plain", project_id = "plain", related_merge_requests_after = "plain", related_merge_requests_first = "plain", url = "own", work_item_iid = "plain" } }
+get_work_item_types = { class = "read", private = true, fields = { group_id = "plain", project_id = "plain", url = "own" } }
+get_workitem_notes = { class = "read", private = true, foreign = true, fields = { after = "plain", before = "plain", first = "plain", group_id = "plain", last = "plain", project_id = "plain", url = "own", work_item_iid = "plain" } }
+link_work_items = { class = "write", private = true, foreign = true }
+list_branches = { class = "read", private = true, foreign = true, fields = { id = "plain", page = "plain", per_page = "plain", search = "own" } }
+list_commits = { class = "read", private = true, foreign = true, fields = { after = "plain", author = "own", first = "plain", first_parent = "own", order = "plain", path = "own", project_id = "plain", ref_name = "own", since = "plain", until = "plain", url = "own", with_stats = "own" } }
+list_deployments = { class = "read", private = true, foreign = true, fields = { environment = "own", finished_after = "plain", finished_before = "plain", id = "plain", order_by = "plain", page = "plain", per_page = "plain", sort = "plain", status = "plain", updated_after = "plain", updated_before = "plain" } }
+list_duo_agents_and_flows = { class = "read", private = true, fields = { after = "plain", first = "plain", include_triggers = "plain", item_type = "own", project_id = "plain", url = "own" } }
+list_duo_sessions = { class = "read", private = true, foreign = true, fields = { after = "plain", first = "plain", project_id = "plain", status_group = "own", statuses = "own", url = "own" } }
+list_environments = { class = "read", private = true, fields = { id = "plain", name = "own", page = "plain", per_page = "plain", search = "own", states = "own" } }
+list_groups = { class = "read", private = true, fields = { after = "plain", first = "plain", group_id = "plain", include_subgroups = "plain", search = "own", visibility = "own" } }
+list_merge_requests = { class = "read", private = true, foreign = true, fields = { after = "plain", assignee_username = "own", author_username = "own", first = "plain", group_id = "plain", labels = "own", milestone = "own", project_id = "plain", reviewer_username = "own", reviewer_wildcard_id = "plain", scope = "plain", search = "own", state = "plain", url = "own" } }
+list_milestones = { class = "read", private = true, foreign = true, fields = { after = "plain", first = "plain", group_id = "plain", include_ancestors = "plain", include_descendants = "plain", project_id = "plain", search = "own", state = "plain", url = "own" } }
+list_observability_fields = { class = "read", private = true, fields = { field_key = "own", group_id = "plain", limit = "plain", metric_name = "own", project_id = "plain", search = "own", signal = "own", url = "own" } }
+list_pipeline_schedules = { class = "read", private = true, fields = { id = "plain", page = "plain", per_page = "plain", scope = "plain" } }
+list_pipelines = { class = "read", private = true, foreign = true, fields = { created_after = "plain", created_before = "plain", id = "plain", order_by = "plain", page = "plain", per_page = "plain", ref = "own", sort = "plain", source = "own", status = "plain" } }
+list_project_members = { class = "read", private = true, fields = { access_levels = "own", after = "plain", first = "plain", include_inherited = "plain", project_id = "plain", query = "own" } }
+list_project_memories = { class = "read", private = true, foreign = true, fields = { after = "plain", first = "plain", project_id = "plain" } }
+list_projects = { class = "read", private = true, fields = { after = "plain", archived = "own", first = "plain", group_id = "plain", min_access_level = "own", search = "own", visibility = "own" } }
+list_releases = { class = "read", private = true, foreign = true, fields = { page = "plain", per_page = "plain", project_id = "plain", state = "plain", url = "own" } }
+list_repository_tree = { class = "read", private = true, foreign = true, fields = { after = "plain", path = "own", project_id = "plain", recursive = "own", ref = "own", url = "own" } }
+list_tags = { class = "read", private = true, foreign = true, fields = { after = "plain", first = "plain", project_id = "plain", search = "own", url = "own" } }
+list_todos = { class = "read", private = true, foreign = true, fields = { action = "own", after = "plain", author_id = "plain", first = "plain", group_id = "plain", project_id = "plain", state = "plain", type = "plain" } }
+list_user_events = { class = "read", private = true, foreign = true, fields = { action = "own", after = "plain", before = "plain", id = "plain", page = "plain", per_page = "plain", sort = "plain", target_type = "own" } }
+list_vulnerabilities = { class = "read", private = true, foreign = true, fields = { after = "plain", first = "plain", project_full_path = "own", report_type = "own", severity = "plain", state = "plain" } }
+list_wiki_page_versions = { class = "read", private = true, foreign = true, fields = { after = "plain", first = "plain", group_id = "plain", project_id = "plain", slug = "plain" } }
+list_wiki_pages = { class = "read", private = true, foreign = true, fields = { after = "plain", first = "plain", group_id = "plain", project_id = "plain" } }
+list_work_item_saved_views = { class = "read", private = true, foreign = true, fields = { after = "plain", first = "plain", group_id = "plain", project_id = "plain", search = "own", sort = "plain", subscribed_only = "own", url = "own" } }
+list_work_items = { class = "read", private = true, foreign = true, fields = { after = "plain", assignee_usernames = "own", author_username = "own", created_after = "plain", created_before = "plain", due_after = "plain", due_before = "plain", first = "plain", group_id = "plain", health_status_filter = "own", label_name = "own", milestone_title = "own", milestone_wildcard_id = "plain", parent_iid = "plain", project_id = "plain", search = "own", sort = "plain", state = "plain", status = "plain", types = "plain", updated_after = "plain", updated_before = "plain", url = "own" } }
+manage_pipeline = { class = "delete", private = true, foreign = true }
+save_merge_request = { class = "write", private = true, foreign = true, fields = { assignee_ids = "others", description = "text", id = "others", labels = "others", milestone_id = "others", reviewer_ids = "others", source_branch = "others", target_branch = "others", target_project_id = "others", title = "text" } }
+save_merge_request_review = { class = "write", private = true, foreign = true }
+save_note = { class = "write", private = true, foreign = true, fields = { body = "text", discussion_id = "others", group_id = "others", id = "others", project_id = "others", url = "others", work_item_iid = "others" } }
+save_pipeline = { class = "write", private = true, foreign = true }
+save_pipeline_job = { class = "write", private = true, foreign = true }
+save_project = { class = "write", private = true, foreign = true }
+save_project_memory = { class = "write", private = true, foreign = true }
+save_todo = { class = "write", private = true, foreign = true }
+save_vulnerability = { class = "write", private = true, foreign = true }
+save_work_item = { class = "write", private = true, foreign = true, fields = { description = "text", group_id = "others", id = "others", project_id = "others", title = "text", url = "others", work_item_iid = "others" } }
+save_work_item_saved_view = { class = "write", private = true, foreign = true }
+search = { class = "read", private = true, foreign = true, fields = { confidential = "own", fields = "own", group_id = "plain", order_by = "plain", page = "plain", per_page = "plain", project_id = "plain", scope = "plain", search = "own", sort = "plain", state = "plain" } }
+search_labels = { class = "read", private = true, fields = { full_path = "own", group_id = "plain", is_project = "own", project_id = "plain", search = "own" } }
+semantic_search = { class = "read", private = true, foreign = true, fields = { directory_path = "own", knn = "own", limit = "plain", project_id = "plain", q = "own", query = "own", scope = "plain" } }
+send_duo_session_input = { class = "write", private = true, foreign = true }
+start_duo_session = { class = "write", private = true, foreign = true }
+validate_ci_file = { class = "read", private = true, fields = { content = "own", project_id = "plain", ref = "own", url = "own" } }

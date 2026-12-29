@@ -480,6 +480,7 @@ fn a_tab_keeps_who_opened_changed_and_closed_it() {
     tabs.started(&tab.id, Backing::Agent("conv".into()), Some(4), None, &by("c"));
     assert_eq!(authors(&tabs).1, Some(by("c")));
     tabs.session_ended(4, &by("d"));
+    tabs.flush();
 
     let after = Tabs::default();
     after.keep_in(file);

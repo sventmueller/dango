@@ -46,7 +46,14 @@ pub fn reach(
             installed => drop(installed?),
         }
     }
-    let connect = || Client::reach(|| bridge(connection), ClientKind::Bridge, version);
+    let connect = || {
+        Client::reach_for(
+            || bridge(connection),
+            ClientKind::Bridge,
+            version,
+            &[capability::CENTRAL],
+        )
+    };
     let mut reached = connect();
     if reached.as_ref().is_err_and(ConnectError::is_of_another_version)
         && matches!(
@@ -145,16 +152,19 @@ fn bridge(connection: &Connection) -> std::io::Result<UnixStream> {
 }
 
 /// What a server's connection tells the app.
-#[derive(Debug, PartialEq, Eq)]
+#[derive(Debug, PartialEq)]
 pub enum Heard {
     ListChanged,
+    /// News of one of the server's add-ons.
+    Addon(Box<Event>),
     Ended,
 }
 
-/// Hands `tell` what `client` hears that matters to the list, on the connection's reader thread.
+/// Hands `tell` what `client` hears that matters to the list or an add-on, on the connection's reader thread.
 pub fn listen(client: &Client, tell: impl Fn(Heard) + Send + Sync + 'static) {
     client.on_event(move |event| match event {
         Some(Event::WorkspacesChanged { .. }) => tell(Heard::ListChanged),
+        Some(event @ Event::Addon { .. }) => tell(Heard::Addon(Box::new(event))),
         None => tell(Heard::Ended),
         Some(_) => {}
     });

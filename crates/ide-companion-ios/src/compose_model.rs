@@ -229,6 +229,7 @@ mod tests {
             id: "c-1".into(),
             sent: 1.0,
             action,
+            spoken: false,
         };
         let replaces = Some(("c-0".to_owned(), "row".to_owned()));
         let entry = Entry::new(command(asked.action), asked.images);

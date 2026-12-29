@@ -1,5 +1,6 @@
 //! Which prompts of the outbox may go now, and what is said of one that was not kept or not answered.
 
+use std::cell::Cell;
 use std::collections::HashSet;
 
 use ide_companion::deliver::Failure;
@@ -27,6 +28,22 @@ impl Unkept {
 impl From<Full> for Unkept {
     fn from(_: Full) -> Unkept {
         Unkept::Full
+    }
+}
+
+/// Whether something the user sent is being stored, during which another tap would send it a second time.
+#[derive(Debug, Default)]
+pub(crate) struct Storing(Cell<bool>);
+
+impl Storing {
+    /// Storing begins, unless it did already; whether it does.
+    pub(crate) fn begin(&self) -> bool {
+        !self.0.replace(true)
+    }
+
+    /// It is stored, or it failed and may be sent again.
+    pub(crate) fn end(&self) {
+        self.0.set(false);
     }
 }
 
@@ -88,6 +105,7 @@ mod tests {
                 text: id.into(),
                 images: Vec::new(),
             },
+            spoken: false,
         };
         Entry {
             tab: tab.map(str::to_owned),
@@ -142,6 +160,16 @@ mod tests {
         );
         let (going, wait) = with_way(queues, true, server, |_| true);
         assert_eq!((going.len(), wait), (2, false));
+    }
+
+    #[test]
+    fn a_second_tap_sends_nothing_until_the_first_is_stored_or_failed() {
+        let storing = Storing::default();
+        assert!(storing.begin());
+        assert!(!storing.begin());
+        assert!(!storing.begin(), "a refused tap ends nothing");
+        storing.end();
+        assert!(storing.begin());
     }
 
     #[test]

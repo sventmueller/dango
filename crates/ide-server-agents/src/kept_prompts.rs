@@ -10,17 +10,21 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
+use ide_core::explain::Explained;
 use ide_process::ProcessId;
-use ide_session::{Prompt, TurnId};
+use ide_session::{Prompt, TurnId, Wait};
 use ide_thread::{Attachment, EntryKind, Lane, Thread, UserMessage};
 use ide_wire::{Refusal, refusal};
 use serde::{Deserialize, Serialize};
 use splat_i18n::t;
 
+mod ahead;
 mod delivery;
 mod disk;
 mod handed_back;
 
+use ahead::Noting;
+pub use ahead::{Ahead, Noted};
 use delivery::{Delivery, OnDisk};
 use disk::{Left, store, store_unclear};
 pub use handed_back::TakenBack;
@@ -106,6 +110,26 @@ struct Head {
     prompt: Prompt,
 }
 
+impl Head {
+    fn new(key: &str, order: u64, place: Place, prompt: &Prompt) -> Head {
+        Head {
+            key: key.to_owned(),
+            order,
+            conversation: place.conversation,
+            tab: place.tab,
+            thread: place.thread,
+            handed: None,
+            prompt: prompt.clone(),
+        }
+    }
+
+    /// Whether `other` is the same prompt for the same place.
+    fn is_same(&self, other: &Head) -> bool {
+        (&self.conversation, &self.tab, &self.thread) == (&other.conversation, &other.tab, &other.thread)
+            && self.prompt == other.prompt
+    }
+}
+
 #[derive(Debug, Clone)]
 struct Waiting {
     head: Head,
@@ -113,6 +137,9 @@ struct Waiting {
     bytes: usize,
     delivery: Delivery,
     disk: OnDisk,
+    /// That the disk already says it was handed over, though it was not yet.
+    ahead: Option<Handed>,
+    noting: Option<Noting>,
     /// No session that starts again would find it, so the next one that starts tells of it.
     stray: bool,
 }
@@ -184,6 +211,8 @@ pub struct Kept {
     /// The client and session of each feed opened under a key, by that key, which a client that connects again opens
     /// its feed under anew.
     feeds: HashMap<String, (u64, u64)>,
+    /// Told of each note that is on the disk, while such notes are put off.
+    noted: Option<Noted>,
 }
 
 impl Kept {
@@ -244,21 +273,15 @@ impl Kept {
         }
         self.forget(key);
         self.next += 1;
-        let head = Head {
-            key: key.to_owned(),
-            order: self.next,
-            conversation: place.conversation,
-            tab: place.tab,
-            thread: place.thread,
-            handed: None,
-            prompt: prompt.clone(),
-        };
+        let head = Head::new(key, self.next, place, prompt);
         self.waiting.push(Waiting {
             file: disk::name_of(&head),
             head,
             bytes,
             delivery: Delivery::new(queued, asker),
             disk: OnDisk::Nothing,
+            ahead: None,
+            noting: None,
             stray: false,
         });
         Ok(())
@@ -270,7 +293,8 @@ impl Kept {
         let Some(waiting) = self.waiting.iter_mut().find(|waiting| waiting.head.key == key) else {
             return Ok(());
         };
-        if waiting.disk.has_file() || store(dir, waiting) {
+        waiting.settle();
+        if (waiting.disk.has_file() && waiting.ahead.is_none()) || store(dir, waiting) {
             return Ok(());
         }
         self.forget(key);
@@ -278,30 +302,50 @@ impl Kept {
     }
 
     /// Notes on the disk that the prompt of `turn` in session `session` goes to its agent now, in one write with the
-    /// prompt where that is not there yet; why it has to wait where it cannot.
-    pub fn hand(&mut self, session: u64, turn: TurnId) -> Result<(), &'static str> {
-        let (dir, agent) = (
-            self.dir.as_deref(),
-            self.agents.get(&session).and_then(|(_, agent)| *agent),
-        );
+    /// prompt where that is not there yet; why it has to wait where it cannot, or while the note is put off.
+    pub fn hand(&mut self, session: u64, turn: TurnId) -> Result<(), Wait> {
+        let (dir, handed) = (self.dir.as_deref(), self.handed_now(session));
         let Some(waiting) = (self.waiting.iter_mut()).find(|waiting| waiting.delivery.turn_in(session) == Some(turn))
         else {
             return Ok(());
         };
+        if waiting.noting.as_ref().is_some_and(Noting::is_under_way) && self.noted.is_some() {
+            return Err(Wait::Noting);
+        }
+        let was_noting = waiting.noting.is_some();
+        let before = waiting.disk;
+        waiting.settle();
         if waiting.head.handed.is_some() {
             return Ok(());
         }
-        let before = waiting.disk;
-        waiting.head.handed = Some(Handed {
-            at: SystemTime::now(),
-            agent,
-        });
+        let refused = || Wait::Told(Explained(held_back().to_owned()));
+        if was_noting {
+            waiting.disk = before;
+            return Err(refused());
+        }
+        if let Some(ahead) = waiting.ahead.take_if(|ahead| ahead.agent == handed.agent) {
+            waiting.head.handed = Some(ahead);
+            return Ok(());
+        }
+        if let (Some(dir), Some(noted)) = (dir, &self.noted) {
+            waiting.note(dir, handed, session, Noted::clone(noted));
+            return Err(Wait::Noting);
+        }
+        waiting.head.handed = Some(handed);
         if store(dir, waiting) {
             return Ok(());
         }
         waiting.head.handed = None;
         waiting.disk = before;
-        Err(held_back())
+        Err(refused())
+    }
+
+    /// That a prompt goes to the agent of session `session` now.
+    fn handed_now(&self, session: u64) -> Handed {
+        Handed {
+            at: SystemTime::now(),
+            agent: self.agents.get(&session).and_then(|(_, agent)| *agent),
+        }
     }
 
     /// The agent of session `session` runs as `id`, whose process `process` finds where it is another than before.
@@ -316,6 +360,7 @@ impl Kept {
         let dir = self.dir.as_deref();
         for waiting in &mut self.waiting {
             if waiting.delivery.turn_in(session).is_some() && waiting.head.conversation.is_none() {
+                waiting.settle();
                 waiting.head.conversation = Some(conversation.to_owned());
                 if waiting.disk.has_file() {
                     store(dir, waiting);
@@ -333,7 +378,11 @@ impl Kept {
             let Some(turn) = waiting.delivery.turn_in(session) else {
                 continue;
             };
-            match stand(turn) {
+            let stand = stand(turn);
+            if stand != Stand::Goes {
+                waiting.settle();
+            }
+            match stand {
                 Stand::Waits if waiting.head.handed.is_some() => {
                     waiting.head.handed = None;
                     store(dir, waiting);
@@ -360,6 +409,7 @@ impl Kept {
             let Some(turn) = waiting.delivery.turn_in(session) else {
                 continue;
             };
+            waiting.settle();
             match stand(turn) {
                 Stand::Taken | Stand::Over => over.push(waiting.head.key.clone()),
                 Stand::Unclear => unclear(dir, waiting, session),
@@ -374,7 +424,8 @@ impl Kept {
                 }
                 Stand::Waits | Stand::Goes | Stand::Absent => {
                     waiting.delivery.rest();
-                    if waiting.head.handed.take().is_some() || !waiting.disk.has_file() {
+                    let is_noted = waiting.head.handed.take().is_some() || waiting.ahead.is_some();
+                    if is_noted || !waiting.disk.has_file() {
                         store(dir, waiting);
                     }
                 }
@@ -419,7 +470,9 @@ impl Kept {
         if !self.waiting.iter().any(&done) {
             return;
         }
-        let (gone, kept): (Vec<Waiting>, Vec<Waiting>) = std::mem::take(&mut self.waiting).into_iter().partition(done);
+        let (mut gone, kept): (Vec<Waiting>, Vec<Waiting>) =
+            std::mem::take(&mut self.waiting).into_iter().partition(done);
+        gone.iter_mut().for_each(Waiting::settle);
         self.waiting = kept;
         if let Some(dir) = &self.dir {
             let written = gone.iter().filter(|waiting| waiting.disk.has_file());
@@ -509,6 +562,12 @@ impl Kept {
                 || (Some(head.key.as_str()) == bare && noted_print(self::print(&head.prompt.message)) == print)
         })?;
         Some(found.delivery.is_unclear())
+    }
+
+    /// The turn the prompt of call `key` waits as in session `session`.
+    pub fn queued_as_in(&self, key: &str, session: u64) -> Option<TurnId> {
+        let waiting = self.waiting.iter().find(|waiting| waiting.head.key == key)?;
+        waiting.delivery.turn_in(session)
     }
 
     /// The session the prompt of call `key` waits in, in this run of the server.

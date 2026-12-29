@@ -2,12 +2,23 @@
 //! both, so each function takes the one it is about.
 
 use crate::browse::{FolderBrowser, Folders};
+use crate::model::PinnedRow;
 use crate::panel::{Status, WorkspacesPanel};
 
 /// The rows' titles and second lines as their cells show them, the one that shows marked with "*", a server's heading
 /// with "#".
 pub fn row_texts(panel: &WorkspacesPanel) -> Vec<String> {
     panel.row_texts()
+}
+
+/// The row above all others, none where the panel shows none.
+pub fn pinned_row(panel: &WorkspacesPanel) -> Option<PinnedRow> {
+    panel.pinned_row()
+}
+
+/// Clicks that row, as the user does.
+pub fn click_pinned(panel: &WorkspacesPanel) {
+    panel.click_pinned();
 }
 
 /// What each row's dot shows; a heading shows none.

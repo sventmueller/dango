@@ -89,8 +89,12 @@ impl Hello {
                 capability::PHONE,
                 capability::WINDOW,
                 capability::TOOLS,
+                // Without it the server keeps automations with services from it, as an older app would lose them.
+                capability::CONNECTORS,
+                capability::CENTRAL,
+                capability::MAC_SOURCES,
             ]),
-            ClientKind::Phone => core,
+            ClientKind::Phone => core.with(&[capability::CENTRAL]),
             _ => core.with(&[capability::EVENTS]),
         };
         let (capabilities, more) = greased(capabilities);

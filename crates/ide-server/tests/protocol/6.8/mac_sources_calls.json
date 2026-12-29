@@ -1,0 +1,7 @@
+[
+{"method":"mac_sources","params":{}},
+{"method":"ask_access","params":{"source":"calendar"}},
+{"method":"choose_chats","params":{}},
+{"method":"let_automations","params":{"automations":{"calendar":true,"messages":false}}},
+{"method":"drop_draft","params":{"draft":"d"}}
+]

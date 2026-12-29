@@ -1,0 +1,40 @@
+[package]
+name = "ide-ui-central"
+version.workspace = true
+description = "The central workspace: its conversation with cards, set-up and memory, what waits for the user, runs and comes next in every project, and its page in the settings"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+base64.workspace = true
+ide-automations.workspace = true
+ide-central.workspace = true
+ide-core.workspace = true
+ide-ui-agent-cards = { path = "../ide-ui-agent-cards" }
+ide-ui-agent-composer = { path = "../ide-ui-agent-composer" }
+ide-ui-agent-kit = { path = "../ide-ui-agent-kit" }
+ide-ui-automation.workspace = true
+ide-ui-common.workspace = true
+ide-ui-settings.workspace = true
+ide-wire-types.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+splat-i18n.workspace = true
+block2.workspace = true
+dispatch2.workspace = true
+objc2 = { workspace = true, features = ["catch-all"] }
+objc2-app-kit.workspace = true
+objc2-foundation.workspace = true
+ide-workspace-hack.workspace = true
+
+[dev-dependencies]
+ide-core = { workspace = true, features = ["testing"] }
+
+[features]
+# What the self-test reads of the tab and the page and does with them.
+selftest = []

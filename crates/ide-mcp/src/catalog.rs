@@ -6,9 +6,11 @@ use serde_json::{Value, json};
 mod agents;
 mod browser;
 mod code;
+mod connectors;
 mod effects;
 mod reading;
 mod running;
+mod servers;
 
 /// What a tool does, which decides whether the user is asked ([`crate::policy`]) and which switch turns it off.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -31,6 +33,8 @@ pub enum Group {
     Running,
     /// Runs a command, commits, pushes or restarts CI jobs.
     Effects,
+    /// Finds and uses the services the user connected.
+    Connectors,
 }
 
 impl Group {
@@ -67,7 +71,7 @@ impl Offered {
             Group::Code | Group::CodeChanges => self.code,
             Group::Browser => self.browser,
             Group::Running => self.running,
-            Group::Read | Group::Show | Group::Notify | Group::Agents | Group::Effects => true,
+            Group::Read | Group::Show | Group::Notify | Group::Agents | Group::Effects | Group::Connectors => true,
         }
     }
 }
@@ -101,6 +105,8 @@ enum Kind {
     /// Fields of a page with their texts.
     Fields,
     OneOf(&'static [&'static str]),
+    /// Fields another tool names.
+    Object,
 }
 
 const fn needs(name: &'static str, kind: Kind, description: &'static str) -> Argument {
@@ -132,6 +138,16 @@ const THREAD: Argument = needs(
     "The thread's id from `workspaces` or `start_thread`.",
 );
 const PATH: Argument = needs("path", Kind::Text, "The file, absolute or from your working folder.");
+const SERVER: Argument = takes(
+    "server",
+    Kind::Text,
+    "The id of another server of the user's from `servers`, to use what is connected there; this one by default.",
+);
+const PROJECT: Argument = takes(
+    "project",
+    Kind::Text,
+    "With `server`: the id of one of its projects from `servers`.",
+);
 const LINE: Argument = needs("line", Kind::Number, "The line the symbol is on, from 1.");
 const SYMBOL: Argument = needs("symbol", Kind::Text, "The name exactly as written on that line.");
 const OCCURRENCE: Argument = takes(
@@ -154,14 +170,26 @@ const fn tool(name: &'static str, group: Group, description: &'static str, argum
     }
 }
 
-const LISTS: [&[Tool]; 6] = [
+const LISTS: [&[Tool]; 8] = [
     reading::TOOLS,
     agents::TOOLS,
     code::TOOLS,
     browser::TOOLS,
     running::TOOLS,
     effects::TOOLS,
+    connectors::TOOLS,
+    servers::TOOLS,
 ];
+
+/// The tool that finds the actions of connected services.
+const FINDS: &str = "find_connector_tools";
+/// Where the listed tool carries the services connected for the agent, for what it reads of the server as a whole.
+const KNOWN: &str = "editor/connected";
+
+/// The services connected for the agent, as its `listed` tools carry them.
+pub fn known(listed: &[Value]) -> Option<&str> {
+    listed.iter().find_map(|tool| tool["_meta"][KNOWN].as_str())
+}
 
 /// Every tool, in the order an agent lists them.
 pub fn all() -> impl Iterator<Item = &'static Tool> {
@@ -200,9 +228,22 @@ impl Tool {
             "annotations": {
                 "readOnlyHint": self.group.is_read_only(),
                 "destructiveHint": self.group == Group::Effects,
-                "openWorldHint": matches!(self.group, Group::Browser | Group::Running | Group::Effects),
+                "openWorldHint": matches!(
+                    self.group,
+                    Group::Browser | Group::Running | Group::Effects | Group::Connectors
+                ),
             },
         })
+    }
+
+    /// The same with `known`, the services connected for the agent, where this is the tool that finds their actions.
+    pub fn listed_knowing(&self, known: Option<&str>) -> Value {
+        let mut listed = self.listed();
+        if let Some(known) = known.filter(|_| self.name == FINDS) {
+            listed["description"] = format!("{known} {}", self.description).into();
+            listed["_meta"] = json!({KNOWN: known});
+        }
+        listed
     }
 
     /// Why `arguments` do not fit the tool, for the agent to mend; `None` when they do.
@@ -248,6 +289,7 @@ impl Argument {
                 "minItems": 1,
             }),
             Kind::OneOf(values) => json!({"type": "string", "enum": values}),
+            Kind::Object => json!({"type": "object", "additionalProperties": true}),
         };
         if let Some(schema) = schema.as_object_mut() {
             schema.insert("description".to_owned(), self.description.into());
@@ -266,6 +308,7 @@ impl Kind {
             Kind::Signed => value.is_i64(),
             Kind::Fields => (value.as_array()).is_some_and(|all| !all.is_empty() && all.iter().all(is_field)),
             Kind::OneOf(values) => value.as_str().is_some_and(|value| values.contains(&value)),
+            Kind::Object => value.is_object(),
         }
     }
 
@@ -278,6 +321,7 @@ impl Kind {
             Kind::Signed => "a whole number, also below zero".to_owned(),
             Kind::Fields => "a list of objects with `element` and `text`".to_owned(),
             Kind::OneOf(values) => format!("one of {}", values.join(", ")),
+            Kind::Object => "an object".to_owned(),
         }
     }
 }

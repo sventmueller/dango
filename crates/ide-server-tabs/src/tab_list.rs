@@ -87,6 +87,9 @@ impl Tabs {
     /// once that is saved. A tab of the same key is not added again but given; one whose key's tab was closed is
     /// refused, so a late repeat of its open does not bring it back.
     pub fn insert(&self, folder: &Path, tab: Tab, place: Option<usize>) -> Result<Inserted, Explained> {
+        if self.is_apart(folder) {
+            return Err(Explained(crate::set_apart().to_owned()));
+        }
         let inserted = self.commit(|kept| {
             if let Some(key) = &tab.key {
                 if let Some(id) = by_key(kept, key) {
@@ -139,7 +142,7 @@ impl Tabs {
         if !unnamed {
             return;
         }
-        self.change(|kept| {
+        self.change_soon(|kept| {
             let tabs = kept.workspaces.iter_mut().flat_map(|w| w.tabs.iter_mut());
             for tab in tabs.filter(|tab| tab.session == Some(session)) {
                 tab.backing = named.clone();
@@ -313,7 +316,7 @@ impl Tabs {
     /// Keeps `start` as what starts the server's tab of agent session `session` again, as its agent confirmed the
     /// model, effort and mode it runs with.
     pub fn set_start_of_session(&self, session: u64, start: serde_json::Value) {
-        self.change(|kept| {
+        self.change_soon(|kept| {
             let tabs = kept.workspaces.iter_mut().flat_map(|w| w.tabs.iter_mut());
             for tab in tabs.filter(|tab| tab.kept() && tab.session == Some(session) && !tab.stopped) {
                 tab.start = Some(Start::Agent(start.clone()));
@@ -349,7 +352,7 @@ impl Tabs {
         if !shown {
             return;
         }
-        self.change(|kept| {
+        self.change_soon(|kept| {
             let tabs = kept.workspaces.iter_mut().flat_map(|w| w.tabs.iter_mut());
             for tab in tabs.filter(|tab| tab.kept() && tab.session == Some(session)) {
                 tab.session = None;

@@ -20,8 +20,14 @@ pub use crate::ci::List as CiList;
 pub const LOOK_TAB: isize = crate::state::LOOK_TAB;
 /// Where the page of extensions sits in the sidebar.
 pub const EXTENSIONS_TAB: isize = crate::state::EXTENSIONS_TAB;
+/// Where the page of connectors sits in the sidebar.
+pub const CONNECTORS_TAB: isize = crate::state::CONNECTORS_TAB;
 /// The page of the servers and iPhones.
 pub const SERVER_TAB: isize = crate::state::SERVER_TAB;
+/// Where the page of the central workspace sits in the sidebar.
+pub const CENTRAL_TAB: isize = crate::state::CENTRAL_TAB;
+/// Where the page of the Mac's sources sits in the sidebar.
+pub const MAC_SOURCES_TAB: isize = crate::state::MAC_SOURCES_TAB;
 /// The Software Factory page.
 pub const ORDERS_TAB: isize = crate::state::AGENTS_TAB + 1;
 /// Where the Editor page sits in the sidebar.
@@ -348,6 +354,25 @@ pub fn rewriting_reach() -> Option<(f64, f64)> {
 
 pub fn agents_lines() -> Vec<String> {
     hooks::agents_lines()
+}
+
+/// Puts servers that exist only here in place of the user's: `mac` as this Mac's, `linux-1`, `linux-2` and the older `nas`.
+pub fn stand_in_servers(mac: &str) {
+    if let Some(page) = hooks::server_page() {
+        crate::links::selftest_probe::stand_in(page.links(), mac);
+    }
+}
+
+/// The projects in which the server `asked` lets `asker` see how it stands.
+pub fn server_allows(asked: &str, asker: &str) -> Vec<String> {
+    hooks::server_page().map_or_else(Vec::new, |page| {
+        crate::links::selftest_probe::allowed(page.links(), asked, asker)
+    })
+}
+
+/// The servers whose central workspace works, by their names.
+pub fn servers_with_central() -> Vec<String> {
+    hooks::server_page().map_or_else(Vec::new, |page| crate::links::selftest_probe::centrals(page.links()))
 }
 
 /// Opens the ACP registry's window as the Agents tab's button does; the ids it lists.

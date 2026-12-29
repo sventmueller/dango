@@ -37,7 +37,7 @@ pub(crate) struct Connected {
     client: Client,
     pub(crate) given: AppTools,
     /// Kept from the first answer on, so that the prompt cache holds.
-    listed: Arc<OnceLock<Vec<&'static Tool>>>,
+    listed: Arc<OnceLock<Vec<(&'static Tool, String)>>>,
 }
 
 impl Connected {
@@ -49,7 +49,7 @@ impl Connected {
         }
     }
 
-    fn listed(&self) -> &[&'static Tool] {
+    fn listed(&self) -> &[(&'static Tool, String)] {
         if let Some(listed) = self.listed.get() {
             return listed;
         }
@@ -67,11 +67,11 @@ impl Connected {
     pub(crate) fn specs(&self, profile: Profile, asks_servers: bool) -> Vec<ToolSpec> {
         self.listed()
             .iter()
-            .filter(|tool| !(asks_servers && OWN.contains(&tool.name)))
-            .filter(|tool| profile == Profile::Write || tool.group != Group::CodeChanges)
-            .map(|tool| ToolSpec {
+            .filter(|(tool, _)| !(asks_servers && OWN.contains(&tool.name)))
+            .filter(|(tool, _)| profile == Profile::Write || tool.group != Group::CodeChanges)
+            .map(|(tool, description)| ToolSpec {
                 name: tool.name.to_owned(),
-                description: tool.description.to_owned(),
+                description: description.clone(),
                 schema: tool.schema(),
             })
             .collect()
@@ -79,7 +79,7 @@ impl Connected {
 
     /// What a call of `name` does, for the policy; `None` for a tool the app does not offer.
     pub(crate) fn action(&self, name: &str, input: &Value) -> Option<Action> {
-        let tool = self.listed().iter().find(|tool| tool.name == name)?;
+        let (tool, _) = self.listed().iter().find(|(tool, _)| tool.name == name)?;
         Some(if tool.group == Group::CodeChanges {
             Action::Write {
                 path: changed_path(name, input),

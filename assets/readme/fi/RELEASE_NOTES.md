@@ -1,8 +1,8 @@
-- Agentit saavat selaimestaan paljon enemmän irti: ne täyttävät lomakkeita, vetävät kohteita, lähettävät ja lataavat tiedostoja, vastaavat valintaikkunoihin, lukevat verkkopyyntöjä ja katsovat sivuja muissa kooissa. Etätyötilassa ne avaavat kyseisen koneen `localhost`-osoitteen.
-- Agentit ajavat testejäsi ja käyttävät virheenjäljitintä paneeleissa, joista voit seurata niitä. Dango kysyy sinulta kerran projektia kohti.
-- Kielipalvelimien avulla agentit etsivät tyyppejä, toteutuksia ja dokumentaatiota, muotoilevat tiedostoja ja siirtävät niitä tuontilauseineen.
-- Agentit voivat lähettää sinulle ilmoituksen, kirjoittaa päätteisiin, ohjata työtilauksia ja määrittää automaatioita palvelimille ilman Macia.
-- Dango kysyy uudelleen, jos tiedosto muuttuu hyväksyntäsi ja agentin commitin välillä, ja näyttää, minne agentin push todella menee.
-- Kuormitetulla Macilla toimiva agentti ei enää menetä käynnistämiensä agenttien hallintaa.
-- Agentit voivat taas etsiä määrittelyjä ja käyttökohtia sekä nimetä symboleja uudelleen; aiemmin Dango ilmoitti niille, ettei kielipalvelinta ole.
-- Kun vedät taustalla ollutta välilehteä, sen mukana siirtyy taas sen oma sisältö eikä viereisen välilehden.
+- Uutta asetuksissa: liittimet. Yhdistä kerran palvelut, kuten GitLab, Linear tai Sentry, postilaatikkosi tai tietokanta, ja agenttisi voivat käyttää niitä. Päätät jokaisesta toiminnosta, saavatko agentit tehdä sen, pitääkö niiden kysyä vai onko se kielletty. Liitin, jota ei ole vielä tarkistettu oikealla tilillä, kertoo siitä.
+- Keskus, uusi rivi sivupalkin yläosassa, on yksi keskustelu kaikista projekteistasi. Se näyttää, mikä odottaa sinua, ja käynnistää agentteja, kun vahvistat. Se kirjoittaa luonnoksia, mutta vain sinä lähetät ne.
+- Jos sallit sen, keskus lukee kalenterisi ja muistutuksesi. Se kysyy ennen jokaista muutosta.
+- Automaatioilla on oma paneeli, jossa on historia. Ne luodaan pohjista, ja ne voivat käynnistyä, kun yhdistetyssä palvelussa tapahtuu jotain.
+- Työtilaus voi mennä yhdelle agentille ilman suunnittelijaa ja tarkastajaa.
+- Palvelimet voi yhdistää toisiinsa, ja keskus voi siirtyä palvelimelta toiselle.
+- Palvelimilla agentit voivat käyttää kielipalvelimia myös silloin, kun Dango ei ole auki.
+- iPhone-appi näyttää keskuksen sekä agenttien viestien taulukot ja linkit.

@@ -227,7 +227,8 @@ pub(super) fn merge_request_leads_somewhere(
     default_branch: Option<&BranchName>,
     forge: &ForgeAccess,
 ) -> bool {
-    branch.is_some() && *forge != ForgeAccess::NoRemote && branch != default_branch
+    let has_remote = !matches!(forge, ForgeAccess::Unknown | ForgeAccess::NoRemote);
+    branch.is_some() && has_remote && branch != default_branch
 }
 
 /// The branch a merge request of the done `order` brings in: the kept branch, or the base it was taken over into.

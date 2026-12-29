@@ -1,0 +1,23 @@
+id = "trello"
+name = "Trello"
+address = "https://mcp.trello.com/v1"
+topic = "tickets"
+purpose = "boards, lists and cards"
+sign_in = "oauth"
+cost = "account"
+
+[actions]
+trelloReadBoard = { class = "read", private = true, foreign = true }
+trelloReadCard = { class = "read", private = true, foreign = true }
+trelloReadChecklist = { class = "read", private = true, foreign = true }
+trelloReadInbox = { class = "read", private = true, foreign = true }
+trelloReadList = { class = "read", private = true, foreign = true }
+trelloReadMember = { class = "read", private = true }
+trelloReadPlanner = { class = "read", private = true, foreign = true }
+trelloSearch = { class = "read", private = true, foreign = true }
+trelloWriteBoard = { class = "write", private = true, foreign = true }
+trelloWriteCard = { class = "write", private = true, foreign = true }
+trelloWriteChecklist = { class = "write", private = true, foreign = true }
+trelloWriteInbox = { class = "write", private = true, foreign = true }
+trelloWriteList = { class = "write", private = true, foreign = true }
+trelloWritePlanner = { class = "write", private = true, foreign = true }

@@ -72,11 +72,12 @@ const SHELLS: &[&str] = &[
     "zsh", "bash", "fish", "sh", "dash", "ksh", "mksh", "tcsh", "csh", "nu", "elvish", "xonsh", "pwsh",
 ];
 
-pub(crate) fn of_terminal(master: &File) -> Foreground {
+/// What runs in front of the terminal behind `master`, whose group `members` lists.
+pub(crate) fn of_terminal(master: &File, members: impl FnOnce(i32) -> Vec<i32>) -> Foreground {
     let Some(group) = sys::foreground_group(master) else {
         return Foreground::Unknown;
     };
-    let processes: Vec<Vec<String>> = ide_core::system::group_members(group)
+    let processes: Vec<Vec<String>> = members(group)
         .into_iter()
         .filter_map(|pid| sys::arguments(pid).or_else(|| ide_core::system::name(pid).map(|name| vec![name])))
         .collect();

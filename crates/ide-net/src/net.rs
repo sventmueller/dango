@@ -24,13 +24,17 @@ pub(crate) fn named(purpose: &str) -> String {
     format!("{} ({purpose})", ide_core::identity::identity().name)
 }
 
+/// Certificates checked against the system's store.
+pub(crate) fn tls() -> ureq::tls::TlsConfig {
+    ureq::tls::TlsConfig::builder()
+        .root_certs(ureq::tls::RootCerts::PlatformVerifier)
+        .build()
+}
+
 /// An agent for `client`: HTTPS checked against the system's certificate store.
 pub(crate) fn client(client: Client<'_>) -> ureq::Agent {
-    let tls = ureq::tls::TlsConfig::builder()
-        .root_certs(ureq::tls::RootCerts::PlatformVerifier)
-        .build();
     ureq::Agent::config_builder()
-        .tls_config(tls)
+        .tls_config(tls())
         .https_only(client.https_only)
         .http_status_as_error(client.status_as_error)
         .user_agent(client.agent)
@@ -130,36 +134,41 @@ impl Net for Http {
     }
 
     fn once(&self, request: &Request) -> io::Result<Reply> {
-        let method = ureq::http::Method::from_bytes(request.method.as_bytes()).map_err(io::Error::other)?;
-        let mut call = ureq::http::Request::builder().method(method).uri(request.url);
-        for (name, value) in request.headers {
-            call = call.header(name, value);
-        }
-        let response = if request.body.is_empty() {
-            single(&self.agent, call, ())
-        } else {
-            single(&self.agent, call, request.body)
-        }
-        .map_err(io::Error::other)?;
-        let headers = response
-            .headers()
-            .iter()
-            .map(|(name, value)| {
-                (
-                    name.as_str().to_string(),
-                    String::from_utf8_lossy(value.as_bytes()).into_owned(),
-                )
-            })
-            .collect();
-        let status = response.status().as_u16();
-        let body = response.into_body();
-        Ok(Reply {
-            status,
-            headers,
-            length: body.content_length(),
-            body: Box::new(body.into_reader()),
-        })
+        single_reply(&self.agent, request)
     }
+}
+
+/// The answer of `agent` to `request` alone.
+pub(crate) fn single_reply(agent: &ureq::Agent, request: &Request) -> io::Result<Reply> {
+    let method = ureq::http::Method::from_bytes(request.method.as_bytes()).map_err(io::Error::other)?;
+    let mut call = ureq::http::Request::builder().method(method).uri(request.url);
+    for (name, value) in request.headers {
+        call = call.header(name, value);
+    }
+    let response = if request.body.is_empty() {
+        single(agent, call, ())
+    } else {
+        single(agent, call, request.body)
+    }
+    .map_err(io::Error::other)?;
+    let headers = response
+        .headers()
+        .iter()
+        .map(|(name, value)| {
+            (
+                name.as_str().to_string(),
+                String::from_utf8_lossy(value.as_bytes()).into_owned(),
+            )
+        })
+        .collect();
+    let status = response.status().as_u16();
+    let body = response.into_body();
+    Ok(Reply {
+        status,
+        headers,
+        length: body.content_length(),
+        body: Box::new(body.into_reader()),
+    })
 }
 
 /// The answer to `call` alone, whatever its status and without following a redirect.

@@ -43,9 +43,7 @@ impl Order {
                 }
                 self.finish(op, result);
             }
-            Event::Dropped { op } => {
-                self.work.ops.remove(op);
-            }
+            Event::Dropped { op } => drop(self.work.ops.remove(op)),
             Event::Frozen { dir } => self.work.frozen = Some(dir.clone()),
             Event::Rebased { base } => self.base.commit = Some(base.clone()),
             Event::Head { commit, tree } => self.work.head = Some((commit.clone(), tree.clone())),
@@ -112,6 +110,7 @@ impl Order {
             | Event::Retry { .. }
             | Event::Spent { .. }
             | Event::Intervened { .. }
+            | Event::ServiceRead { .. }
             | Event::ModelSwitched { .. }
             | Event::AgentSwitched { .. } => self.apply_session(&entry.event, at),
         }
@@ -151,6 +150,7 @@ impl Order {
                     });
                 }
             }
+            Event::ServiceRead { read } => self.reads.push(read.clone()),
             Event::SessionFailed { index, .. } => self.crew.excluded.push(*index),
             Event::SessionEnded { role } => {
                 if let Some(slot) = self.crew.sessions.get_mut(role) {

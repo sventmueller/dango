@@ -110,6 +110,40 @@ fn a_bridge_without_a_connection_ends_at_once() {
 }
 
 #[test]
+fn the_app_names_the_central_workspace_and_hears_its_news() {
+    let news = Event::Addon {
+        addon: capability::CENTRAL.into(),
+        event: ide_wire::Content::of(&serde_json::json!({"method": "news", "params": {}})).unwrap(),
+    };
+    let (ours, mut theirs) = UnixStream::pair().unwrap();
+    let (heeds, waits) = mpsc::channel::<()>();
+    let told = news.clone();
+    let serving = std::thread::spawn(move || {
+        let mut reader = std::io::BufReader::new(theirs.try_clone().unwrap());
+        let hello = ide_process::framing::read(&mut reader).unwrap().unwrap();
+        let mut say = |message: ide_wire::Message| {
+            std::io::Write::write_all(&mut theirs, &message.to_frame().unwrap()).unwrap();
+        };
+        let welcome = ide_wire::Welcome::new("1", "9.9.9", ide_wire::PROTOCOL, ide_wire::Capabilities::default());
+        let reply = Reply::Welcome(welcome);
+        say(ide_wire::Message::Reply { id: 1, reply });
+        waits.recv().unwrap();
+        say(ide_wire::Message::Event(told));
+        hello
+    });
+    let open = || ours.try_clone();
+    let client = Client::reach_for(open, ClientKind::Bridge, "1", &[capability::CENTRAL]).unwrap();
+    let (tx, rx) = mpsc::channel();
+    listen(&client, move |heard| {
+        let _ = tx.send(heard);
+    });
+    heeds.send(()).unwrap();
+    assert_eq!(rx.recv_timeout(WAIT), Ok(Heard::Addon(Box::new(news))));
+    let hello = String::from_utf8_lossy(&serving.join().unwrap()).into_owned();
+    assert!(hello.contains(&format!("\"{}\"", capability::CENTRAL)), "{hello}");
+}
+
+#[test]
 fn the_app_hears_a_changed_list_and_the_end_of_the_connection() {
     let (dir, client) = served("srv-hear");
     let (tx, rx) = mpsc::channel();

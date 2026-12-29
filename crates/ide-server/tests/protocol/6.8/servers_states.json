@@ -1,0 +1,3 @@
+[
+{"at":1,"central":{"id":"c","number":1},"projects":[{"title":"shop","waiting":1,"running":1,"entries":[{"title":"t","condition":"waiting","time":1},{"title":"t","condition":"running","time":1},{"title":"t","condition":"planned","time":1},{"title":"t","condition":"unknown","time":1}]}]}
+]

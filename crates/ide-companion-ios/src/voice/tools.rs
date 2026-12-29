@@ -10,7 +10,9 @@ use crate::context::with_cloud;
 use crate::digest::digest;
 use crate::speech::orders;
 use crate::speech::realtime::Call;
-use crate::speech::tools::{NO_ICLOUD, Outcome, RequestAnswer, Task, configure, listing, plan, receipted, sent};
+use crate::speech::tools::{
+    NO_ICLOUD, ON_SCREEN, Outcome, RequestAnswer, Task, configure, listing, plan, receipted, sent,
+};
 use crate::{fresh_thread, link, remote};
 
 /// Carries out `call`; `done` runs on some thread.
@@ -33,7 +35,7 @@ pub(crate) fn run(mtm: MainThreadMarker, call: &Call, done: impl FnOnce(Outcome)
         Task::Configure { session, wanted } => cloud(mtm, done, move |cloud, done| {
             fresh_thread::read(mtm, cloud, session.clone(), move |view| {
                 match configure(view, session, &wanted) {
-                    Ok(actions) => on_main(move |mtm| send_all(mtm, actions, done)),
+                    Ok(action) => on_main(move |mtm| act(mtm, action, done)),
                     Err(refused) => done(refused),
                 }
             });
@@ -79,9 +81,12 @@ fn on_main(f: impl FnOnce(MainThreadMarker) + Send + 'static) {
 
 /// Sends `action` to its Mac without waiting for what becomes of it.
 fn act(mtm: MainThreadMarker, action: Action, done: impl FnOnce(Outcome) + Send + 'static) {
+    if !ide_companion::spoken::takes(&action) {
+        return done(Outcome::refused(ON_SCREEN));
+    }
     cloud(mtm, done, move |cloud, done| {
         let opens = matches!(action, Action::NewThread { .. });
-        let command = link::command(action);
+        let command = link::spoken(action);
         if opens {
             crate::diag::note(&command.id, "new-thread");
         }
@@ -97,24 +102,11 @@ fn answer(mtm: MainThreadMarker, asked: RequestAnswer, done: impl FnOnce(Outcome
     cloud(mtm, done, move |cloud, done| {
         link::thread(cloud, &asked.session.clone(), move |view| match asked.action(view) {
             Ok(action) => on_main(move |mtm| {
-                remote::act(mtm, action, false, move |_, receipt| done(receipted(receipt)));
+                remote::deliver(mtm, link::spoken(action), Vec::new(), move |_, receipt| {
+                    done(receipted(receipt));
+                });
             }),
             Err(refused) => done(refused),
         });
-    });
-}
-
-/// Sends `actions` one after another, stopping at the first that fails; the outcome is the last one's.
-fn send_all(mtm: MainThreadMarker, mut actions: Vec<Action>, done: impl FnOnce(Outcome) + Send + 'static) {
-    let first = actions.remove(0);
-    if actions.is_empty() {
-        return act(mtm, first, done);
-    }
-    let done: Box<dyn FnOnce(Outcome) + Send> = Box::new(done);
-    act(mtm, first, move |outcome| {
-        if outcome.command.is_none() {
-            return done(outcome);
-        }
-        on_main(move |mtm| send_all(mtm, actions, done));
     });
 }

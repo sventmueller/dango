@@ -7,8 +7,6 @@ use ide_factory::workflow::recurring::Interval;
 use ide_factory::{Condition, Order, OrderId, Station, WaitReason};
 use serde::{Deserialize, Serialize};
 
-use crate::words;
-
 /// The work an automation asks for.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "work", rename_all = "snake_case")]
@@ -69,7 +67,7 @@ pub enum Made {
     },
 }
 
-/// Why an automation got no order; [`words::no_order`] says it.
+/// Why an automation got no order; [`crate::words::no_order`] says it.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "reason", rename_all = "snake_case")]
 pub enum NoOrder {
@@ -123,27 +121,6 @@ pub struct OrderState {
     pub reason: String,
 }
 
-impl OrderState {
-    pub fn of(order: &Order) -> OrderState {
-        OrderState {
-            id: order.id().clone(),
-            title: order.title().to_string(),
-            standing: OrderStanding::of(order),
-            reason: words::order_condition(order),
-        }
-    }
-
-    /// The state of an order that is made but has not reached its factory yet.
-    pub fn arriving(id: &OrderId, title: &str) -> OrderState {
-        OrderState {
-            id: id.clone(),
-            title: title.to_string(),
-            standing: OrderStanding::Working,
-            reason: words::condition(Station::Intake, &Condition::Running),
-        }
-    }
-}
-
 /// An open issue nobody released yet.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct WaitingIssue {
@@ -157,7 +134,7 @@ pub struct WaitingIssue {
     pub body: String,
     /// What names this title and text for a release (`ide_factory::release::state_hash`).
     pub hash: String,
-    /// Why its label is no release; [`words::not_released`] says it.
+    /// Why its label is no release; [`crate::words::not_released`] says it.
     pub why: NotReleased,
 }
 
@@ -178,7 +155,7 @@ pub enum ReleaseOutcome {
     Refused { why: ReleaseRefusal },
 }
 
-/// Why a release was not taken; [`words::release_refusal`] says it.
+/// Why a release was not taken; [`crate::words::release_refusal`] says it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "reason", rename_all = "snake_case")]
 pub enum ReleaseRefusal {
@@ -202,7 +179,7 @@ pub enum ReleaseRefusal {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct RecurringLine {
     pub title: String,
-    /// [`words::interval`] says it.
+    /// [`crate::words::interval`] says it.
     pub interval: Interval,
     /// Whether the user confirmed it on this machine, without which none comes.
     pub on: bool,
@@ -260,7 +237,7 @@ mod tests {
             NoOrder::Failed { message: "Net.".into() },
         ];
         for reason in reasons {
-            assert!(words::no_order(&reason).ends_with('.'), "{reason:?}");
+            assert!(crate::words::no_order(&reason).ends_with('.'), "{reason:?}");
         }
     }
 }

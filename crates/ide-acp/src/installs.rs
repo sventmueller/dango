@@ -163,7 +163,7 @@ impl Installs {
         Ok(())
     }
 
-    fn remove_all_but(&self, id: &str, keep: &[String]) -> io::Result<()> {
+    pub(crate) fn remove_all_but(&self, id: &str, keep: &[String]) -> io::Result<()> {
         for old in fs::read_dir(self.folder(id))? {
             let old = old?;
             let name = old.file_name().to_string_lossy().into_owned();

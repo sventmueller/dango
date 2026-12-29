@@ -1,5 +1,3 @@
-use std::rc::Rc;
-
 use ide_core::explain::Explain;
 use ide_keymap::Keymap;
 use objc2::rc::Retained;
@@ -61,7 +59,7 @@ pub(crate) fn install(
     window_menu.setDelegate(Some(shows_shortcuts));
     for entry in [
         app_menu(app, mtm, &keys),
-        file_menu(shows_shortcuts, cx.factory_ui(), mtm, &keys),
+        file_menu(shows_shortcuts, cx, mtm, &keys),
         edit_item,
         crate::markdown::format_menu(mtm, &|command| keys.get(command)),
         view_item,
@@ -172,14 +170,14 @@ fn app_menu(app: &NSApplication, mtm: MainThreadMarker, keys: &Keys) -> Retained
 
 fn file_menu(
     lists_recent: &ProtocolObject<dyn NSMenuDelegate>,
-    orders: &Rc<ide_ui_factory::State>,
+    cx: &AppContext,
     mtm: MainThreadMarker,
     keys: &Keys,
 ) -> Retained<NSMenuItem> {
     let (recent_item, recent_menu) = submenu(mtm, t("Zuletzt geöffnet"), vec![]);
     recent_menu.setDelegate(Some(lists_recent));
     let entry = |title: &str, action: Sel, command: &str| item(mtm, title, Some(action), &keys.get(command));
-    let orders = crate::leitstand_ui::file_items(mtm, &|command| keys.get(command), orders);
+    let orders = crate::leitstand_ui::file_items(mtm, &|command| keys.get(command), cx.factory_ui());
     submenu(
         mtm,
         t("Ablage"),
@@ -204,9 +202,19 @@ fn file_menu(
             recent_item,
             entry(t("Schnell öffnen …"), sel!(ideQuickOpen:), "project.quickOpen"),
             separator(mtm),
+            item(
+                mtm,
+                t("Nachricht an die Zentrale …"),
+                Some(sel!(ideMessageCentral:)),
+                "",
+            ),
+            entry(t("Entwurf senden"), sel!(ideSendDraft:), "central.sendDraft"),
+            item(mtm, t("Datei an Entwurf anhängen …"), Some(sel!(ideAttachToDraft:)), ""),
+            item(mtm, t("Entwurf verwerfen …"), Some(sel!(ideDiscardDraft:)), ""),
         ]
         .into_iter()
         .chain(orders)
+        .chain(ide_ui_automation::file_items(mtm, cx.automation()))
         .chain([
             separator(mtm),
             entry(t("Sichern"), sel!(ideSave:), "file.save"),
@@ -606,6 +614,9 @@ fn window_menu(mtm: MainThreadMarker, keys: &Keys) -> (Retained<NSMenuItem>, Ret
                 &keys.get("window.nextPanel"),
             ),
             separator(mtm),
+            item(mtm, t("Zentrale zeigen"), Some(sel!(ideShowCentral:)), ""),
+            item(mtm, t("Aufgaben der Zentrale"), Some(sel!(ideCentralTasks:)), ""),
+            item(mtm, t("Automationen der Zentrale"), Some(sel!(ideCentralPlans:)), ""),
             item(
                 mtm,
                 t("Neuer Arbeitsbereich …"),

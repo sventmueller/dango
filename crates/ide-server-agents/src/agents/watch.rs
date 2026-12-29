@@ -121,6 +121,7 @@ fn releasable(book: &Book, session: SessionId) -> bool {
     !driver.is_ended()
         && !driver.is_working()
         && !record.is_finishing()
+        && !book.jobs.is_paused(session)
         && driver.session_id().is_some()
         && driver
             .parkable()

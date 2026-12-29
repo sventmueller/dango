@@ -27,15 +27,19 @@
 mod added;
 mod entries;
 mod enums;
+mod foreign;
 mod kinds;
 mod shape;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
-use added::{ADDED, Tie};
+use added::{Tie, added};
 use ide_core::json::LARGEST_NUMBER;
-use ide_wire::capability::{ACCOUNTS, AUTOMATIONS, CI, CLOUD, Capabilities, EVENTS, ORDERS, PHONE, TOOLS, WINDOW};
+use ide_wire::capability::{
+    ACCOUNTS, AUTOMATIONS, CENTRAL, CI, CLOUD, CONNECTORS, Capabilities, EVENTS, MAC_SOURCES, ORDERS, PHONE, SERVERS,
+    TOOLS, WINDOW,
+};
 use kinds::KINDS;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -44,10 +48,11 @@ use shape::{Form, Shape};
 const SHAPE: &str = "shape.json";
 
 /// The variants that never stand in a message: a field that holds the first is left out, the server alone makes the
-/// second, and the methods of the others read as the commands of the same name.
-const LEFT_OUT: [(&str, &str); 6] = [
+/// second, the third only waits on an iPhone, and the methods of the others read as the commands of the same name.
+const LEFT_OUT: [(&str, &str); 7] = [
     ("Device", "mac"),
     ("Command", "join"),
+    ("Action", "say"),
     ("HandleCall", "is_ended"),
     ("HandleCall", "is_ready"),
     ("HandleCall", "set_effort"),
@@ -70,6 +75,7 @@ fn folders() -> Vec<String> {
     let mut folders: Vec<_> = (std::fs::read_dir(home()).unwrap().map(Result::unwrap))
         .filter(|entry| entry.file_type().unwrap().is_dir())
         .map(|entry| entry.file_name().into_string().unwrap())
+        .filter(|name| name.starts_with(|first: char| first.is_ascii_digit()))
         .collect();
     folders.sort_by_key(|name| -> Vec<u32> { name.split('.').map(|part| part.parse().unwrap()).collect() });
     folders
@@ -156,22 +162,41 @@ fn there_are_recorded_messages_of_every_kind() {
     assert_eq!(files, kinds);
 }
 
+/// Capabilities whose peers all name the second too, which is older.
+const BESIDE: &[(&str, &str)] = &[(CENTRAL, AUTOMATIONS)];
+
 fn all_capabilities() -> Capabilities {
-    Capabilities::core().with(&[EVENTS, ORDERS, PHONE, WINDOW, CI, CLOUD, ACCOUNTS, AUTOMATIONS, TOOLS])
+    Capabilities::core().with(&[
+        EVENTS,
+        ORDERS,
+        PHONE,
+        WINDOW,
+        CI,
+        CLOUD,
+        ACCOUNTS,
+        AUTOMATIONS,
+        CONNECTORS,
+        CENTRAL,
+        SERVERS,
+        MAC_SOURCES,
+        TOOLS,
+    ])
 }
 
 #[test]
 fn a_peer_gets_nothing_that_hangs_on_a_name_it_lacks() {
     let all = all_capabilities();
     let messages = recorded();
+    let added = added();
     for lacking in all.names() {
-        let guarded: Vec<_> = (ADDED.iter())
+        let guarded: Vec<_> = (added.iter())
             .filter(|(.., tie)| matches!(tie, Tie::Guarded(name) if *name == lacking))
             .collect();
         for (file, texts) in &messages {
             for text in texts {
                 let line = kinds::read(file, text).unwrap();
-                if line.needs.as_deref() == Some(lacking) {
+                let names = |needs: &str| needs == lacking || BESIDE.contains(&(needs, lacking));
+                if line.needs.as_deref().is_some_and(names) {
                     continue;
                 }
                 for (of, name, _) in &guarded {
@@ -192,6 +217,22 @@ fn a_peer_gets_nothing_that_hangs_on_a_name_it_lacks() {
                 assert!(is_known, "nobody names {needs}, which this needs: {text:.200}");
             }
         }
+    }
+}
+
+/// The server refuses its own folder by what `folder` says, so a call that carries one must say it.
+#[test]
+fn every_call_about_orders_says_which_folder_it_is_about() {
+    for text in &recorded()["orders_calls"] {
+        let call: ide_leitstand::wire::Call = serde_json::from_str(text).unwrap();
+        let written: Value = serde_json::from_str(text).unwrap();
+        let params = &written["params"];
+        let carried = (params["folder"].as_str()).or_else(|| params["launch"]["folder"].as_str());
+        assert_eq!(
+            call.folder().map(|folder| folder.to_str().unwrap()),
+            carried,
+            "{text:.200}"
+        );
     }
 }
 
@@ -318,7 +359,7 @@ fn the_shape_of_a_released_message_only_grows_by_what_is_tied() {
         serde_json::from_slice(&std::fs::read(home().join(folder).join(SHAPE)).unwrap()).unwrap()
     };
     if let Some(released) = folders.iter().rev().find(|folder| is_released(folder)) {
-        let broken = broken(&read(released), &current, ADDED);
+        let broken = broken(&read(released), &current, &added());
         assert!(
             broken.is_empty(),
             "this does not fit the release of folder {released}; how to change the protocol is told at the top of \
@@ -482,7 +523,7 @@ fn no_number_is_larger_than_every_client_reads_exactly() {
 #[test]
 fn what_is_listed_as_added_is_there() {
     let shape = current().shape;
-    for (of, name, _) in ADDED {
+    for (of, name, _) in added() {
         assert!(has(&shape, of, name), "no recorded message shows `{name}` of {of}");
     }
 }

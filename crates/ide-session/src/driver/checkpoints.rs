@@ -63,6 +63,10 @@ impl Checkpoints {
         }
     }
 
+    pub(super) fn are_taken(&self) -> bool {
+        self.checkpointer.is_some()
+    }
+
     /// Takes no more of them.
     pub(super) fn give_up(&mut self) {
         self.checkpointer = None;

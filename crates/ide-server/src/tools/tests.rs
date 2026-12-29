@@ -1,5 +1,8 @@
 mod alone;
+mod code;
+mod connectors;
 mod freer;
+mod order_services;
 
 use std::path::PathBuf;
 use std::sync::mpsc::{Receiver, Sender, channel};
@@ -8,8 +11,8 @@ use std::time::Duration;
 
 use ide_agent_core::language::Cancellation;
 use ide_agent_host::notify::{Notice, Notifier};
-use ide_core::LockIgnoringPoison;
 use ide_core::testing::{Scratch, scratch};
+use ide_core::{LockIgnoringPoison, LockRepairing};
 use ide_mcp::catalog;
 use ide_mcp::link::{Hello, Outcome, Part};
 use ide_mcp::policy::Permit;
@@ -37,7 +40,7 @@ fn refuse() -> PermissionReply {
 }
 
 /// A `claude` whose turn ends at once, or with `work` in the prompt when it is interrupted.
-fn claude(dir: &std::path::Path) -> PortableLaunch {
+pub(crate) fn claude(dir: &std::path::Path) -> PortableLaunch {
     let body = r#"#!/bin/sh
 session="00000000-0000-4000-8000-$(printf '%012d' $$)"
 done="{\"type\":\"result\",\"subtype\":\"success\",\"is_error\":false,\"result\":\"done\",\"session_id\":\"$session\"}"
@@ -118,6 +121,7 @@ impl Served {
         let folder = folder.canonicalize().expect("a folder");
         let endpoint = Endpoint::new(&dir.path().join("s"), &dir.path().join("f"));
         let hub = Hub::new("9.9.9", |_| {});
+        crate::connectors::stand_in(&hub, &dir.path().join("connectors"));
         crate::serve(endpoint.listen().expect("listens"), Arc::clone(&hub)).expect("serves");
         let (tell, waits) = channel();
         hub.set_notifier(Arc::new(Told(tell)));
@@ -278,6 +282,67 @@ fn words(outcome: Outcome) -> Result<String, String> {
     if outcome.failed { Err(text) } else { Ok(text) }
 }
 
+/// What `tool` tells the agent of `thread`, which works in `folder` of `hub`, where nobody needs to be asked.
+pub(crate) fn told(
+    hub: &Arc<Hub>,
+    (thread, folder): (&str, &std::path::Path),
+    tool: &str,
+    arguments: Value,
+) -> Result<String, String> {
+    let hello = Hello {
+        thread: Some(thread.to_owned()),
+        client: None,
+        folder: folder.to_owned(),
+        proof: None,
+    };
+    let call = Call {
+        hello: Arc::new(hello),
+        starter: "7.7".into(),
+        tool: catalog::find(tool).expect("a tool"),
+        arguments,
+        cancel: Cancellation::new(),
+    };
+    words(carry_out(hub, &call))
+}
+
+/// An agent outside of the app that works in `folder` and was started for `tool` alone.
+fn outsider(hub: &Hub, folder: &std::path::Path, tool: &str) -> (Hello, super::calls::Who) {
+    let hello = Hello {
+        thread: None,
+        client: Some("codex".into()),
+        folder: folder.to_owned(),
+        proof: None,
+    };
+    let who = super::calls::who(hub, &hello, tool, &[]).unwrap_or_else(|why| panic!("{why}"));
+    (hello, who)
+}
+
+/// What the marks of the agent that [`of_servers`] has call `tool` go by.
+pub(crate) fn key_of(hub: &Hub, folder: &std::path::Path, tool: &str) -> String {
+    outsider(hub, folder, tool).1.key
+}
+
+/// What `tool`, one about other servers, tells an agent in `folder` that the user let use it.
+pub(crate) fn of_servers(
+    hub: &Arc<Hub>,
+    folder: &std::path::Path,
+    tool: &str,
+    arguments: Value,
+) -> Result<String, String> {
+    let (hello, who) = outsider(hub, folder, tool);
+    let call = Call {
+        hello: Arc::new(hello),
+        starter: tool.to_owned(),
+        tool: catalog::find(tool).expect("a tool"),
+        arguments,
+        cancel: Cancellation::new(),
+    };
+    match tool {
+        "work_on_server" => super::servers::work(hub, &call, &who).map_err(String::from),
+        _ => words(super::servers::connector(hub, &call, &who).map_err(String::from)?),
+    }
+}
+
 #[test]
 fn without_an_app_an_agent_reads_and_hears_at_once_what_needs_the_window() {
     let served = Served::new("tools-alone");
@@ -290,7 +355,10 @@ fn without_an_app_an_agent_reads_and_hears_at_once_what_needs_the_window() {
     for (tool, arguments) in [
         ("browser_open", json!({"url": "http://localhost:5173"})),
         ("show_file", json!({"path": "a.rs"})),
-        ("diagnostics", json!({"path": "a.rs"})),
+        (
+            "rename_symbol",
+            json!({"path": "a.rs", "line": 1, "symbol": "sum", "new_name": "total"}),
+        ),
     ] {
         let why = served.unasked(own(), tool, arguments).expect_err(tool);
         assert!(why.contains("not open now") && why.contains("works again"), "{why}");

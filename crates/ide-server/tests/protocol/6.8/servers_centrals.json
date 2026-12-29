@@ -1,0 +1,7 @@
+[
+{"can":true,"here":{"mark":{"id":"c","number":2},"on":true,"used":true,"bytes":30,"cards":1,"drafts":2,"works":true},"leaves":{"id":"m-1","to":"abababababababababababababababababababababababababababababababab","runs":true,"bytes":30,"sent":10,"problem":"text"},"went":{"id":"m-0","to":"cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd","at":1767225600,"told":true},"others":["cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd"],"old_until":1769817600},
+{"can":true,"arrives":{"id":"m-1","from":"abababababababababababababababababababababababababababababababab","stage":"awaited"}},
+{"can":true,"arrives":{"id":"m-1","from":"abababababababababababababababababababababababababababababababab","stage":"comes"}},
+{"can":true,"arrives":{"id":"m-1","from":"abababababababababababababababababababababababababababababababab","stage":"whole"}},
+{"can":true,"arrives":{"id":"m-1","from":"abababababababababababababababababababababababababababababababab","stage":"unknown"}}
+]

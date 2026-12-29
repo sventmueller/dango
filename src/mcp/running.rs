@@ -14,7 +14,6 @@ use ide_ui_common::workspace_host::Workspace;
 use ide_ui_debug::agent_tools::{self as debugger, Asked, Done, Program, Refusal, Step, View};
 use ide_ui_tests::agent_tools::{self as tests, Which};
 
-use super::code;
 use super::errands::{Call, Job, named, path};
 use crate::util::main_soon;
 use crate::window::AppContext;
@@ -52,7 +51,7 @@ pub(super) fn run(cx: &Rc<AppContext>, call: Call, job: &Job) {
         if starts && is_elsewhere(&cwd, &project) {
             return go(Err(Reason::from(ELSEWHERE)));
         }
-        go(file.map(|file| code::shown(&cwd, &project, &file)).transpose());
+        go(file.map(|file| ide_mcp::code::shown(&cwd, &project, &file)).transpose());
     });
 }
 

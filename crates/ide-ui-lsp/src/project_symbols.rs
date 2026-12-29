@@ -19,9 +19,9 @@ use crate::LspState;
 use crate::held::servers::{Follower, State};
 use crate::held::symbols::{FoundSymbol, Lease, Leases, Opened, Plan, SymbolAnswer};
 use crate::languages::{custom_servers, language_of};
-use crate::lease::IDLE_STOP;
 use crate::running::{end_later, slot_at};
 use crate::servers::{serves, slot, workspace, workspace_or_new};
+use ide_lsp::agent::IDLE_STOP;
 use ide_ui_common::util::main_soon;
 
 /// Servers that may start at the same time for a search, and for the agents together.

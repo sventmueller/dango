@@ -6,5 +6,10 @@
 {"method":"pause","params":{"on":true}},
 {"method":"seen","params":{"id":"a","started":1}},
 {"method":"project","params":{"workspace":"w"}},
-{"method":"release","params":{"workspace":"w","url":"u","hash":"h"}}
+{"method":"release","params":{"workspace":"w","url":"u","hash":"h"}},
+{"method":"set","params":{"automation":{"id":"a","name":"text","workspace":"w","work":{"kind":"connected","text":"text","agent":"claude","model":"m","sources":[{"connection":"c","action":"n","arguments":{"q":"text"},"news":true}],"steps":[{"connection":"c","action":"n","arguments":{"to":"text"},"text":"body","always":true}]},"schedule":{"every":"minutes","count":15},"on":true}}},
+{"method":"run","params":{"id":"a","once":"o","dry":true}},
+{"method":"set","params":{"automation":{"id":"a","name":"text","workspace":"w","work":{"kind":"distant","server":"cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd","project":"w","server_name":"mini","project_name":"shop","text":"text"},"schedule":{"every":"minutes","count":15},"on":true}}},
+{"method":"targets","params":{}},
+{"method":"agree","params":{"id":"a","mark":"m"}}
 ]

@@ -9,7 +9,7 @@ use crate::event::{Event, OrderOptions, Phase};
 use crate::evidence::Invalidation;
 use crate::ids::{ConfirmationHash, Fingerprint, FrozenDir, HunkId, OrderId};
 use crate::input::InputKind;
-use crate::options::{OptionChange, check_change, check_new_order};
+use crate::options::{OptionChange, OptionProblem, check_change, check_new_order};
 use crate::order::Order;
 use crate::station::{Condition, FailReason, RiskClass, Role, Station, WaitReason};
 
@@ -55,6 +55,7 @@ impl Factory {
             InputKind::ApproveSplit { order, edits } => super::parts::approve_split(self, cx, &order, &edits),
             InputKind::ConfirmGates(hash) => self.confirm_gates(cx, hash),
             InputKind::TakeIssueChange(id) => self.take_issue_change(cx, &id),
+            InputKind::ServiceRead { order, read } => self.ledger.service_read(cx, &order, read),
             InputKind::IssueRead { order, body } => self.ledger.issue_read(cx, &order, body),
             InputKind::Session(id, key, event) => self.session_event(cx, &id, &key, event),
             InputKind::SessionStarted {
@@ -108,7 +109,13 @@ impl Factory {
             return;
         }
         let stage = self.regime.stage();
-        let check = check_new_order(&order, &self.regime.for_new_order(), stage, dirty, &self.supply.agents);
+        let mut check = check_new_order(&order, &self.regime.for_new_order(), stage, dirty, &self.supply.agents);
+        let unagreed =
+            |order: &crate::options::NewOrder| order.services.as_ref().is_some_and(|one| one.agreed.is_empty());
+        if check.ok() && unagreed(&order) {
+            let why = crate::services::NoServices::NotAgreed;
+            check.problems.push(OptionProblem::Services { why });
+        }
         if !check.ok() {
             cx.refuse(Some(&id), Refused::Sheet { check });
             return;
@@ -129,6 +136,8 @@ impl Factory {
                 attachments: order.attachments,
                 part: None,
                 automation: order.automation,
+                services: order.services,
+                elsewhere: order.elsewhere,
             },
             base,
             stage,
@@ -613,6 +622,14 @@ impl Factory {
 }
 
 impl Ledger {
+    /// Notes what the agent of order `id` read, for an order that has services.
+    fn service_read(&mut self, cx: &mut Cx, id: &OrderId, read: crate::services::ServiceRead) {
+        let reads = |order: &Order| order.options().services.is_some();
+        if self.orders.get(id).is_some_and(reads) {
+            self.emit(cx, id, Event::ServiceRead { read });
+        }
+    }
+
     /// Whether order `id` exists; refuses the command if not.
     pub(super) fn known(&self, cx: &mut Cx, id: &OrderId) -> bool {
         let known = self.orders.contains_key(id);

@@ -230,6 +230,7 @@ fn what_only_the_mac_can_do_goes_to_the_client_with_its_ids() {
             workspace: identity().ids().workspace(Path::new("/w/app")),
             head: "h".into(),
         },
+        spoken: false,
     };
     let answered = carry_out_now(&hub, &command, Actor::of(actor::PHONE));
     assert_eq!(answered.outcome, Outcome::Done);
@@ -325,6 +326,7 @@ fn the_server_shows_the_factorys_orders_and_hands_it_their_commands() {
             session: order.clone(),
             act: ide_companion::OrderAct::Approve,
         },
+        spoken: false,
     };
     assert_eq!(
         carry_out_now(&hub, &command, Actor::of(actor::PHONE)).outcome,
@@ -405,6 +407,7 @@ fn a_new_thread_keeps_its_id_once_its_session_runs_and_an_old_run_s_id_names_not
         id: "close".into(),
         sent: ide_core::clock::now_ms_f64(),
         action: close,
+        spoken: false,
     };
     assert_eq!(
         carry_out_now(&hub, &closing, Actor::of(actor::PHONE)).outcome,
@@ -436,6 +439,7 @@ fn a_new_thread_keeps_its_id_once_its_session_runs_and_an_old_run_s_id_names_not
         action: Action::Close {
             session: identity().ids().agent(next),
         },
+        spoken: false,
     };
     assert_eq!(
         carry_out_now(&again, &close, Actor::of(actor::PHONE)).outcome,

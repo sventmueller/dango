@@ -28,11 +28,24 @@ fn server_release_profile() -> PathBuf {
     root().join("assets/provisioning/server-release.provisionprofile")
 }
 
+/// The development profile of the debug build's program that reads the Mac's sources, an App ID of its own.
+fn sources_profile() -> PathBuf {
+    root().join("assets/provisioning/sources-debug.provisionprofile")
+}
+
+/// The Developer ID profile of the distributed one.
+fn sources_release_profile() -> PathBuf {
+    root().join("assets/provisioning/sources-release.provisionprofile")
+}
+
 /// What a signature grants the app and its server app of iCloud: the profile each bundle embeds and the CloudKit
 /// environment, which must be the iPhone app's for them to see each other's records.
 pub(crate) struct Grant {
     profile: PathBuf,
     server_profile: PathBuf,
+    /// The profile of the program that reads the Mac's sources, which has no iCloud: only with one does macOS keep
+    /// its choice of chats away from other programs.
+    pub(crate) sources_profile: PathBuf,
     production: bool,
     production_push: bool,
 }
@@ -43,6 +56,7 @@ impl Grant {
         Grant {
             profile: profile(),
             server_profile: server_profile(),
+            sources_profile: sources_profile(),
             production,
             production_push: false,
         }
@@ -53,6 +67,7 @@ impl Grant {
         Grant {
             profile: release_profile(),
             server_profile: server_release_profile(),
+            sources_profile: sources_release_profile(),
             production: true,
             production_push: true,
         }

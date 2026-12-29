@@ -2,5 +2,9 @@
 {"started":1,"outcome":"running","tab":"t","need":"question"},
 {"started":1,"outcome":"running","need":"acceptance","orders":[{"id":"o","title":"text"}]},
 {"started":1,"ended":1,"outcome":"done","output":"text","need":"finding"},
-{"started":1,"ended":1,"outcome":"failed","output":"text","need":"failure"}
+{"started":1,"ended":1,"outcome":"failed","output":"text","need":"failure"},
+{"started":1,"ended":1,"outcome":"failed","output":"text","need":"sign_in"},
+{"started":1,"ended":1,"outcome":"failed","output":"text","need":"unclear","steps":[{"connection":"text","action":"n","sent":"done"},{"connection":"text","action":"n","sent":"failed","why":"text"},{"connection":"text","action":"n","sent":"unclear"}]},
+{"started":1,"ended":1,"outcome":"done","output":"text","steps":[{"connection":"text","action":"n","sent":"shown","text":"text"}],"trial":true},
+{"started":1,"outcome":"running","need":"question","orders":[{"id":"o","title":"text","server":"mini"}]}
 ]

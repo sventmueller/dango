@@ -1,0 +1,225 @@
+{
+  "airtable": {
+    "sign_in": {
+      "authorize": "https://airtable.com/oauth2/v1/authorize",
+      "issuer": "https://airtable.com/oauth2/v1",
+      "register": "https://airtable.com/oauth2/v1/register",
+      "resource": "https://mcp.airtable.com",
+      "takes_documents": "true",
+      "token": "https://airtable.com/oauth2/v1/token"
+    }
+  },
+  "atlassian": {
+    "sign_in": {
+      "authorize": "https://auth.atlassian.com/authorize",
+      "issuer": "https://auth.atlassian.com/VCeDsk8ZHncYF1g234fKtc4lNipbBhu3",
+      "register": "https://auth.atlassian.com/VCeDsk8ZHncYF1g234fKtc4lNipbBhu3/dcr/register",
+      "resource": "https://mcp.atlassian.com/v2/mcp",
+      "revoke": "https://auth.atlassian.com/oauth/revoke",
+      "takes_documents": "true",
+      "token": "https://auth.atlassian.com/oauth/token"
+    }
+  },
+  "calendly": {
+    "sign_in": {
+      "authorize": "https://calendly.com/oauth/authorize",
+      "issuer": "https://calendly.com/",
+      "register": "https://calendly.com/oauth/register",
+      "resource": "https://mcp.calendly.com/",
+      "takes_documents": "false",
+      "token": "https://calendly.com/oauth/token"
+    }
+  },
+  "cloudflare": {
+    "sign_in": {
+      "authorize": "https://mcp.cloudflare.com/authorize",
+      "issuer": "https://mcp.cloudflare.com",
+      "register": "https://mcp.cloudflare.com/register",
+      "resource": "https://mcp.cloudflare.com/mcp",
+      "revoke": "https://mcp.cloudflare.com/token",
+      "takes_documents": "true",
+      "token": "https://mcp.cloudflare.com/token"
+    }
+  },
+  "context7": {
+    "actions": {
+      "query-docs": "246d2f65e39996f7a8b8fd73be0291c7",
+      "resolve-library-id": "96bd324637cea5c6005d989fe075af7c"
+    }
+  },
+  "datadog": {
+    "sign_in": {
+      "authorize": "https://app.datadoghq.com/oauth2/v1/authorize",
+      "issuer": "https://mcp.datadoghq.com/v1/mcp",
+      "register": "https://app.datadoghq.com/api/v2/oauth2/register",
+      "resource": "https://mcp.datadoghq.com/v1/mcp",
+      "takes_documents": "false",
+      "token": "https://app.datadoghq.com/api/v2/oauth2/token"
+    }
+  },
+  "figma": {
+    "sign_in": {
+      "authorize": "https://www.figma.com/oauth/mcp",
+      "issuer": "https://api.figma.com",
+      "register": "https://api.figma.com/v1/oauth/mcp/register",
+      "resource": "https://mcp.figma.com/mcp",
+      "revoke": "https://api.figma.com/v1/oauth/revoke",
+      "takes_documents": "false",
+      "token": "https://api.figma.com/v1/oauth/token"
+    }
+  },
+  "firecrawl": {
+    "actions": {
+      "firecrawl_parse": "e19dc6762efe37269ebceb5363a2f006",
+      "firecrawl_scrape": "834c3390ea8036fe2f29f919a7b53c3f",
+      "firecrawl_search": "21dc2dbf6ec282cbb572b0ecb9e4dcca"
+    }
+  },
+  "gitlab": {
+    "sign_in": {
+      "authorize": "https://gitlab.com/oauth/authorize",
+      "issuer": "https://gitlab.com",
+      "register": "https://gitlab.com/oauth/register",
+      "resource": "https://gitlab.com/api/v4/mcp",
+      "revoke": "https://gitlab.com/oauth/revoke",
+      "takes_documents": "false",
+      "token": "https://gitlab.com/oauth/token"
+    }
+  },
+  "grafana": {
+    "sign_in": {
+      "authorize": "https://mcp.grafana.com/mcp/oauth/authorize",
+      "issuer": "https://mcp.grafana.com/mcp",
+      "register": "https://mcp.grafana.com/mcp/oauth/register",
+      "resource": "https://mcp.grafana.com/mcp",
+      "takes_documents": "true",
+      "token": "https://mcp.grafana.com/mcp/oauth/token"
+    }
+  },
+  "linear": {
+    "sign_in": {
+      "authorize": "https://mcp.linear.app/authorize",
+      "issuer": "https://mcp.linear.app",
+      "register": "https://mcp.linear.app/register",
+      "resource": "https://mcp.linear.app/mcp",
+      "revoke": "https://mcp.linear.app/token",
+      "takes_documents": "true",
+      "token": "https://mcp.linear.app/token"
+    }
+  },
+  "microsoft-learn": {
+    "actions": {
+      "microsoft_code_sample_search": "e3a227b965e463e75b0b6c8dbe7e1607",
+      "microsoft_docs_fetch": "cd0930373e191bb235691227644254a5",
+      "microsoft_docs_search": "d67c3a325ffa2a81aab583f6cc5abb9d"
+    }
+  },
+  "neon": {
+    "sign_in": {
+      "authorize": "https://mcp.neon.tech/api/authorize",
+      "issuer": "https://mcp.neon.tech",
+      "register": "https://mcp.neon.tech/api/register",
+      "resource": "https://mcp.neon.tech/mcp",
+      "revoke": "https://mcp.neon.tech/api/revoke",
+      "takes_documents": "true",
+      "token": "https://mcp.neon.tech/api/token"
+    }
+  },
+  "pagerduty": {
+    "sign_in": {
+      "authorize": "https://app.pagerduty.com/global/oauth/authorize",
+      "issuer": "https://app.pagerduty.com/global/oauth/anonymous",
+      "resource": "https://mcp.pagerduty.com/mcp",
+      "revoke": "https://app.pagerduty.com/global/oauth/revoke",
+      "takes_documents": "true",
+      "token": "https://app.pagerduty.com/global/oauth/token"
+    }
+  },
+  "resend": {
+    "sign_in": {
+      "authorize": "https://api.resend.com/oauth/authorize",
+      "issuer": "https://api.resend.com",
+      "register": "https://api.resend.com/oauth/register",
+      "resource": "https://mcp.resend.com",
+      "revoke": "https://api.resend.com/oauth/revoke",
+      "takes_documents": "true",
+      "token": "https://api.resend.com/oauth/token"
+    }
+  },
+  "semgrep": {
+    "sign_in": {
+      "authorize": "https://login.semgrep.dev/oauth2/authorize",
+      "issuer": "https://login.semgrep.dev",
+      "register": "https://login.semgrep.dev/oauth2/register",
+      "resource": "https://semgrep.dev/api/mcp",
+      "revoke": "https://login.semgrep.dev/oauth2/revoke",
+      "takes_documents": "true",
+      "token": "https://login.semgrep.dev/oauth2/token"
+    }
+  },
+  "sentry": {
+    "sign_in": {
+      "authorize": "https://mcp.sentry.dev/oauth/authorize",
+      "issuer": "https://mcp.sentry.dev",
+      "register": "https://mcp.sentry.dev/oauth/register",
+      "resource": "https://mcp.sentry.dev/mcp",
+      "revoke": "https://mcp.sentry.dev/oauth/token",
+      "takes_documents": "true",
+      "token": "https://mcp.sentry.dev/oauth/token"
+    }
+  },
+  "stripe": {
+    "sign_in": {
+      "authorize": "https://access.stripe.com/mcp/oauth2/authorize",
+      "issuer": "https://access.stripe.com/mcp",
+      "register": "https://access.stripe.com/mcp/oauth2/register",
+      "resource": "https://mcp.stripe.com",
+      "revoke": "https://access.stripe.com/mcp/oauth2/revoke",
+      "takes_documents": "false",
+      "token": "https://access.stripe.com/mcp/oauth2/token"
+    }
+  },
+  "supabase": {
+    "sign_in": {
+      "authorize": "https://api.supabase.com/v1/oauth/authorize",
+      "issuer": "https://api.supabase.com",
+      "register": "https://api.supabase.com/platform/oauth/apps/register",
+      "resource": "https://mcp.supabase.com/mcp",
+      "takes_documents": "false",
+      "token": "https://api.supabase.com/v1/oauth/token"
+    }
+  },
+  "todoist": {
+    "sign_in": {
+      "authorize": "https://todoist.com/oauth/authorize",
+      "issuer": "https://todoist.com",
+      "register": "https://todoist.com/oauth/register",
+      "resource": "https://ai.todoist.net/mcp",
+      "revoke": "https://todoist.com/api/v1/revoke",
+      "takes_documents": "true",
+      "token": "https://todoist.com/oauth/access_token"
+    }
+  },
+  "trello": {
+    "sign_in": {
+      "authorize": "https://auth.atlassian.com/authorize",
+      "issuer": "https://auth.atlassian.com/VCeDsk8ZHncYF1g234fKtc4lNipbBhu3",
+      "register": "https://auth.atlassian.com/VCeDsk8ZHncYF1g234fKtc4lNipbBhu3/dcr/register",
+      "resource": "https://mcp.trello.com/v1",
+      "revoke": "https://auth.atlassian.com/oauth/revoke",
+      "takes_documents": "true",
+      "token": "https://auth.atlassian.com/oauth/token"
+    }
+  },
+  "vercel": {
+    "sign_in": {
+      "authorize": "https://vercel.com/oauth/authorize",
+      "issuer": "https://vercel.com",
+      "register": "https://api.vercel.com/login/oauth/register",
+      "resource": "https://mcp.vercel.com/",
+      "revoke": "https://api.vercel.com/login/oauth/token/revoke",
+      "takes_documents": "true",
+      "token": "https://api.vercel.com/login/oauth/token"
+    }
+  }
+}

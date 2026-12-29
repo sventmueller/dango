@@ -5,13 +5,13 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::Arc;
-use std::time::{Duration, Instant};
+use std::time::Instant;
 
 use ide_extensions::ExtensionId;
+pub(crate) use ide_lsp::agent::{Hold, Settling};
 use ide_lsp::{Cancel, Event, Install, Language, NotFound, PackagedServer, Server, ServerConfig};
 
 use crate::held::packaged::Extra;
-use crate::lease::Hold;
 
 /// Hears of the servers that run, for the parts that follow them.
 pub(crate) trait Follow: Send + Sync {
@@ -52,21 +52,6 @@ pub(crate) enum State {
     Failed(String),
 }
 
-/// How long a server that just started must report no work before what it began with counts as done; servers pause for
-/// a moment between fetching, building and indexing.
-const PAUSE: Duration = Duration::from_secs(1);
-
-/// How far a server is with the work it begins with, such as indexing.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-pub(crate) enum Settling {
-    #[default]
-    Busy,
-    /// It reports no work since then.
-    Idle(Instant),
-    /// It is done; what it reports later, such as checking after a save, keeps no request waiting.
-    Done,
-}
-
 pub(crate) struct Slot {
     pub(crate) id: u64,
     pub(crate) language: Language,
@@ -91,13 +76,7 @@ impl Slot {
     /// Whether the running server is done at `now` with the work it began with, which takes a second look after it fell
     /// idle.
     pub(crate) fn settled(&self, now: Instant) -> bool {
-        let next = match self.settling.get() {
-            Settling::Done => Settling::Done,
-            _ if !self.progress.borrow().is_empty() => Settling::Busy,
-            Settling::Busy => Settling::Idle(now),
-            Settling::Idle(since) if now.saturating_duration_since(since) >= PAUSE => Settling::Done,
-            idle => idle,
-        };
+        let next = self.settling.get().next(!self.progress.borrow().is_empty(), now);
         self.settling.set(next);
         next == Settling::Done
     }

@@ -10,6 +10,7 @@ use ide_factory::intake::{IssueOrigin, issue_order};
 use ide_factory::log::read;
 use ide_factory::options::{Flow, NewOrder};
 use ide_factory::release::{IssueRelease, ReleaseHow};
+use ide_factory::services::{OrderServices, ServiceRead, ServiceUse};
 use ide_factory::{Condition, InputKind, Order, OrderId, Role, Stage, Station, WaitReason};
 use support::{App, WORKFLOW, passing_gate, rules};
 
@@ -22,6 +23,93 @@ fn single(app: &mut App, id: &str) -> OrderId {
         sheet.flow = Flow::Single;
         sheet.criteria.clear();
     })
+}
+
+fn services(agreed: &str) -> Box<OrderServices> {
+    Box::new(OrderServices {
+        agent: "opencode".into(),
+        model: "m1".into(),
+        uses: vec![ServiceUse {
+            connection: "c1".into(),
+            action: "list_issues".into(),
+        }],
+        agreed: agreed.into(),
+    })
+}
+
+fn started_with(app: &App) -> Vec<String> {
+    app.effects
+        .iter()
+        .filter_map(|e| match e {
+            Effect::Session(SessionEffect::StartSession { entry, .. }) => Some(entry.agent.to_string()),
+            _ => None,
+        })
+        .collect()
+}
+
+#[test]
+fn an_order_with_services_goes_to_its_own_agent_and_keeps_what_it_read() {
+    let mut app = app(Stage::Two);
+    let id = app.order_with("o-1", |sheet| {
+        sheet.flow = Flow::Single;
+        sheet.criteria.clear();
+        sheet.services = Some(services("mark"));
+    });
+    app.settle();
+    assert_eq!(
+        started_with(&app),
+        ["limited-opencode"],
+        "no installation of the user's"
+    );
+    let read = ServiceRead {
+        connection: "Tracker".into(),
+        action: "list_issues".into(),
+        failed: false,
+    };
+    app.send(InputKind::ServiceRead {
+        order: id.clone(),
+        read: read.clone(),
+    });
+    assert_eq!(app.get(&id).reads(), [read]);
+}
+
+#[test]
+fn no_order_with_foreign_text_a_reviewer_or_without_the_users_word_gets_services() {
+    type Edit = fn(&mut NewOrder);
+    let cases: [Edit; 5] = [
+        |sheet| sheet.services = Some(services("")),
+        |sheet| sheet.flow = Flow::Direct,
+        |sheet| sheet.flow = Flow::Planned,
+        |sheet| sheet.issue = issue(Flow::Single, true).issue,
+        |sheet| sheet.automation = Some("a-1".into()),
+    ];
+    for (at, edit) in cases.into_iter().enumerate() {
+        let mut app = app(Stage::Two);
+        let id = app.order_with("o-1", |sheet| {
+            sheet.flow = Flow::Single;
+            sheet.services = Some(services("mark"));
+            edit(sheet);
+        });
+        app.settle();
+        assert!(app.factory.order(&id).is_none(), "case {at}");
+        assert!(started_with(&app).is_empty(), "case {at}");
+    }
+}
+
+#[test]
+fn what_an_order_without_services_is_said_to_have_read_is_not_kept() {
+    let mut app = app(Stage::Two);
+    let id = single(&mut app, "o-1");
+    app.settle();
+    app.send(InputKind::ServiceRead {
+        order: id.clone(),
+        read: ServiceRead {
+            connection: "Tracker".into(),
+            action: "list_issues".into(),
+            failed: false,
+        },
+    });
+    assert!(app.get(&id).reads().is_empty());
 }
 
 fn roles(app: &App) -> Vec<Role> {

@@ -105,6 +105,7 @@ fn session_numbers_never_repeat_even_when_the_state_is_lost() {
     let floor = tabs.kept().sessions;
     assert!(floor > ide_wire::SERVER_SESSIONS);
     tabs.numbered(floor + 5);
+    tabs.flush();
     drop(tabs);
     std::fs::remove_file(&file).expect("lost");
     std::fs::remove_file(backup_of(&file)).expect("lost too");

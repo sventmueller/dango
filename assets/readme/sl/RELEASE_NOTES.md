@@ -1,8 +1,8 @@
-- Agenti iz svojega brskalnika zdaj dobijo veliko več: izpolnjujejo obrazce, vlečejo elemente, nalagajo in prenašajo datoteke, odgovarjajo na pogovorna okna, berejo omrežne zahteve in si ogledujejo strani v drugih velikostih. V oddaljenem delovnem prostoru odprejo `localhost` tistega računalnika.
-- Agenti zaganjajo vaše teste in uporabljajo razhroščevalnik, v podoknih, kjer jih lahko spremljate. Dango vas vpraša enkrat za vsak projekt.
-- Z jezikovnimi strežniki agenti poiščejo tipe, implementacije in dokumentacijo, oblikujejo datoteke in jih premikajo skupaj z njihovimi uvozi.
-- Agenti vam lahko pošljejo obvestilo, tipkajo v terminale, usmerjajo delovne naloge in nastavljajo avtomatizacije na strežnikih brez Maca.
-- Dango znova vpraša, če se datoteka spremeni med vašo odobritvijo in agentovim commitom, ter pokaže, kam gre agentov push v resnici.
-- Agent na obremenjenem Macu ne izgubi več nadzora nad agenti, ki jih je zagnal.
-- Agenti lahko znova poiščejo definicije in uporabe ter preimenujejo simbole; Dango jim je doslej sporočal, da jezikovnega strežnika ni.
-- Ko povlečete zavihek, ki je bil v ozadju, se z njim znova premakne njegova lastna vsebina in ne vsebina sosednjega zavihka.
+- Novo v nastavitvah: povezovalniki. Enkrat povežite storitve, kot so GitLab, Linear ali Sentry, svoj poštni predal ali podatkovno zbirko, in vaši agenti jih lahko uporabljajo. Za vsako dejanje določite, ali ga agenti smejo izvesti, morajo vprašati ali ne smejo. Povezovalnik, ki še ni preverjen s pravim računom, to navede.
+- Središče, nova vrstica na vrhu stranske vrstice, je en pogovor za vse vaše projekte. Pokaže, kaj vas čaka, in zažene agente, ko potrdite. Piše osnutke, pošljete pa jih samo vi.
+- Če dovolite, središče bere vaš koledar in opomnike. Pred vsako spremembo vpraša.
+- Avtomatizacije imajo svojo ploščo z zgodovino. Ustvarite jih iz predlog, zaženejo pa se lahko, ko se v povezani storitvi kaj zgodi.
+- Delovni nalog lahko dobi en sam agent, brez načrtovalca in pregledovalca.
+- Strežnike je mogoče povezati med seboj, središče pa se lahko preseli z enega strežnika na drugega.
+- Na strežnikih lahko agenti uporabljajo jezikovne strežnike tudi, ko Dango ni odprt.
+- Aplikacija za iPhone prikazuje središče ter tabele in povezave v sporočilih agentov.

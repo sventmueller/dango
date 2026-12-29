@@ -1,8 +1,8 @@
-- Gli agenti ottengono molto di più dal loro browser: compilano moduli, trascinano elementi, caricano e scaricano file, rispondono alle finestre di dialogo, leggono le richieste di rete e guardano le pagine in altre dimensioni. In uno spazio di lavoro remoto aprono il `localhost` di quella macchina.
-- Gli agenti eseguono i tuoi test e usano il debugger, in pannelli in cui puoi seguirli. Dango te lo chiede una volta per progetto.
-- Con i server linguistici, gli agenti cercano tipi, implementazioni e documentazione, formattano i file e li spostano insieme ai relativi import.
-- Gli agenti possono inviarti una notifica, scrivere nei terminali, guidare gli ordini di lavoro e configurare automazioni su server senza un Mac.
-- Dango chiede di nuovo se un file cambia tra la tua approvazione e il commit di un agente, e mostra dove va davvero il push di un agente.
-- Un agente su un Mac molto impegnato non perde più il controllo degli agenti che ha avviato.
-- Gli agenti possono di nuovo cercare definizioni e utilizzi e rinominare simboli; finora Dango segnalava loro che non c’era alcun server linguistico.
-- Quando trascini un pannello che era in secondo piano, lo segue di nuovo il suo contenuto e non quello del pannello accanto.
+- Novità nelle impostazioni: i connettori. Collega una volta servizi come GitLab, Linear o Sentry, la tua casella di posta o un database, e i tuoi agenti potranno usarli. Per ogni azione decidi se gli agenti possono eseguirla, devono chiedere o non possono. Un connettore non ancora verificato con un account reale lo segnala.
+- Il centro, una nuova riga in cima alla barra laterale, è un’unica conversazione per tutti i tuoi progetti. Mostra che cosa ti aspetta e avvia gli agenti appena confermi. Scrive bozze, ma solo tu le invii.
+- Se lo consenti, il centro legge il tuo calendario e i tuoi promemoria. Chiede prima di ogni modifica.
+- Le automazioni hanno un pannello proprio con una cronologia. Si creano da template e possono partire quando succede qualcosa in un servizio collegato.
+- Un ordine di lavoro può andare a un solo agente, senza pianificatore e revisore.
+- I server si possono collegare tra loro, e il centro può spostarsi da un server a un altro.
+- Sui server, gli agenti possono usare i server di linguaggio anche quando Dango non è aperto.
+- L’app per iPhone mostra il centro, oltre alle tabelle e ai link nei messaggi degli agenti.

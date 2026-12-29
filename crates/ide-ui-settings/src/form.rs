@@ -3,15 +3,16 @@
 //! leading edge and their control at the trailing one, with a line between each two; lists in the same box.
 
 mod list;
+pub mod sheet;
 
 use objc2::rc::Retained;
 use objc2::runtime::{AnyObject, Sel};
 use objc2::{MainThreadMarker, MainThreadOnly, Message};
 use objc2_app_kit::{
-    NSBox, NSButton, NSColor, NSControlSize, NSFont, NSLayoutAttribute, NSPopUpButton, NSStackView, NSSwitch,
-    NSTextField, NSUserInterfaceItemIdentification, NSView,
+    NSBox, NSButton, NSColor, NSControlSize, NSFont, NSLayoutAttribute, NSLayoutConstraintOrientation, NSPopUpButton,
+    NSStackView, NSSwitch, NSTextField, NSTokenField, NSUserInterfaceItemIdentification, NSView,
 };
-use objc2_foundation::NSLocale;
+use objc2_foundation::{NSArray, NSLocale, NSString};
 
 use ide_ui_common::build;
 use ide_ui_common::paint;
@@ -44,6 +45,7 @@ const GAP: f64 = 10.0;
 const AFTER_HEADING: f64 = 6.0;
 const BEFORE_HEADING: f64 = 24.0;
 const HEADING: &str = "settings.heading";
+const SECTIONS: &str = "settings.sections";
 const ROW: &str = "settings.row";
 const LINE: &str = "settings.line";
 const EXTRA: &str = "settings.extra";
@@ -128,6 +130,41 @@ pub fn popup<T: AsRef<str>>(
     popup
 }
 
+/// A field `width` wide for several entries, which a comma ends.
+pub fn entries_field(mtm: MainThreadMarker, width: f64) -> Retained<NSTokenField> {
+    let field = NSTokenField::new(mtm);
+    field.setPreferredMaxLayoutWidth(width);
+    if let Some(cell) = field.cell() {
+        cell.setWraps(true);
+        cell.setSendsActionOnEndEditing(true);
+    }
+    build::fixed_width(&field, width);
+    field
+}
+
+pub fn entries(field: &NSTokenField) -> Vec<String> {
+    let Some(value) = field.objectValue() else {
+        return Vec::new();
+    };
+    match value.downcast::<NSArray>() {
+        Ok(array) => array
+            .iter()
+            .filter_map(|entry| entry.downcast::<NSString>().ok())
+            .map(|entry| entry.to_string())
+            .collect(),
+        Err(value) => value
+            .downcast::<NSString>()
+            .map(|text| vec![text.to_string()])
+            .unwrap_or_default(),
+    }
+}
+
+pub fn set_entries(field: &NSTokenField, entries: &[String]) {
+    let entries: Vec<Retained<NSString>> = entries.iter().map(|entry| ns(entry)).collect();
+    // SAFETY: A token field takes an array of strings as its value, one per token.
+    unsafe { field.setObjectValue(Some(&NSArray::<NSString>::from_retained_slice(&entries))) };
+}
+
 pub fn choose(popup: &NSPopUpButton, index: usize) {
     popup.selectItemAtIndex(isize::try_from(index).unwrap_or(-1));
 }
@@ -156,6 +193,8 @@ pub struct Row {
     detail: Option<Retained<NSTextField>>,
     content: Retained<NSView>,
     baseline: Retained<NSView>,
+    /// What stands before the title, such as the symbol of a state.
+    before: Option<Retained<NSView>>,
     under: bool,
 }
 
@@ -175,6 +214,7 @@ impl Row {
             detail: None,
             content: control.retain(),
             baseline: control.retain(),
+            before: None,
             under: false,
         }
     }
@@ -195,6 +235,7 @@ impl Row {
             detail: None,
             content: content.retain(),
             baseline: content.retain(),
+            before: None,
             under: false,
         }
     }
@@ -204,6 +245,14 @@ impl Row {
         let detail = note_field(mtm, text, CONTROLS);
         Row {
             detail: Some(detail),
+            ..self
+        }
+    }
+
+    /// The row with `view`, such as the symbol of a state, before its title.
+    pub fn before(self, view: &NSView) -> Row {
+        Row {
+            before: Some(view.retain()),
             ..self
         }
     }
@@ -224,6 +273,7 @@ impl Row {
             detail: None,
             content: view.retain(),
             baseline: view.retain(),
+            before: None,
             under: true,
         }
     }
@@ -290,6 +340,30 @@ pub fn flexible_grid(mtm: MainThreadMarker, rows: &[Row]) -> Retained<NSView> {
     let group = rows_stack(mtm);
     fill_rows(&group, rows, true);
     group_frame(mtm, &group).into_super()
+}
+
+/// [`flexible_grid`] whose titles and details take the width their row leaves them and wrap there.
+pub fn wrapping_grid(mtm: MainThreadMarker, rows: &[Row]) -> Retained<NSView> {
+    let grid = flexible_grid(mtm, rows);
+    for text in rows.iter().flat_map(|row| [&row.title, &row.detail]).flatten() {
+        let mut line = superview(text);
+        while let Some(view) = line.take_if(|view| !has_id(view, LINE)) {
+            line = superview(&view);
+        }
+        let Some(line) = line else { continue };
+        wrap_at_own_width(text);
+        let wide = text.widthAnchor().constraintEqualToAnchor(&line.widthAnchor());
+        // Weaker than the controls' resistance, so the text gets what they leave.
+        wide.setPriority(500.0);
+        wide.setActive(true);
+    }
+    grid
+}
+
+/// Has the label `text` break its lines at the width its constraints give it.
+pub fn wrap_at_own_width(text: &NSTextField) {
+    text.setPreferredMaxLayoutWidth(ide_ui_common::style::space::NONE);
+    text.setContentCompressionResistancePriority_forOrientation(1.0, NSLayoutConstraintOrientation::Horizontal);
 }
 
 fn group_frame(mtm: MainThreadMarker, content: &NSView) -> Retained<NSBox> {
@@ -376,7 +450,8 @@ fn row_view(mtm: MainThreadMarker, row: &Row) -> Retained<NSStackView> {
     constraints.push(tight);
     constraints.push(line.heightAnchor().constraintGreaterThanOrEqualToConstant(LINE_HEIGHT));
     let middle = content.centerYAnchor().constraintEqualToAnchor(&line.centerYAnchor());
-    middle.setPriority(250.0);
+    // Below `tight`, or a text beside a title of several lines would make the line taller to stay in its middle.
+    middle.setPriority(40.0);
     constraints.push(middle);
     activate(constraints);
     let view = build::column(mtm, LINE_GAP, &[&line]);
@@ -391,7 +466,11 @@ fn row_view(mtm: MainThreadMarker, row: &Row) -> Retained<NSStackView> {
 /// What places a row's title on `line`, at the leading edge and level with the row's baseline view.
 fn titled(line: &NSView, row: &Row, title: &NSTextField) -> Vec<Retained<objc2_app_kit::NSLayoutConstraint>> {
     let content = &row.content;
-    let room = TEXT - COLUMN_GAP - content.fittingSize().width;
+    let before = row
+        .before
+        .as_ref()
+        .map_or(0.0, |view| view.fittingSize().width + ide_ui_common::style::space::M);
+    let room = TEXT - COLUMN_GAP - before - content.fittingSize().width;
     title.setPreferredMaxLayoutWidth(room.max(120.0));
     let left: Retained<NSView> = match &row.detail {
         Some(detail) => {
@@ -400,10 +479,14 @@ fn titled(line: &NSView, row: &Row, title: &NSTextField) -> Vec<Retained<objc2_a
         }
         None => title.retain().into_super().into_super(),
     };
+    let left = match &row.before {
+        Some(before) => build::row(line.mtm(), ide_ui_common::style::space::M, &[before, &left]).into_super(),
+        None => left,
+    };
     line.addSubview(&left);
     left.setTranslatesAutoresizingMaskIntoConstraints(false);
     let baseline = &row.baseline;
-    let level = if row.detail.is_none() && has_text(baseline) {
+    let level = if row.detail.is_none() && row.before.is_none() && has_text(baseline) {
         title
             .firstBaselineAnchor()
             .constraintEqualToAnchor(&baseline.firstBaselineAnchor())
@@ -535,6 +618,13 @@ pub fn stack(mtm: MainThreadMarker, views: &[Retained<NSView>]) -> Retained<NSSt
     stack
 }
 
+/// An empty [`stack`] for sections of their own inside another stack, which keeps the room of a heading before it.
+pub fn sections(mtm: MainThreadMarker) -> Retained<NSStackView> {
+    let sections = stack(mtm, &[]);
+    sections.setIdentifier(Some(&ns(SECTIONS)));
+    sections
+}
+
 /// Sets the room between the shown views of `stack`, whose hidden ones take no room and keep none after them.
 fn space(stack: &NSStackView) {
     let shown: Vec<Retained<NSView>> = stack
@@ -545,7 +635,7 @@ fn space(stack: &NSStackView) {
     for (before, view) in shown.iter().zip(shown.iter().skip(1)) {
         let room = if has_id(before, HEADING) {
             AFTER_HEADING
-        } else if has_id(view, HEADING) {
+        } else if has_id(view, HEADING) || has_id(view, SECTIONS) {
             BEFORE_HEADING
         } else {
             GAP
@@ -553,6 +643,22 @@ fn space(stack: &NSStackView) {
         ide_ui_common::scale::set_room_after(stack, room, before);
     }
     ide_ui_common::list_bar::attach(stack);
+}
+
+/// `content` at the trailing edge of a view as wide as the page's groups.
+pub fn trailing(mtm: MainThreadMarker, content: &NSView) -> Retained<NSView> {
+    let holder = NSView::new(mtm);
+    holder.addSubview(content);
+    content.setTranslatesAutoresizingMaskIntoConstraints(false);
+    activate([
+        holder.widthAnchor().constraintEqualToConstant(WIDTH),
+        content
+            .trailingAnchor()
+            .constraintEqualToAnchor(&holder.trailingAnchor()),
+        content.topAnchor().constraintEqualToAnchor(&holder.topAnchor()),
+        content.bottomAnchor().constraintEqualToAnchor(&holder.bottomAnchor()),
+    ]);
+    holder
 }
 
 /// `content` with the page's margins around it, as wide as every page.

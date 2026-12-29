@@ -19,6 +19,7 @@ fn prompt(id: &str, session: &str, text: &str) -> Command {
             text: text.into(),
             images: Vec::new(),
         },
+        spoken: false,
     }
 }
 

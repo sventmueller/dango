@@ -140,7 +140,7 @@ pub fn now() -> u64 {
 
 /// The entries of the list in the file at `path`, and whether all of them read. A damaged file is kept beside it as
 /// `<name>.bad` before anything is written over it; an error where it cannot be read or kept so.
-fn read_list<T: DeserializeOwned>(path: &Path) -> io::Result<(Vec<T>, bool)> {
+pub(crate) fn read_list<T: DeserializeOwned>(path: &Path) -> io::Result<(Vec<T>, bool)> {
     let bytes = match std::fs::read(path) {
         Ok(bytes) if ide_core::atomic_write::is_torn(&bytes) => return Ok((Vec::new(), false)),
         Ok(bytes) => bytes,
@@ -236,9 +236,11 @@ impl Book {
         self.write(SETTINGS, &bytes)
     }
 
-    /// Whether the listener should run: unless the user turned it off, while a device is paired or a code is open.
-    pub fn wants_listener(&mut self) -> bool {
-        self.settings.listen == Listen::Automatic && (!self.devices.is_empty() || self.pairing().is_some())
+    /// Whether the listener should run: unless the user turned it off, while a device is paired, a code is open or
+    /// other servers want it.
+    pub fn wants_listener(&mut self, for_servers: bool) -> bool {
+        self.settings.listen == Listen::Automatic
+            && (for_servers || !self.devices.is_empty() || self.pairing().is_some())
     }
 
     pub fn devices(&self) -> Vec<DeviceInfo> {

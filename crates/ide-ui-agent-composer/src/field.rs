@@ -84,6 +84,10 @@ pub trait Hooks {
         None
     }
     fn use_offer(&self) {}
+    /// Whether files, pictures and web pages may go along; otherwise a paste or a drop only brings its text.
+    fn takes_attachments(&self) -> bool {
+        true
+    }
 }
 
 struct Public(Weak<dyn ComposerOwner>);

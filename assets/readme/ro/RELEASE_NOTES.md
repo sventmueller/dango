@@ -1,8 +1,8 @@
-- Agenții obțin mult mai mult de la browserul lor: completează formulare, trag elemente, încarcă și descarcă fișiere, răspund la dialoguri, citesc cererile de rețea și văd paginile la alte dimensiuni. Într-un spațiu de lucru la distanță deschid `localhost` de pe acel calculator.
-- Agenții vă rulează testele și folosesc depanatorul, în panouri în care îi puteți urmări. Dango vă întreabă o singură dată pentru fiecare proiect.
-- Cu serverele de limbaj, agenții caută tipuri, implementări și documentație, formatează fișiere și le mută împreună cu importurile lor.
-- Agenții vă pot trimite o notificare, pot scrie în terminale, pot conduce ordine de lucru și pot configura automatizări pe servere fără un Mac.
-- Dango întreabă din nou dacă un fișier se modifică între aprobarea dvs. și commit-ul unui agent și arată unde ajunge de fapt push-ul unui agent.
-- Un agent de pe un Mac aglomerat nu mai pierde controlul asupra agenților pe care i-a pornit.
-- Agenții pot din nou să caute definiții și utilizări și să redenumească simboluri; până acum Dango le spunea că nu există niciun server de limbaj.
-- Când trageți o filă care era în fundal, o însoțește din nou propriul conținut, nu cel al filei de alături.
+- Nou în configurări: conectori. Conectați o singură dată servicii precum GitLab, Linear sau Sentry, căsuța poștală sau o bază de date, iar agenții dvs. le pot folosi. Pentru fiecare acțiune decideți dacă agenții o pot efectua, trebuie să întrebe sau nu au voie. Un conector care nu a fost încă verificat cu un cont real precizează acest lucru.
+- Centrul, un rând nou în partea de sus a barei laterale, este o singură conversație pentru toate proiectele dvs. Arată ce vă așteaptă și pornește agenți după ce confirmați. Scrie ciorne, dar numai dvs. le trimiteți.
+- Dacă permiteți, centrul vă citește calendarul și mementourile. Întreabă înainte de fiecare modificare.
+- Automatizările au un panou propriu cu istoric. Se creează din șabloane și pot rula când se întâmplă ceva într-un serviciu conectat.
+- Un ordin de lucru poate merge la un singur agent, fără planificator și revizor.
+- Serverele pot fi conectate între ele, iar centrul se poate muta de pe un server pe altul.
+- Pe servere, agenții pot folosi serverele de limbaj chiar și când Dango nu este deschis.
+- Aplicația pentru iPhone afișează centrul, precum și tabelele și linkurile din mesajele agenților.

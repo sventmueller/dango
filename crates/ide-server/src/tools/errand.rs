@@ -1,5 +1,6 @@
-//! What only a client with windows can carry out: the browser, showing something and the language servers. The client is
-//! looked for at every call, so an agent whose user opens or closes the app goes on with what is there.
+//! What only a client with windows can carry out: the browser, showing something and changes through the language
+//! servers. The client is looked for at every call, so an agent whose user opens or closes the app goes on with what is
+//! there.
 
 use std::sync::Arc;
 use std::sync::mpsc::{Sender, channel};
@@ -16,7 +17,7 @@ use serde::de::DeserializeOwned;
 
 use super::asking::{self, Agreed};
 use super::calls::{Call, Project, Who};
-use super::{REMEMBERED, allow, permits, taken_back, words};
+use super::{REMEMBERED, allow, connectors, is_proven, permits, taken_back, words};
 use crate::clients::Client;
 use crate::hub::Hub;
 use crate::tool_book::Carried;
@@ -60,23 +61,44 @@ const CARRIED: &str = "the calls a client carries out";
 pub(super) fn needs_app(group: Group) -> bool {
     match group {
         Group::Show | Group::Code | Group::CodeChanges | Group::Browser | Group::Running => true,
-        Group::Read | Group::Notify | Group::Agents | Group::Effects => false,
+        Group::Read | Group::Notify | Group::Agents | Group::Effects | Group::Connectors => false,
     }
 }
 
 /// The client that carries something out in `project`: the one that has it open, else the newest with windows.
 pub(super) fn app(hub: &Hub, project: &Project) -> Option<Arc<dyn Client>> {
-    let holds = project.client.and_then(|id| hub.connected().get(id));
+    apps(hub, project).map(|(_, client)| client).next()
+}
+
+/// As [`app`], but surely the user's own.
+pub(super) fn own_app(hub: &Hub, project: &Project) -> Option<Arc<dyn Client>> {
+    let mut apps = apps(hub, project);
+    apps.find(|(id, _)| is_proven(hub, *id)).map(|(_, client)| client)
+}
+
+/// Whether the client of connection `id` is there and can carry something out.
+pub(super) fn is_app(hub: &Hub, id: u64) -> bool {
+    hub.connected().get(id).is_some_and(|client| carries(&*client))
+}
+
+fn carries(client: &dyn Client) -> bool {
+    client.has_windows() && client.can(capability::TOOLS) && client.can(capability::EVENTS)
+}
+
+fn apps(hub: &Hub, project: &Project) -> impl Iterator<Item = (u64, Arc<dyn Client>)> {
+    let holds = project.client.and_then(|id| Some((id, hub.connected().get(id)?)));
     (holds.into_iter())
-        .chain(hub.connected().with_windows())
-        .find(|client| client.has_windows() && client.can(capability::TOOLS) && client.can(capability::EVENTS))
+        .chain(hub.connected().with_windows_by_id())
+        .filter(|(_, client)| carries(&**client))
 }
 
 /// Why a tool of `group` does nothing while no client is there, and what the agent does instead.
 pub(super) fn missing(group: Group) -> Reason {
     let instead = match group {
         Group::Browser => "Go on without the browser and tell the user what you could not check.",
-        Group::Code | Group::CodeChanges => "Search and edit the files with your own tools meanwhile.",
+        Group::Code | Group::CodeChanges => {
+            "Edit the files with your own tools meanwhile; `diagnostics`, `definition` and the other tools that only read code work without it."
+        }
         Group::Running => "Run the tests with your own tools meanwhile.",
         _ => "Name the file and line in your answer instead.",
     };
@@ -160,6 +182,9 @@ pub(super) fn carry(hub: &Hub, call: &Call, who: &Who, project: &Project) -> Res
         cwd: who.cwd.clone(),
     };
     let id = errand.id.clone();
+    if call.tool.group == Group::Browser {
+        connectors::strange(hub, who);
+    }
     call.go_on()?;
     let _carrying = Carrying::begin(hub, &id, &who.key, &call.cancel);
     send(&*app, &Errand::Carry(errand), &id, ANSWERING + CARRYING, &call.cancel)

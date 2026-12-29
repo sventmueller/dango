@@ -359,6 +359,17 @@ fn bare_link(agent: Agent) -> Link {
     }
 }
 
+#[test]
+fn a_session_that_waits_for_its_next_prompt_counts_as_open() {
+    let mut sessions = crate::session_links::Sessions::default();
+    let ids = [1, 2].map(|id| serde_json::from_value(serde_json::json!(id)).unwrap());
+    for (id, agent) in ids.into_iter().zip([Agent::Codex, Agent::Claude]) {
+        sessions.links.insert(id, bare_link(agent));
+    }
+    assert!(sessions.working().is_empty());
+    assert_eq!(sessions.open_with(&Agent::Codex).count(), 1);
+}
+
 fn bare_thread() -> Thread {
     Thread::new(ide_thread::ThreadId::from("t"), "claude", "/w")
 }

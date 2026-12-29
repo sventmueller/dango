@@ -37,11 +37,12 @@ fn look(register: &Shared, lowered: &mut HashSet<u32>) -> bool {
         let state = register.0.locked();
         state.agent_trees.iter().map(|(&id, tree)| (id, tree.clone())).collect()
     };
+    let processes = ide_core::system::Processes::now();
     let gone: Vec<_> = trees
         .into_iter()
         .filter_map(|(id, tree)| {
             let mut tree = tree.lock_ignoring_poison();
-            tree.refresh();
+            tree.refresh_from(&processes);
             tree.empty().then_some(id)
         })
         .collect();
@@ -59,7 +60,7 @@ fn look(register: &Shared, lowered: &mut HashSet<u32>) -> bool {
         agents.map(|entry| entry.info.pid).collect()
     };
     if !agents.is_empty() || !lowered.is_empty() {
-        crate::priority::lower_agent_commands(&agents, lowered);
+        crate::priority::lower_agent_commands(&processes, &agents, lowered);
     }
     true
 }

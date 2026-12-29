@@ -11,7 +11,8 @@ use crate::tab_list;
 
 impl Tabs {
     /// Takes in what client `connection` reports of its windows.
-    pub fn report(&self, connection: u64, report: Report) {
+    pub fn report(&self, connection: u64, mut report: Report) {
+        report.workspaces.retain(|reported| !self.is_apart(&reported.folder));
         self.change(|kept| merge(kept, connection, report));
     }
 

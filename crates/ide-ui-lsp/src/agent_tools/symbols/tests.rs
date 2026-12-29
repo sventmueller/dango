@@ -5,26 +5,6 @@ use super::super::tests::{LIB, inner, project, replies, starting_server};
 use super::*;
 
 #[test]
-fn the_projects_symbols_come_before_better_matches_of_its_dependencies() {
-    let mut found = vec![
-        ("parse", true),
-        ("reparse", false),
-        ("Parse", false),
-        ("parse_all", false),
-    ];
-    found.sort_by_key(|(name, dependency)| order(name, *dependency, "parse", "parse"));
-    let names: Vec<&str> = found.into_iter().map(|(name, _)| name).collect();
-    assert_eq!(names, ["Parse", "parse_all", "reparse", "parse"]);
-}
-
-#[test]
-fn an_error_shows_only_where_no_server_found_a_symbol() {
-    assert!(merged(vec![Ok(Vec::new())]).is_ok_and(|found| found.is_empty()));
-    let failed = merged(vec![Ok(Vec::new()), Err(ide_lsp::Error::Cancelled)]);
-    assert_eq!(failed.err(), Some(LanguageError::Cancelled));
-}
-
-#[test]
 fn an_empty_query_finds_nothing_and_servers_without_a_symbol_search_say_so() {
     let (_scratch, root, _) = project("agent-symbols", LIB);
     let state = LspState::default();

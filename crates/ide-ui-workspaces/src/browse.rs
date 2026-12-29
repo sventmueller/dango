@@ -40,6 +40,10 @@ pub trait Browse {
     fn load(&self, folder: Option<PathBuf>, then: Box<dyn FnOnce(Option<Folders>)>);
     /// The user chose `folder`, which `new` says is to be made.
     fn chosen(&self, folder: PathBuf, new: bool);
+    /// Whether it is for something new, for which a folder can be made too, rather than for one that is there.
+    fn makes(&self) -> bool {
+        true
+    }
     /// The sheet closed, chosen or not.
     fn closed(&self);
 }
@@ -150,7 +154,10 @@ impl FolderBrowser {
         let new = self.button(mtm, t("Neuer Ordner …"), sel!(ideBrowseNew:));
         let cancel = self.button(mtm, t("Abbrechen"), sel!(ideBrowseCancel:));
         cancel.setKeyEquivalent(&ns("\u{1b}"));
-        let choose = self.button(mtm, t("Anlegen"), sel!(ideBrowseChoose:));
+        let makes = self.ivars().host.makes();
+        new.setHidden(!makes);
+        let title = if makes { t("Anlegen") } else { t("Hinzufügen") };
+        let choose = self.button(mtm, title, sel!(ideBrowseChoose:));
         choose.setKeyEquivalent(&ns("\r"));
         let buttons = row(mtm, &[&new], &[&cancel, &choose]);
         let stack = build::column(

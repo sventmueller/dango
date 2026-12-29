@@ -1,0 +1,12 @@
+[
+{"id":"w-1","stage":"asked"},
+{"id":"w-1","stage":"running"},
+{"id":"w-1","stage":"waiting"},
+{"id":"w-1","stage":"done"},
+{"id":"w-1","stage":"failed"},
+{"id":"w-1","stage":"refused"},
+{"id":"w-1","stage":"lapsed"},
+{"id":"w-1","stage":"stopped"},
+{"id":"w-1","stage":"missing"},
+{"id":"w-1","stage":"unknown"}
+]

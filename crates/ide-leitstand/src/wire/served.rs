@@ -72,12 +72,23 @@ impl Served {
         match call {
             Call::AutomationWork {
                 root, automation, work, ..
-            } => leitstand.automation_work(cx, &root, &automation, &work, Box::new(|made| done(to(made)))),
+            } => leitstand.outside_orders().automation_work(
+                cx,
+                &root,
+                &automation,
+                &work,
+                Box::new(|made| done(to(made))),
+            ),
+            Call::OrderFrom { root, order, .. } => done(to(leitstand.outside_orders().order_from(cx, &root, *order))),
             Call::WaitingIssues { root, all } => {
-                leitstand.waiting_issues(&root, all, Box::new(|issues| done(to(issues))));
+                leitstand
+                    .outside_orders()
+                    .waiting_issues(&root, all, Box::new(|issues| done(to(issues))));
             }
             Call::ReleaseIssue { root, url, hash, .. } => {
-                leitstand.release_issue(&root, &url, &hash, Box::new(|outcome| done(to(outcome))));
+                leitstand
+                    .outside_orders()
+                    .release_issue(&root, &url, &hash, Box::new(|outcome| done(to(outcome))));
             }
             call => done(self.answer(cx, call)),
         }
@@ -192,8 +203,8 @@ fn read_or_command(cx: &dyn Host, call: Call) -> Value {
         }
         Call::WorkingIn(folder) => json!(SessionAccess(leitstand).working_in(&folder)),
         Call::Running => to(leitstand.running()),
-        Call::OrderStates { root, orders } => to(leitstand.order_states(&root, &orders)),
-        Call::Recurring(root) => to(leitstand.recurring_lines(&root)),
+        Call::OrderStates { root, orders } => to(leitstand.outside_orders().order_states(&root, &orders)),
+        Call::Recurring(root) => to(leitstand.outside_orders().recurring_lines(&root)),
         call => drafts_and_setup(leitstand, call),
     }
 }

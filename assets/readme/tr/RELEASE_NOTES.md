@@ -1,8 +1,8 @@
-- Ajanlar tarayıcılarından çok daha fazlasını alıyor: formları dolduruyor, sürüklüyor, dosya yükleyip indiriyor, iletişim kutularını yanıtlıyor, ağ isteklerini okuyor ve sayfalara başka boyutlarda bakıyor. Uzak çalışma alanında o makinenin `localhost` adresini açıyorlar.
-- Ajanlar testlerinizi çalıştırıyor ve hata ayıklayıcıyı, izleyebileceğiniz panellerde kullanıyor. Dango size proje başına bir kez soruyor.
-- Ajanlar dil sunucularıyla tipleri, uygulamaları ve belgeleri arıyor, dosyaları biçimlendiriyor ve içe aktarımlarıyla birlikte taşıyor.
-- Ajanlar size bildirim gönderebiliyor, terminallere yazabiliyor, iş emirlerini yönlendirebiliyor ve Mac olmayan sunucularda otomasyon kurabiliyor.
-- Onayınız ile ajanın commit’i arasında bir dosya değişirse Dango yeniden soruyor ve ajanın push’unun gerçekte nereye gittiğini gösteriyor.
-- Yoğun bir Mac’teki ajan artık başlattığı ajanların denetimini kaybetmiyor.
-- Ajanlar yeniden tanımları ve kullanımları arayabiliyor ve sembolleri yeniden adlandırabiliyor; Dango daha önce onlara dil sunucusu olmadığını bildiriyordu.
-- Arka planda duran bir sekmeyi sürüklediğinizde yanındaki sekmenin değil, yine kendi içeriği onunla birlikte gelir.
+- Ayarlarda yeni: bağlayıcılar. GitLab, Linear veya Sentry gibi hizmetleri, posta kutunuzu ya da bir veritabanını bir kez bağlayın; ajanlarınız bunları kullanabilsin. Her eylem için ajanların onu yapıp yapamayacağına veya sorması gerekip gerekmediğine siz karar verirsiniz. Henüz gerçek bir hesapla denetlenmemiş bir bağlayıcı bunu belirtir.
+- Kenar çubuğunun en üstündeki yeni satır olan merkez, tüm projelerinizi kapsayan tek bir konuşmadır. Sizi neyin beklediğini gösterir ve onayladığınızda ajanları başlatır. Taslak yazar, ancak bunları yalnızca siz gönderirsiniz.
+- İzin verirseniz merkez takviminizi ve anımsatıcılarınızı okur. Her değişiklikten önce sorar.
+- Otomasyonların geçmişi de gösteren kendi paneli var. Şablonlardan oluşturulur ve bağlı bir hizmette bir şey olduğunda çalışabilirler.
+- Bir iş emri, planlayıcı ve denetleyici olmadan tek bir ajana gidebilir.
+- Sunucular birbirine bağlanabilir ve merkez bir sunucudan diğerine taşınabilir.
+- Sunucularda ajanlar, Dango açık olmadığında da dil sunucularını kullanabilir.
+- iPhone uygulaması merkezi ve ajan mesajlarındaki tabloları ve bağlantıları gösterir.

@@ -5,15 +5,16 @@ use std::collections::HashMap;
 use std::io::{self, BufRead, BufReader, Write};
 use std::os::unix::net::UnixStream;
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
 use ide_core::LockRepairing;
 use serde_json::Value;
 
 use crate::catalog;
-use crate::link::{Answer, Asked, Hello, Outcome, Told, What, read_line, write_line};
+use crate::link::{Answer, Asked, CHANGED, Hello, Outcome, Told, What, read_line, write_line};
 use crate::place::Place;
-use crate::protocol::{Heard, Request, hear};
+use crate::protocol::{Heard, Request, changed, hear};
 
 /// The way to the app, which a test replaces.
 pub trait App: Send + Sync {
@@ -31,12 +32,23 @@ struct Owed {
     request: Request,
     /// The link it went out on, whose end alone fails it.
     link: u64,
-    lists: bool,
+    wants: Wants,
+}
+
+/// What the app's answer to a request is for.
+#[derive(Clone)]
+enum Wants {
+    Tools,
+    /// The answer to the agent's greeting with these parameters, which names what is connected for it.
+    Greeting(Value),
+    Outcome,
 }
 
 struct Shared<W> {
     out: Mutex<W>,
     waiting: Mutex<HashMap<u64, Owed>>,
+    /// Whether the agent is told that the tools changed.
+    hears_changes: AtomicBool,
 }
 
 impl<W: Write> Shared<W> {
@@ -68,6 +80,7 @@ pub fn run<W: Write + Send + 'static>(
     let shared = Arc::new(Shared {
         out: Mutex::new(out),
         waiting: Mutex::default(),
+        hears_changes: AtomicBool::new(false),
     });
     let mut relay = Relay {
         shared,
@@ -103,6 +116,7 @@ impl<W: Write + Send + 'static> Relay<'_, W> {
         match hear(line) {
             Heard::Nothing => {}
             Heard::Reply(reply) => self.shared.say(&reply),
+            Heard::Greeting { request, params } => self.greet(request, params),
             Heard::List(request) => self.list(request),
             Heard::Call {
                 request,
@@ -117,11 +131,24 @@ impl<W: Write + Send + 'static> Relay<'_, W> {
         Place::read(&self.folder).filter(|place| place.serves(self.hello.client.as_deref()))
     }
 
+    fn greet(&mut self, request: Request, params: Value) {
+        self.shared
+            .hears_changes
+            .store(request.hears_changes(), Ordering::Relaxed);
+        let asked = match self.place() {
+            Some(_) => self.ask(request, What::Tools, Wants::Greeting(params.clone()), None),
+            None => Err(request),
+        };
+        if let Err(request) = asked {
+            self.shared.say(&request.greeted(&params, None));
+        }
+    }
+
     fn list(&mut self, request: Request) {
         let Some(place) = self.place() else {
             return self.shared.say(&request.listed(Vec::new()));
         };
-        if let Err(request) = self.ask(request, What::Tools, None) {
+        if let Err(request) = self.ask(request, What::Tools, Wants::Tools, None) {
             let tools = catalog::offered(place.offered).map(catalog::Tool::listed).collect();
             self.shared.say(&request.listed(tools));
         }
@@ -131,7 +158,7 @@ impl<W: Write + Send + 'static> Relay<'_, W> {
         let place = self.place();
         let start = place.as_ref().filter(|_| STARTS_APP.contains(&name.as_str()));
         let asked = match &place {
-            Some(_) => self.ask(request, What::Call { name, arguments }, start),
+            Some(_) => self.ask(request, What::Call { name, arguments }, Wants::Outcome, start),
             None => Err(request),
         };
         if let Err(request) = asked {
@@ -164,8 +191,7 @@ impl<W: Write + Send + 'static> Relay<'_, W> {
 
     /// Hands `what` to the app, whose answer goes to the agent as `request`'s; the request back when the app cannot be
     /// reached, `start` naming it when it may be started for this.
-    fn ask(&mut self, request: Request, what: What, start: Option<&Place>) -> Result<(), Request> {
-        let lists = matches!(what, What::Tools);
+    fn ask(&mut self, request: Request, what: What, wants: Wants, start: Option<&Place>) -> Result<(), Request> {
         let asked = Asked { id: self.next, what };
         self.next += 1;
         // A link may have ended with the app since the last call, which shows only on writing.
@@ -177,7 +203,7 @@ impl<W: Write + Send + 'static> Relay<'_, W> {
             let owed = Owed {
                 request: request.clone(),
                 link: self.links,
-                lists,
+                wants: wants.clone(),
             };
             self.shared.waiting.lock_or_reset("open calls").insert(asked.id, owed);
             match write_line(link, &asked) {
@@ -229,12 +255,19 @@ fn listen<W: Write>(shared: &Shared<W>, link: UnixStream, number: u64) {
                 break;
             }
         };
-        let Some(Owed { request, .. }) = shared.take(id) else {
+        if id == CHANGED {
+            if shared.hears_changes.load(Ordering::Relaxed) {
+                shared.say(&changed());
+            }
+            continue;
+        }
+        let Some(Owed { request, wants, .. }) = shared.take(id) else {
             continue;
         };
-        shared.say(&match answer {
-            Answer::Tools(tools) => request.listed(tools),
-            Answer::Called(outcome) => request.called(outcome),
+        shared.say(&match (answer, wants) {
+            (Answer::Tools(tools), Wants::Greeting(params)) => request.greeted(&params, catalog::known(&tools)),
+            (Answer::Tools(tools), _) => request.listed(tools),
+            (Answer::Called(outcome), _) => request.called(outcome),
         });
     }
     // Shut first, so that a call written from now on fails and is asked again rather than lost.
@@ -245,10 +278,17 @@ fn listen<W: Write>(shared: &Shared<W>, link: UnixStream, number: u64) {
             .map(|(_, owed)| owed)
             .collect()
     };
-    for Owed { request, lists, .. } in ended {
-        if lists {
-            shared.say(&request.refused(&format!("{} ended before it answered.", ide_product::NAME)));
-            continue;
+    for Owed { request, wants, .. } in ended {
+        match wants {
+            Wants::Tools => {
+                shared.say(&request.refused(&format!("{} ended before it answered.", ide_product::NAME)));
+                continue;
+            }
+            Wants::Greeting(params) => {
+                shared.say(&request.greeted(&params, None));
+                continue;
+            }
+            Wants::Outcome => {}
         }
         let why = format!(
             "{} ended before it answered; it may have acted already.",

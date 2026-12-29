@@ -31,6 +31,14 @@ pub(crate) const USAGE: &str = "usage: cargo xtask <task>
                                    image window, which opens it on screen. With --notarize: Developer ID, notarized and
                                    stapled, into dist/; the version unchanged. --deltas adds delta updates from the
                                    last three versions, some minutes each
+  block-list <source.toml>         the list of blocked connectors (E605) with its signature into target/block-list/, for
+                                   publishing by hand; <source.toml> has a number, higher than every one before, and a
+                                   [[blocked]] with recipe, why and, unless every version is meant, versions for each;
+                                   signs with the update feed's key from the keychain
+  connectors-check [--accept]      whether the services the connector recipes name are still where they were, sign users
+                                   in as before and show the same actions (E605), without an account; fails naming what
+                                   differs from crates/ide-connectors/recipes/seen.json, which --accept writes anew;
+                                   needs the network
   mac-programs                     target/mac-programs/<target>/dist/ide with dictation for Apple Silicon and for Intel;
                                    needs rustup
   linux-server                     the static ide-server for Linux x86_64 and aarch64 that the app installs on remote

@@ -135,6 +135,7 @@ fn command(id: &str, sent: f64, action: Action) -> Command {
         id: id.into(),
         sent,
         action,
+        spoken: false,
     }
 }
 

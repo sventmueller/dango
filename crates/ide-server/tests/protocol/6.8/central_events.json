@@ -1,0 +1,7 @@
+[
+{"method":"overview_changed","params":{"revision":1}},
+{"method":"talk_changed","params":{"revision":1}},
+{"method":"memory_changed","params":{}},
+{"method":"drafts_changed","params":{}},
+{"method":"plans_changed","params":{}}
+]

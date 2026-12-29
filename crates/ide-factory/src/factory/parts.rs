@@ -204,6 +204,8 @@ fn create_part(factory: &mut Factory, cx: &mut Cx, parent: &OrderId, index: usiz
         attachments: order.options().attachments.clone(),
         part: Some(Box::new(link)),
         automation: None,
+        services: None,
+        elsewhere: None,
     };
     let event = Event::Created {
         title: part.title.clone(),

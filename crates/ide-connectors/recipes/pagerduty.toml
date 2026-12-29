@@ -1,0 +1,27 @@
+id = "pagerduty"
+name = "PagerDuty"
+address = "https://mcp.pagerduty.com/mcp"
+topic = "operations"
+purpose = "incidents, services and who is on call"
+sign_in = "oauth"
+cost = "account"
+
+[actions]
+browse_activity = { class = "read", private = true, foreign = true }
+browse_alert_grouping = { class = "read", private = true }
+browse_change_events = { class = "read", private = true, foreign = true }
+browse_escalation_policies = { class = "read", private = true }
+browse_event_orchestrations = { class = "read", private = true }
+browse_incidents = { class = "read", private = true, foreign = true }
+browse_schedules = { class = "read", private = true }
+browse_services = { class = "read", private = true }
+browse_status_pages = { class = "read", private = true, foreign = true }
+browse_teams = { class = "read", private = true }
+browse_users = { class = "read", private = true }
+manage_alert_grouping = { class = "delete", private = true, foreign = true }
+manage_event_orchestrations = { class = "write", private = true, foreign = true }
+manage_incidents = { class = "write", private = true, foreign = true }
+manage_schedules = { class = "delete", private = true, foreign = true }
+manage_services = { class = "write", private = true, foreign = true }
+manage_status_pages = { class = "write", private = true, foreign = true }
+manage_teams = { class = "delete", private = true, foreign = true }

@@ -94,6 +94,7 @@ mod tests {
             id: "c-1".into(),
             sent: 0.0,
             action,
+            spoken: false,
         };
         Entry::new(command, Vec::new())
     }

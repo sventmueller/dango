@@ -71,7 +71,7 @@ fn show_project(
     let target = target.filter(|target| !target.is_closed());
     let shown = super::open_projects(cx).contains(&folder);
     let state = target.as_ref().map(|target| Target {
-        folder: target.folder().project().is_some(),
+        folder: target.folder().project().is_some() || target.workspace().is_central(),
         asks: target.window().is_some_and(|w| w.attachedSheet().is_some()),
     });
     let front = flow::front(state.as_ref());

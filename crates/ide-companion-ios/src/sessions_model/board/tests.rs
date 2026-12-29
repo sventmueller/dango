@@ -43,6 +43,7 @@ fn new_thread(id: &str, note: Option<Note>) -> Entry {
             images: Vec::new(),
             prompt: Some("Fix it".into()),
         },
+        spoken: false,
     };
     Entry {
         note,

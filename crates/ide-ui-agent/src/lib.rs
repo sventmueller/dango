@@ -158,8 +158,8 @@ pub use format::{age, elapsed, percent, tokens};
 pub(crate) use format::{short_age, time_of_day};
 pub use host::LimitReached;
 pub use host::{
-    AgentChoice, CheckpointsHost, ChoicesHost, Host, Made, OwnAgentHost, SessionEventsHost, StateHost, TrustPolicyHost,
-    ViewsHost, host, state,
+    AgentChoice, CheckpointsHost, ChoicesHost, Host, Made, OwnAgentHost, PassedOn, SessionEventsHost, StateHost,
+    TrustPolicyHost, ViewsHost, host, state,
 };
 pub use ide_session::agents::{AcpAgent, Agent, agent_name, set_offer};
 pub use ide_ui_agent_composer::{ComposeField, ComposerOwner, ComposerSetup};

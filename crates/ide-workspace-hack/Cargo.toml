@@ -23,6 +23,7 @@ bytemuck = { version = "1", default-features = false, features = ["derive", "ext
 crc32fast = { version = "1" }
 crossbeam-utils = { version = "0.8", default-features = false, features = ["std"] }
 derive_more = { version = "2", features = ["add", "display", "from", "into"] }
+digest = { version = "0.11", features = ["alloc", "mac", "oid"] }
 dispatch2 = { version = "0.3" }
 fastrand = { version = "2" }
 getrandom = { version = "0.4", default-features = false, features = ["std", "sys_rng"] }
@@ -43,6 +44,7 @@ objc2-security = { version = "0.3", default-features = false, features = ["Autho
 objc2-user-notifications = { version = "0.3" }
 once_cell = { version = "1", default-features = false, features = ["std"] }
 phf_shared = { version = "0.14" }
+rand = { version = "0.10" }
 regex = { version = "1" }
 regex-automata = { version = "0.4" }
 regex-syntax = { version = "0.8" }
@@ -74,6 +76,7 @@ crc32fast = { version = "1" }
 crossbeam-utils = { version = "0.8", default-features = false, features = ["std"] }
 derive_more = { version = "2", features = ["add", "display", "from", "into"] }
 derive_more-impl = { version = "2", features = ["add", "display", "from", "into"] }
+digest = { version = "0.11", features = ["alloc", "mac", "oid"] }
 dispatch2 = { version = "0.3" }
 fastrand = { version = "2" }
 getrandom = { version = "0.4", default-features = false, features = ["std", "sys_rng"] }
@@ -96,6 +99,7 @@ once_cell = { version = "1", default-features = false, features = ["std"] }
 phf_shared = { version = "0.14" }
 proc-macro2 = { version = "1" }
 quote = { version = "1" }
+rand = { version = "0.10" }
 regex = { version = "1" }
 regex-automata = { version = "0.4" }
 regex-syntax = { version = "0.8" }
@@ -128,7 +132,9 @@ objc2-core-text = { version = "0.3" }
 objc2-quartz-core = { version = "0.3" }
 read-fonts = { version = "0.47" }
 rustix = { version = "1", default-features = false, features = ["pipe"] }
-security-framework-sys = { version = "2" }
+security-framework = { version = "3", features = ["OSX_10_15"] }
+security-framework-sys = { version = "2", features = ["OSX_10_15"] }
+simdutf8 = { version = "0.1", features = ["aarch64_neon", "public_imp"] }
 smallvec = { version = "1", default-features = false, features = ["write"] }
 
 [target.aarch64-apple-darwin.build-dependencies]
@@ -141,7 +147,9 @@ objc2-core-text = { version = "0.3" }
 objc2-quartz-core = { version = "0.3" }
 read-fonts = { version = "0.47" }
 rustix = { version = "1", default-features = false, features = ["pipe"] }
-security-framework-sys = { version = "2" }
+security-framework = { version = "3", features = ["OSX_10_15"] }
+security-framework-sys = { version = "2", features = ["OSX_10_15"] }
+simdutf8 = { version = "0.1", features = ["aarch64_neon", "public_imp"] }
 smallvec = { version = "1", default-features = false, features = ["write"] }
 
 [target.x86_64-apple-darwin.dependencies]
@@ -154,7 +162,9 @@ objc2-core-text = { version = "0.3" }
 objc2-quartz-core = { version = "0.3" }
 read-fonts = { version = "0.47" }
 rustix = { version = "1", default-features = false, features = ["pipe"] }
-security-framework-sys = { version = "2" }
+security-framework = { version = "3", features = ["OSX_10_15"] }
+security-framework-sys = { version = "2", features = ["OSX_10_15"] }
+simdutf8 = { version = "0.1", features = ["aarch64_neon", "public_imp"] }
 smallvec = { version = "1", default-features = false, features = ["write"] }
 
 [target.x86_64-apple-darwin.build-dependencies]
@@ -167,7 +177,9 @@ objc2-core-text = { version = "0.3" }
 objc2-quartz-core = { version = "0.3" }
 read-fonts = { version = "0.47" }
 rustix = { version = "1", default-features = false, features = ["pipe"] }
-security-framework-sys = { version = "2" }
+security-framework = { version = "3", features = ["OSX_10_15"] }
+security-framework-sys = { version = "2", features = ["OSX_10_15"] }
+simdutf8 = { version = "0.1", features = ["aarch64_neon", "public_imp"] }
 smallvec = { version = "1", default-features = false, features = ["write"] }
 
 ### END HAKARI SECTION

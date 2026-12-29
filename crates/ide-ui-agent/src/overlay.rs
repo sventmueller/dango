@@ -288,7 +288,7 @@ fn buttons(mtm: MainThreadMarker, target: &AnyObject, problem: &Problem, agent: 
         | Problem::AcpSignIn
         | Problem::Exited(_) => {
             buttons.push(ui::button(mtm, t("Erneut versuchen"), target, sel!(ideAgentRetry:), 0));
-            if crate::claude_over_acp::offered(agent) {
+            if agent == crate::Agent::Claude.name() {
                 buttons.push(ui::button(
                     mtm,
                     t("Über ACP weitermachen"),

@@ -56,7 +56,7 @@ pub fn carry_out_below(
             hub.create_workspace(new, &asker)
         }
         Action::Fetch(Want::Folders { folder, .. }) => {
-            ide_server_tabs::folders::browse(home, folder.as_deref().map(Path::new))
+            ide_server_tabs::folders::browse(hub.tabs(), home, folder.as_deref().map(Path::new))
         }
         Action::RemoveWorkspace { workspace, stop } => match listed(hub, ids, workspace) {
             Some(id) => hub.remove_workspace(&id, *stop, &asker),

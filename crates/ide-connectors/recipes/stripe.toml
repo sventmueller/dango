@@ -1,0 +1,25 @@
+id = "stripe"
+name = "Stripe"
+address = "https://mcp.stripe.com"
+topic = "data"
+purpose = "payments, customers and balances"
+sign_in = "oauth"
+cost = "account"
+
+[actions]
+atlas_company_formation = { class = "write", private = true, foreign = true }
+convert_currency = { class = "delete", private = true, foreign = true }
+get_balance_summary = { class = "read", private = true }
+get_stripe_account_info = { class = "read", private = true }
+search_stripe_documentation = { class = "read" }
+send_money = { class = "delete", private = true, foreign = true }
+send_stripe_feedback = { class = "write" }
+setup_recipient = { class = "delete", private = true, foreign = true }
+stripe_analytics = { class = "write", private = true, foreign = true }
+stripe_api_details = { class = "read" }
+stripe_api_read = { class = "read", private = true, foreign = true }
+stripe_api_search = { class = "read" }
+stripe_api_write = { class = "delete", private = true, foreign = true }
+stripe_directory_search = { class = "write", private = true, foreign = true }
+stripe_implementation_planner = { class = "write", private = true, foreign = true }
+transfer_money = { class = "delete", private = true, foreign = true }

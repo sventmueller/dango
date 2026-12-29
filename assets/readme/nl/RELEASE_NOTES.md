@@ -1,8 +1,8 @@
-- Agents halen veel meer uit hun browser: ze vullen formulieren in, slepen, uploaden en downloaden bestanden, beantwoorden dialoogvensters, lezen netwerkverzoeken en bekijken pagina’s in andere formaten. In een werkruimte op afstand openen ze de `localhost` van die machine.
-- Agents voeren je tests uit en gebruiken de debugger, in panelen waarin je kunt meekijken. Dango vraagt het je één keer per project.
-- Met de taalservers zoeken agents typen, implementaties en documentatie op, maken ze bestanden op en verplaatsen ze die samen met hun imports.
-- Agents kunnen je een melding sturen, in terminals typen, werkorders aansturen en automatiseringen instellen op servers zonder Mac.
-- Dango vraagt het opnieuw als een bestand verandert tussen je goedkeuring en de commit van een agent, en laat zien waar de push van een agent echt naartoe gaat.
-- Een agent op een drukke Mac verliest niet langer de controle over de agents die hij heeft gestart.
-- Agents kunnen weer definities en gebruik opzoeken en symbolen hernoemen; Dango meldde hun eerder dat er geen taalserver was.
-- Als je een tabblad versleept dat op de achtergrond stond, gaat weer de eigen inhoud mee en niet die van het tabblad ernaast.
+- Nieuw in de instellingen: connectors. Verbind diensten zoals GitLab, Linear of Sentry, je mailbox of een database één keer, en je agents kunnen ze gebruiken. Per actie bepaal je of agents die mogen uitvoeren, moeten vragen of niet mogen. Een connector die nog niet met een echt account is gecontroleerd, vermeldt dat.
+- De hub, een nieuwe rij bovenaan de zijbalk, is één gesprek over al je projecten. Hij laat zien wat op je wacht en start agents zodra je bevestigt. Hij schrijft concepten, maar alleen jij verstuurt ze.
+- Als je het toestaat, leest de hub je agenda en herinneringen. Voor elke wijziging vraagt hij het eerst.
+- Automatiseringen hebben een eigen paneel met geschiedenis. Je maakt ze op basis van sjablonen en ze kunnen starten als er iets gebeurt in een verbonden dienst.
+- Een werkorder kan naar één agent gaan, zonder planner en reviewer.
+- Servers kunnen met elkaar worden verbonden, en de hub kan van de ene server naar de andere verhuizen.
+- Op servers kunnen agents de taalservers ook gebruiken als Dango niet open is.
+- De iPhone-app toont de hub, en de tabellen en links in berichten van agents.

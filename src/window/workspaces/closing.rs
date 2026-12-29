@@ -126,6 +126,10 @@ impl Workspace<'_> {
         let Some(window) = self.controller.window() else {
             return true;
         };
+        let projects = members(self.controller)
+            .iter()
+            .filter(|member| !member.workspace().is_central())
+            .count();
         let this = objc2::rc::Weak::from(self.controller);
         let again: Again = Rc::new(move |_| {
             if let Some(this) = this.load()
@@ -147,28 +151,30 @@ impl Workspace<'_> {
             return true;
         }
         let this = objc2::rc::Weak::from(self.controller);
-        Alert::new(
-            self.controller.mtm(),
-            &tf(
+        let question = if projects > 1 {
+            tf(
                 "Alle {} Arbeitsbereiche dieses Fensters schließen?",
-                &[&(others.len() + 1).to_string()],
-            ),
-        )
-        .warning()
-        .informative(&losses.detail())
-        .button(t("Alles schließen"), Role::Destructive)
-        .button(t("Abbrechen"), Role::CancelOnEscape)
-        .sheet(&window, move |response| {
-            if first(response)
-                && let Some(this) = this.load()
-            {
-                // Closing may wait for a save of this workspace, during which nothing saves what the user gave up.
-                for other in &others {
-                    crate::editor::discard_changes(other.context().editor(), &**other);
+                &[&projects.to_string()],
+            )
+        } else {
+            t("Dieses Fenster schließen?").to_owned()
+        };
+        Alert::new(self.controller.mtm(), &question)
+            .warning()
+            .informative(&losses.detail())
+            .button(t("Alles schließen"), Role::Destructive)
+            .button(t("Abbrechen"), Role::CancelOnEscape)
+            .sheet(&window, move |response| {
+                if first(response)
+                    && let Some(this) = this.load()
+                {
+                    // Closing may wait for a save of this workspace, during which nothing saves what the user gave up.
+                    for other in &others {
+                        crate::editor::discard_changes(other.context().editor(), &**other);
+                    }
+                    this.close_window_with(others);
                 }
-                this.close_window_with(others);
-            }
-        });
+            });
         true
     }
 
@@ -269,6 +275,7 @@ impl Workspace<'_> {
         let next = cx
             .workspaces()
             .update(self.controller.id(), |group| group.remove(self.controller.id().get()));
+        let next = next.map(|next| super::central::rather_a_project(cx, next, &others));
         match (next.filter(|_| shown), place) {
             (Some(next), Some(place)) => {
                 crate::window::deliver(ide_ui_common::workspace_host::WindowId::new(next), move |next| {
@@ -291,6 +298,7 @@ impl Workspace<'_> {
 /// Every group comes apart: its workspaces off screen show as windows of their own, a step aside from the one that
 /// showed.
 pub(super) fn come_apart(cx: &AppContext) {
+    super::central::withdraw(cx);
     for group in cx.workspaces().clear() {
         let shown = group.selected().and_then(|id| cx.windows().get(id));
         let place = shown

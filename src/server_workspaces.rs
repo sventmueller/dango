@@ -21,7 +21,7 @@ use splat_i18n::t;
 use crate::server_link::Connection;
 use crate::window::AppContext;
 
-pub(crate) use asks::ask_on;
+pub(crate) use asks::{ask_on, ask_patiently};
 pub(crate) use change::{move_to, remove_closed, remove_on, rename, revoke, trust};
 pub(crate) use ide_servers::failure::Failure;
 

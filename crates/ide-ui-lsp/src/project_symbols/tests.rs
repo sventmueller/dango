@@ -6,8 +6,8 @@ use ide_process::Supervisor;
 
 use super::*;
 use crate::held::servers::{Follow, Slot};
-use crate::lease;
 use crate::servers::next_id;
+use ide_lsp::agent::Hold;
 
 /// Hears of servers without doing anything.
 struct Deaf;
@@ -84,7 +84,7 @@ fn add_slot(state: &LspState, folder: &Path, language: Language, root: &str, ser
         #[cfg(feature = "selftest")]
         progress_at: Cell::new(None),
         message: RefCell::new(None),
-        hold: Cell::new(lease::Hold::default()),
+        hold: Cell::new(Hold::default()),
         timer: Cell::new(false),
     });
     workspace_or_new(state, folder).slots.borrow_mut().push(slot.clone());

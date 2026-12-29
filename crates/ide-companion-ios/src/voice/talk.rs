@@ -14,13 +14,13 @@ use splat_i18n::t;
 use super::Hub;
 use super::audio::{self, Audio, Change};
 use super::socket::Socket;
-use super::tools;
+use super::{hub_tools, tools};
 use crate::appearance::guarded;
 use crate::context::with_cloud;
 use crate::cost;
 use crate::remote_model::Found;
 use crate::speech::conversation::{Conversation, Speaker, Step};
-use crate::speech::realtime::{self, Event};
+use crate::speech::realtime::{self, Event, Room};
 use crate::speech::state::Phase;
 
 /// A command still waiting this long means the Mac is asleep or off.
@@ -133,6 +133,7 @@ impl Speaker for Sound {
 pub(crate) struct Talk {
     mtm: MainThreadMarker,
     hub: Weak<Hub>,
+    room: Room,
     back: Back,
     gate: Arc<Gate>,
     sound: Sound,
@@ -140,12 +141,13 @@ pub(crate) struct Talk {
 }
 
 impl Talk {
-    /// Connects with key `key` and starts the sound.
-    pub(crate) fn start(mtm: MainThreadMarker, hub: &Rc<Hub>, key: &str) -> Result<Rc<Talk>, String> {
+    /// Connects with key `key` for a conversation in `room` and starts the sound.
+    pub(crate) fn start(mtm: MainThreadMarker, hub: &Rc<Hub>, key: &str, room: Room) -> Result<Rc<Talk>, String> {
         audio::activate()?;
         let talk = Rc::new_cyclic(|me: &Weak<Talk>| Talk {
             mtm,
             hub: Rc::downgrade(hub),
+            room,
             back: Back(Arc::new(MainThreadBound::new(me.clone(), mtm))),
             gate: Arc::new(Gate {
                 open: AtomicBool::new(true),
@@ -154,7 +156,7 @@ impl Talk {
                 backlog: Mutex::new(Vec::new()),
             }),
             sound: Sound::default(),
-            conversation: RefCell::new(Conversation::new(Instant::now())),
+            conversation: RefCell::new(Conversation::new(Instant::now(), room)),
         });
         if let Err(why) = talk.connect(key).and_then(|()| talk.listen()) {
             talk.close();
@@ -191,7 +193,7 @@ impl Talk {
         let audio = Audio::start(
             Arc::new(move |samples| gate.push(&samples)),
             Arc::new(move || {
-                drained.run(|talk| talk.after(|conversation, _| conversation.drained(Instant::now())));
+                drained.run(|talk| talk.after(|conversation, sound| conversation.drained(sound, Instant::now())));
             }),
             true,
         )?;
@@ -233,11 +235,27 @@ impl Talk {
             Step::Run(call) => {
                 let back = self.back.clone();
                 let id = call.id.clone();
-                tools::run(self.mtm, &call, move |outcome| {
-                    back.run(move |talk| {
+                let done = move |outcome| {
+                    back.run(move |talk: &Rc<Talk>| {
                         talk.after(|conversation, sound| conversation.answered(&id, outcome, sound));
                     });
+                };
+                match self.room {
+                    Room::App => tools::run(self.mtm, &call, done),
+                    Room::Hub => hub_tools::run(self.mtm, &call, done),
+                }
+            }
+            Step::Decide(decision) => {
+                let back = self.back.clone();
+                hub_tools::decide(self.mtm, decision, move |done| {
+                    back.run(move |talk| {
+                        talk.after(|conversation, sound| conversation.carried_out(done, sound));
+                    });
                 });
+            }
+            Step::Look(after) => {
+                let news = hub_tools::look(self.mtm, after);
+                self.after(|conversation, sound| conversation.looked(news, sound));
             }
             Step::Watch(command) => self.watch(command),
             Step::Later(after, timer) => self.back.later(after, move |talk| {
@@ -275,6 +293,7 @@ impl Talk {
     }
 
     fn changed(&self, change: Change) {
+        self.after(|conversation, _| conversation.disturbed());
         let restarted = self.sound.with(|audio| {
             let restart = match change {
                 Change::Interrupted => false,
@@ -286,6 +305,10 @@ impl Talk {
         if let Some(Err(why)) = restarted {
             self.end(Phase::Failed, &why);
         }
+    }
+
+    pub(crate) fn room(&self) -> Room {
+        self.room
     }
 
     fn close(&self) {

@@ -154,6 +154,7 @@ pub fn drafts(leitstand: &Leitstand, root: &Path) -> Option<Vec<Draft>> {
 
 /// Keeps `draft` as it reads now, on disk too.
 pub fn save_draft(leitstand: &Leitstand, root: &Path, draft: Draft) {
+    let draft = with_origin(leitstand, root, draft);
     let (project, listed) = {
         let mut folders = leitstand.folders.borrow_mut();
         let Some(folder) = folders.get_mut(root) else {
@@ -179,6 +180,15 @@ pub fn save_draft(leitstand: &Leitstand, root: &Path, draft: Draft) {
     if listed {
         leitstand.changed(root);
     }
+}
+
+/// `draft` with the origin the folder keeps of it, whatever a client says of it.
+fn with_origin(leitstand: &Leitstand, root: &Path, draft: Draft) -> Draft {
+    let folders = leitstand.folders.borrow();
+    let kept = folders
+        .get(root)
+        .and_then(|folder| folder.drafts.iter().find(|d| d.id() == draft.id()));
+    draft.with_origin_of(kept)
 }
 
 pub fn draft_id(leitstand: &Leitstand, root: &Path) -> String {
@@ -221,6 +231,7 @@ pub fn discard_draft(leitstand: &Leitstand, root: &Path, id: &str) {
 /// as starting it releases the issue, freezes its files on the disk lane, then hands the order to the factory and
 /// drops the draft; the draft's tab hears the outcome through the host's `draft_started`.
 pub fn start_draft(leitstand: &Leitstand, root: &Path, draft: Draft) {
+    let draft = with_origin(leitstand, root, draft);
     let order = leitstand.order_id(root);
     let owed = {
         let kept = (root.to_path_buf(), draft.clone(), order.clone());

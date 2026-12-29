@@ -1,6 +1,6 @@
 //! The functions about what needs the user, orders and CI (phase 20): reads come from the snapshots or are fetched
-//! from the Mac (E248), the harmless actions become commands. Commit, push, restoring, accepting and aborting stay on
-//! the screen (E257).
+//! from the Mac (E248), the harmless actions become commands. Commit, push, restoring, accepting, aborting and allowing
+//! what an order asks for stay on the screen (E257, E633).
 
 use std::fmt::Display;
 
@@ -9,7 +9,7 @@ use ide_companion::{
 };
 use serde_json::{Value, json};
 
-use super::tools::{Outcome, Task, text};
+use super::tools::{ON_SCREEN, Outcome, Task, text};
 use crate::digest::short;
 
 /// How many CI runs a read names.
@@ -40,17 +40,13 @@ pub(super) fn schema(function: impl Fn(&str, &str, Value, &[&str]) -> Value) -> 
         ),
         function(
             "answer_order",
-            "Answers a waiting request of an order. A question gets the user's words as `text`. A permission gets \
-             `allow` only after reading the request out verbatim and hearing an explicit yes; otherwise it refuses.",
+            "Answers a waiting request of an order. A question gets the user's words as `text`. A permission can only \
+             be refused, with `allow` false; the user allows it on the screen.",
             json!({
                 "session": session,
                 "request": {"type": "string", "description": "The request's id from read_order."},
                 "text": {"type": "string", "description": "The answer to a question, in the user's words."},
-                "allow": {"type": "boolean", "description": "For a permission: true allows, false refuses."},
-                "confirmed": {
-                    "type": "boolean",
-                    "description": "For a permission: true only when the user said yes to exactly this decision just now.",
-                },
+                "allow": {"type": "boolean", "description": "For a permission: false, which refuses it."},
             }),
             &["session", "request"],
         ),
@@ -113,7 +109,6 @@ pub(crate) struct OrderAnswer {
     request: String,
     text: String,
     allow: Option<bool>,
-    confirmed: bool,
 }
 
 impl OrderAnswer {
@@ -126,12 +121,11 @@ impl OrderAnswer {
             request,
             text: args["text"].as_str().map(str::trim).unwrap_or_default().to_owned(),
             allow: args["allow"].as_bool(),
-            confirmed: args["confirmed"].as_bool() == Some(true),
         })
     }
 
-    /// The answer as an action, once the order as the Mac reads it now, `found`, shows that the request still waits
-    /// and a permission was confirmed with the user's explicit yes; otherwise the refusal.
+    /// The answer as an action, once the order as the Mac reads it now, `found`, shows that the request still waits;
+    /// otherwise the refusal, as for leave to do something.
     pub(crate) fn action(self, found: Result<Detail, impl Display>) -> Result<Action, Outcome> {
         let view = match found {
             Ok(Detail::Order(view)) => view,
@@ -150,14 +144,9 @@ impl OrderAnswer {
                 request,
                 text: self.text,
             },
-            (true, None) => return Err(Outcome::refused("a permission needs allow true or false")),
-            (true, Some(_)) if !self.confirmed => {
-                return Err(Outcome::refused(
-                    "not confirmed: read the request out verbatim, ask for an explicit yes, then call again with \
-                     confirmed true",
-                ));
-            }
-            (true, Some(allow)) => OrderAct::Decide { request, allow },
+            (true, None) => return Err(Outcome::refused("a permission needs allow false")),
+            (true, Some(true)) => return Err(Outcome::refused(ON_SCREEN)),
+            (true, Some(false)) => OrderAct::Decide { request, allow: false },
         };
         Ok(Action::Order {
             session: self.session,
@@ -257,7 +246,7 @@ fn order(view: &OrderView) -> Value {
         "checks": checks,
         "changed_files": view.files.len(),
         "files": files,
-        "screen_only": "Approving, accepting, sending back and aborting an order happen on the screen, not by voice.",
+        "screen_only": "Allowing what it asks for, approving, accepting, sending back and aborting happen on the screen, not by voice.",
     })
 }
 
@@ -320,17 +309,18 @@ mod tests {
     }
 
     #[test]
-    fn a_permission_of_an_order_needs_a_decision_and_the_users_yes() {
-        assert!(refusal(&json!({"request": "p"}), waiting()).contains("allow true or false"));
-        assert!(refusal(&json!({"request": "p", "allow": true}), waiting()).starts_with("not confirmed"));
-        let confirmed = answer(&json!({"request": "p", "allow": true, "confirmed": true})).action(waiting());
+    fn a_permission_of_an_order_is_only_refused_by_voice() {
+        assert!(refusal(&json!({"request": "p"}), waiting()).contains("needs allow"));
+        let allowed = json!({"request": "p", "allow": true, "confirmed": true});
+        assert_eq!(refusal(&allowed, waiting()), ON_SCREEN);
+        let refused = answer(&json!({"request": "p", "allow": false})).action(waiting());
         assert_eq!(
-            confirmed.unwrap(),
+            refused.unwrap(),
             Action::Order {
                 session: "m-1".into(),
                 act: OrderAct::Decide {
                     request: "p".into(),
-                    allow: true
+                    allow: false
                 },
             }
         );

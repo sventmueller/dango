@@ -203,7 +203,18 @@ impl ide_leitstand::ForgeHost for ServerServices {
     }
 
     fn default_branch(&self, root: &Path) -> Option<BranchName> {
-        ide_ui_ci::default_branch(root).map(BranchName::new)
+        use ide_leitstand::LoginHost;
+        ide_ui_ci::default_branch_with(&self.git()?, root).map(BranchName::new)
+    }
+}
+
+impl ide_leitstand::LimitedHost for ServerServices {
+    fn limited_turns(
+        &self,
+        order: ide_leitstand::LimitedOrder,
+    ) -> Result<Arc<dyn ide_session::turns::Turns>, Explained> {
+        let hub = self.hub.upgrade().ok_or_else(ide_leitstand::nowhere)?;
+        ide_server::factory::Host::limited_turns(hub, order)
     }
 }
 
@@ -394,6 +405,31 @@ mod tests {
         assert_eq!(services.wait_login(Duration::from_secs(1)), Some(env));
         assert!(services.git().is_some());
         assert!(services.git().is_some(), "the second look takes the kept one");
+    }
+
+    #[test]
+    fn the_default_branch_is_read_without_the_hosts_only_the_app_installs() {
+        let scratch = ide_core::testing::scratch("server-default-branch");
+        let services = services();
+        let env = [("PATH", "/usr/bin:/bin"), ("GIT_CONFIG_GLOBAL", "/dev/null")]
+            .map(|(name, value)| (name.to_string(), value.to_string()));
+        let _ = services.login.set(Box::leak(Box::new(env)));
+        let git = |args: &str| {
+            let done = std::process::Command::new("/usr/bin/git")
+                .args(args.split(' '))
+                .current_dir(&*scratch)
+                .status()
+                .unwrap();
+            assert!(done.success(), "{args}");
+        };
+        git("init --quiet");
+        assert_eq!(services.default_branch(&scratch), None, "no remote");
+        git("remote add origin https://github.com/acme/origin.git");
+        git("symbolic-ref refs/remotes/origin/HEAD refs/remotes/origin/trunk");
+        assert_eq!(
+            services.default_branch(&scratch),
+            Some(BranchName::new("trunk".to_string()))
+        );
     }
 
     #[test]

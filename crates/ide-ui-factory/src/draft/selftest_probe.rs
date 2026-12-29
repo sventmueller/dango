@@ -41,6 +41,10 @@ impl DraftTab {
             chain: side.chain.stringValue().to_string(),
             skip: side.skip.isEnabled(),
             setup: self.setup_seen(),
+            services: side
+                .services
+                .is_shown()
+                .then(|| side.services.summary.stringValue().to_string()),
         }
         .with_files(&draft)
     }
@@ -139,6 +143,7 @@ impl DraftTab {
             DraftControl::Skip => side.skip.clone(),
             DraftControl::Start => side.start.clone(),
             DraftControl::Discard => side.discard.clone(),
+            DraftControl::Services => side.services.choose.clone(),
             DraftControl::Trial => self.ui().setup.try_run.clone(),
             DraftControl::ConfirmSetup => self.ui().setup.confirm.clone(),
         };
@@ -148,6 +153,26 @@ impl DraftTab {
         // SAFETY: A nil sender is what AppKit passes for a click made in code.
         unsafe { button.performClick(None) };
         true
+    }
+
+    /// Opens the sheet with `offer`, as its button does once the server answered.
+    pub(crate) fn answer_offer(&self, offer: crate::services::Offer) {
+        self.opens_services();
+        self.offer_came(Ok(offer));
+    }
+
+    /// The sheet that chooses the services, while it is open.
+    pub(crate) fn services_window(&self) -> Option<Retained<objc2_app_kit::NSWindow>> {
+        use objc2::Message;
+        self.services_sheet().map(|sheet| sheet.window().retain())
+    }
+
+    /// Ticks the actions `names` in the sheet and takes the choice; whether it could.
+    pub(crate) fn choose_actions(&self, names: &[&str]) -> bool {
+        let Some(sheet) = self.services_sheet() else {
+            return false;
+        };
+        names.iter().all(|name| sheet.tick(name)) && sheet.press_done()
     }
 
     /// Takes every file out of the description, as removing their chips does.

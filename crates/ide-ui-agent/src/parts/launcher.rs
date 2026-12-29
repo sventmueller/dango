@@ -23,6 +23,9 @@ pub(crate) struct Launcher {
     /// Whether the session is being stopped for another agent that takes over, so no other account goes on with it
     /// and what the user sends waits for that agent.
     pub(crate) yields: Cell<bool>,
+    /// While the tab waits for the hand-over it begins with: why that takes long, empty until it does. Until then its
+    /// session does not start and what the user sends waits.
+    pub(crate) awaits: RefCell<Option<String>>,
     /// The launch that is out in the registry, until its outcome came.
     pub(crate) out: RefCell<Weak<()>>,
 }
@@ -37,6 +40,7 @@ impl Launcher {
             after_turn: Cell::new(false),
             restricted: Cell::new(false),
             yields: Cell::new(false),
+            awaits: RefCell::default(),
             out: RefCell::default(),
         }
     }
@@ -59,6 +63,11 @@ impl Launcher {
         *self.limits.borrow_mut() = limits.to_vec();
     }
 
+    /// Whether what the user sends waits, as another agent takes over or this one did not get the thread yet.
+    pub(crate) fn holds_back(&self) -> bool {
+        self.yields.get() || self.awaits.borrow().is_some()
+    }
+
     pub(crate) fn sessions(&self) -> Option<&Rc<dyn crate::Sessions>> {
         self.sessions.as_ref()
     }
@@ -71,5 +80,21 @@ impl Launcher {
     #[cfg(feature = "own-agent")]
     pub(crate) fn restarts_after_turn(&self) -> bool {
         self.after_turn.get()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_tab_holds_messages_back_until_its_hand_over_came() {
+        let launcher = Launcher::new(None);
+        assert!(!launcher.holds_back());
+        launcher.awaits.replace(Some(String::new()));
+        assert!(launcher.holds_back(), "also while nothing went wrong yet");
+        launcher.awaits.replace(None);
+        launcher.yields.set(true);
+        assert!(launcher.holds_back());
     }
 }

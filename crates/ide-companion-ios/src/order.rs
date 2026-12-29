@@ -145,6 +145,7 @@ impl OrderController {
         });
         // SAFETY: `initWithStyle:` is UITableViewController's designated initializer and the ivars are set.
         let this: Retained<Self> = unsafe { msg_send![super(this), initWithStyle: UITableViewStyle::InsetGrouped] };
+        this.setHidesBottomBarWhenPushed(true);
         this.setTitle(Some(&ns(title)));
         let control = UIRefreshControl::new(mtm);
         // SAFETY: the controller answers `refresh:` and outlives its own table's control.

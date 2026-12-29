@@ -1,0 +1,156 @@
+id = "neon"
+name = "Neon"
+address = "https://mcp.neon.tech/mcp"
+topic = "data"
+purpose = "Postgres projects, branches and queries"
+sign_in = "oauth"
+cost = "account"
+
+[actions]
+add_auth_oauth_provider = { class = "write", private = true, foreign = true }
+add_auth_trusted_domain = { class = "write", private = true, foreign = true }
+call_api = { class = "delete", private = true, foreign = true }
+compare_database_schema = { class = "read", private = true, fields = { base_branch_id = "plain", base_lsn = "own", base_timestamp = "plain", branch_id = "plain", database_name = "own", lsn = "own", project_id = "plain", timestamp = "plain" } }
+complete_database_migration = { class = "delete", private = true, foreign = true }
+complete_query_tuning = { class = "delete", private = true, foreign = true }
+count_projects = { class = "read", private = true, fields = { org_id = "plain" } }
+create_auth_oauth_client = { class = "delete", private = true, foreign = true }
+create_auth_user = { class = "delete", private = true, foreign = true }
+create_branch = { class = "delete", private = true, foreign = true }
+create_credential = { class = "delete", private = true, foreign = true }
+create_postgres_database = { class = "write", private = true, foreign = true }
+create_postgres_endpoint = { class = "delete", private = true, foreign = true }
+create_postgres_role = { class = "delete", private = true, foreign = true }
+create_project = { class = "delete", private = true, foreign = true }
+create_snapshot = { class = "write", private = true, foreign = true }
+create_storage_bucket = { class = "write", private = true, foreign = true }
+create_trigger = { class = "write", private = true, foreign = true }
+delete_auth_oauth_client = { class = "delete", private = true, foreign = true }
+delete_auth_oauth_provider = { class = "delete", private = true, foreign = true }
+delete_auth_trusted_domain = { class = "delete", private = true, foreign = true }
+delete_auth_user = { class = "delete", private = true, foreign = true }
+delete_branch = { class = "delete", private = true, foreign = true }
+delete_data_api = { class = "delete", private = true, foreign = true }
+delete_function = { class = "delete", private = true, foreign = true }
+delete_functions_custom_domain = { class = "delete", private = true, foreign = true }
+delete_organization_spending_limit = { class = "delete", private = true, foreign = true }
+delete_postgres_database = { class = "delete", private = true, foreign = true }
+delete_postgres_endpoint = { class = "delete", private = true, foreign = true }
+delete_postgres_role = { class = "delete", private = true, foreign = true }
+delete_project = { class = "delete", private = true, foreign = true }
+delete_snapshot = { class = "delete", private = true, foreign = true }
+delete_storage_bucket = { class = "delete", private = true, foreign = true }
+delete_storage_object = { class = "delete", private = true, foreign = true }
+delete_storage_objects_by_prefix = { class = "delete", private = true, foreign = true }
+delete_trigger = { class = "delete", private = true, foreign = true }
+deploy_function = { class = "write", private = true, foreign = true }
+describe_branch = { class = "read", private = true, fields = { branch_id = "plain", database_name = "own", project_id = "plain" } }
+describe_project = { class = "read", private = true, fields = { project_id = "plain" } }
+describe_table_schema = { class = "read", private = true, fields = { branch_id = "plain", database_name = "own", project_id = "plain", table_name = "own" } }
+disable_auth = { class = "delete", private = true, foreign = true }
+disable_organization_spending_limit = { class = "delete", private = true, foreign = true }
+disable_realtime = { class = "delete", private = true, foreign = true }
+enable_realtime = { class = "write", private = true, foreign = true }
+explain_sql_statement = { class = "delete", private = true, foreign = true, fields = { analyze = "own", branch_id = "plain", database_name = "own", project_id = "plain", sql = "statement" } }
+fetch = { class = "read", private = true, foreign = true, fields = { id = "plain" } }
+finalize_branch_restore = { class = "delete", private = true, foreign = true }
+get_ai_gateway = { class = "read", private = true, fields = { branch_id = "plain", project_id = "plain" } }
+get_auth = { class = "read", private = true, fields = { branch_id = "plain", project_id = "plain" } }
+get_auth_oauth_client = { class = "read", private = true, fields = { branch_id = "plain", client_id = "plain", project_id = "plain" } }
+get_auth_oauth_server = { class = "read", private = true, fields = { branch_id = "plain", project_id = "plain" } }
+get_branch = { class = "read", private = true, fields = { branch_id = "plain", project_id = "plain" } }
+get_branch_consumption = { class = "read", private = true, fields = { branch_ids = "plain", from = "plain", granularity = "plain", group_by = "own", limit = "plain", metrics = "plain", org_id = "plain", project_ids = "plain", to = "plain" } }
+get_connection_string = { class = "write", private = true, foreign = true }
+get_data_api = { class = "read", private = true, fields = { branch_id = "plain", database_name = "own", project_id = "plain" } }
+get_database_tables = { class = "read", private = true, fields = { branch_id = "plain", database_name = "own", project_id = "plain" } }
+get_default_branch = { class = "read", private = true, fields = { project_id = "plain" } }
+get_doc = { class = "read", fields = { slug = "others" } }
+get_function = { class = "read", private = true, fields = { branch_id = "plain", project_id = "plain", slug = "plain" } }
+get_neon_auth_config = { class = "read", private = true, fields = { branch_id = "plain", project_id = "plain" } }
+get_operation = { class = "read", private = true, fields = { operation_id = "plain", project_id = "plain" } }
+get_organization_spending_limit = { class = "read", private = true, fields = { org_id = "plain" } }
+get_postgres_database = { class = "read", private = true, fields = { branch_id = "plain", database_name = "own", project_id = "plain" } }
+get_postgres_endpoint = { class = "read", private = true, fields = { endpoint_id = "plain", project_id = "plain" } }
+get_postgres_role = { class = "read", private = true, fields = { branch_id = "plain", project_id = "plain", role_name = "own" } }
+get_project_consumption = { class = "read", private = true, fields = { from = "plain", granularity = "plain", group_by = "own", limit = "plain", metrics = "plain", org_id = "plain", project_ids = "plain", to = "plain" } }
+get_realtime = { class = "read", private = true, fields = { branch_id = "plain", project_id = "plain" } }
+get_realtime_secret = { class = "write", private = true, foreign = true }
+get_snapshot_schedule = { class = "read", private = true, fields = { branch_id = "plain", project_id = "plain" } }
+get_storage = { class = "read", private = true, fields = { branch_id = "plain", project_id = "plain" } }
+get_trigger = { class = "read", private = true, fields = { branch_id = "plain", project_id = "plain", trigger_id = "plain" } }
+inspect_database = { class = "read", private = true, foreign = true, fields = { branch_id = "plain", check = "plain", compute_id = "plain", database_name = "own", limit = "plain", project_id = "plain" } }
+list_auth_oauth_clients = { class = "read", private = true, fields = { branch_id = "plain", project_id = "plain" } }
+list_auth_oauth_providers = { class = "read", private = true, fields = { branch_id = "plain", project_id = "plain" } }
+list_auth_trusted_domains = { class = "read", private = true, fields = { branch_id = "plain", project_id = "plain" } }
+list_branch_computes = { class = "read", private = true, fields = { branch_id = "plain", project_id = "plain" } }
+list_branches = { class = "read", private = true, fields = { include_deleted = "plain", limit = "plain", project_id = "plain", search = "own", sort_by = "plain", sort_order = "plain" } }
+list_credentials = { class = "read", private = true, fields = { branch_id = "plain", project_id = "plain" } }
+list_functions = { class = "read", private = true, fields = { branch_id = "plain", limit = "plain", project_id = "plain" } }
+list_functions_custom_domains = { class = "read", private = true, fields = { branch_id = "plain", limit = "plain", project_id = "plain" } }
+list_incidents = { class = "read" }
+list_log_field_values = { class = "read", private = true, foreign = true, fields = { branch_id = "plain", end_time = "plain", field_name = "own", limit = "plain", project_id = "plain", since = "plain", source = "own", start_time = "plain" } }
+list_log_fields = { class = "read", private = true, fields = { branch_id = "plain", project_id = "plain" } }
+list_operations = { class = "read", private = true, fields = { limit = "plain", project_id = "plain" } }
+list_organizations = { class = "read", private = true, fields = { search = "own" } }
+list_postgres_databases = { class = "read", private = true, fields = { branch_id = "plain", project_id = "plain" } }
+list_postgres_endpoints = { class = "read", private = true, fields = { project_id = "plain" } }
+list_postgres_roles = { class = "read", private = true, fields = { branch_id = "plain", project_id = "plain" } }
+list_project_members = { class = "read", private = true, fields = { limit = "plain", project_id = "plain" } }
+list_project_permissions = { class = "read", private = true, fields = { project_id = "plain" } }
+list_projects = { class = "read", private = true, fields = { limit = "plain", org_id = "plain", recoverable = "own", search = "own", timeout = "plain" } }
+list_regions = { class = "read" }
+list_slow_queries = { class = "read", private = true, foreign = true, fields = { branch_id = "plain", compute_id = "plain", database_name = "own", limit = "plain", min_execution_time = "plain", project_id = "plain" } }
+list_snapshots = { class = "read", private = true, fields = { project_id = "plain" } }
+list_storage_buckets = { class = "read", private = true, fields = { branch_id = "plain", project_id = "plain" } }
+list_storage_objects = { class = "read", private = true, foreign = true, fields = { branch_id = "plain", bucket_name = "own", delimiter = "own", limit = "plain", prefix = "own", project_id = "plain" } }
+list_triggers = { class = "read", private = true, fields = { branch_id = "plain", project_id = "plain" } }
+prepare_database_migration = { class = "write", private = true, foreign = true, fields = { database_name = "own", migration_sql = "statement", project_id = "plain" } }
+prepare_query_tuning = { class = "write", private = true, foreign = true, fields = { database_name = "own", project_id = "plain", role_name = "own", sql = "statement" } }
+presign_storage_object = { class = "delete", private = true, foreign = true }
+provision_neon_auth = { class = "write", private = true, foreign = true }
+provision_neon_data_api = { class = "write", private = true, foreign = true }
+query_logs = { class = "read", private = true, foreign = true, fields = { body_contains = "own", branch_id = "plain", end_time = "plain", limit = "plain", logql = "own", minimum_severity = "own", project_id = "plain", scope_name = "own", service_name = "own", severity_text = "own", since = "plain", sort_order = "plain", source = "own", start_time = "plain", trace_id = "plain" } }
+query_loki_logs = { class = "read", private = true, foreign = true, fields = { branch_id = "plain", direction = "plain", end = "plain", limit = "plain", project_id = "plain", query = "own", since = "plain", start = "plain" } }
+recover_project = { class = "write", private = true, foreign = true }
+register_functions_custom_domain = { class = "write", private = true, foreign = true }
+reset_from_parent = { class = "delete", private = true, foreign = true }
+reset_postgres_role_password = { class = "delete", private = true, foreign = true }
+restart_postgres_endpoint = { class = "write", private = true, foreign = true }
+restore_snapshot = { class = "delete", private = true, foreign = true }
+revoke_credential = { class = "delete", private = true, foreign = true }
+rotate_auth_oauth_client_secret = { class = "delete", private = true, foreign = true }
+rotate_credential = { class = "delete", private = true, foreign = true }
+rotate_realtime_secret = { class = "delete", private = true, foreign = true }
+run_sql = { class = "delete", private = true, foreign = true, fields = { branch_id = "plain", compute_id = "plain", database_name = "own", max_rows = "own", project_id = "plain", role_name = "own", sql = "statement" } }
+run_sql_transaction = { class = "delete", private = true, foreign = true, fields = { branch_id = "plain", compute_id = "plain", database_name = "own", max_rows = "own", project_id = "plain", role_name = "own", sql_statements = "statement" } }
+search = { class = "read", private = true, foreign = true, fields = { query = "own" } }
+search_api = { class = "read", fields = { limit = "plain", query = "others" } }
+search_docs = { class = "read", fields = { categories = "others", limit = "plain", query = "others" } }
+send_auth_test_email = { class = "write", private = true, foreign = true }
+send_feedback = { class = "write" }
+set_default_branch = { class = "write", private = true, foreign = true }
+set_organization_spending_limit = { class = "delete", private = true, foreign = true }
+set_snapshot_schedule = { class = "write", private = true, foreign = true }
+start_postgres_endpoint = { class = "write", private = true, foreign = true }
+suspend_postgres_endpoint = { class = "write", private = true, foreign = true }
+update_auth_allow_localhost = { class = "write", private = true, foreign = true }
+update_auth_config = { class = "write", private = true, foreign = true }
+update_auth_email_and_password = { class = "write", private = true, foreign = true }
+update_auth_email_provider = { class = "write", private = true, foreign = true }
+update_auth_logs_export = { class = "write", private = true, foreign = true }
+update_auth_oauth_client = { class = "write", private = true, foreign = true }
+update_auth_oauth_provider = { class = "write", private = true, foreign = true }
+update_auth_oauth_server = { class = "write", private = true, foreign = true }
+update_auth_plugins_magic_link = { class = "write", private = true, foreign = true }
+update_auth_plugins_organization = { class = "write", private = true, foreign = true }
+update_auth_plugins_phone_number = { class = "write", private = true, foreign = true }
+update_auth_user_role = { class = "delete", private = true, foreign = true }
+update_auth_webhooks = { class = "write", private = true, foreign = true }
+update_branch = { class = "write", private = true, foreign = true }
+update_data_api = { class = "write", private = true, foreign = true }
+update_function = { class = "write", private = true, foreign = true }
+update_postgres_database = { class = "write", private = true, foreign = true }
+update_postgres_endpoint = { class = "delete", private = true, foreign = true }
+update_project = { class = "write", private = true, foreign = true }
+update_snapshot = { class = "write", private = true, foreign = true }
+update_trigger = { class = "write", private = true, foreign = true }

@@ -8,8 +8,10 @@
 
 pub mod devices;
 pub mod dial;
+pub mod directory;
 pub mod grant;
 mod listen;
+mod servers;
 pub mod slots;
 
 use std::io;
@@ -25,17 +27,19 @@ use ide_wire::{
     Allowance, DeviceInfo, DeviceKind, DeviceList, EnrolledDevice, Event, Listen, NetworkSettings, NetworkState, Reply,
     refusal,
 };
-use ide_wire_net::admit::{Admission, Doorman, Limits};
+use ide_wire_net::admit::{Admission, Doorman, Limits, ServerDoor};
 use ide_wire_net::{DeviceKey, DeviceKeys, Fingerprint, ServerIdentity};
 
 use devices::Book;
 pub use dial::{
-    Follow, Kept, Reached, Route, change, confirmed_over, follow, keep, kept, pair, paired_over, reach, readable,
+    ACCOUNT, Follow, Kept, Reached, Route, change, confirmed_over, follow, keep, kept, pair, paired_over, reach,
+    readable,
 };
 use ide_server_common::origin::Origin;
 use ide_server_common::roster::Roster;
 use ide_server_common::seats::{Seat, Seats};
 pub use ide_wire_net::{Credentials, KeyPair, PublicKey};
+pub use servers::INVITED;
 
 /// How long a device has until it is admitted or paired, the TLS handshake included.
 const OPENING: Duration = Duration::from_secs(10);
@@ -52,6 +56,8 @@ pub trait Host: Send + Sync + 'static {
     fn revoked(&self, device: &str);
     /// Hands the hub the conversation of a device the listener admitted, which holds `seat` until it ends.
     fn accept(self: Arc<Self>, plain: UnixStream, origin: Origin, seat: Seat) -> io::Result<()>;
+    /// Hands the hub the conversation of the connected server `server`, which is no client of the hub.
+    fn accept_server(self: Arc<Self>, server: String, plain: UnixStream, seat: Seat) -> io::Result<()>;
 }
 
 /// A client's call about the listener and the devices paired with it.
@@ -113,6 +119,9 @@ pub struct Network {
     live: Mutex<Vec<(String, UnixStream)>>,
     slots: slots::Slots,
     loopback_only: AtomicBool,
+    directory: OnceLock<Mutex<directory::Directory>>,
+    /// Until when a server that was invited may come.
+    awaited: Mutex<Option<Instant>>,
     /// The list of devices as the clients know it.
     listed: Roster<DeviceInfo>,
 }
@@ -129,6 +138,8 @@ impl Network {
             live: Mutex::new(Vec::new()),
             slots: slots::Slots::default(),
             loopback_only: AtomicBool::new(false),
+            directory: OnceLock::new(),
+            awaited: Mutex::new(None),
             listed: Roster::default(),
         }
     }
@@ -139,6 +150,17 @@ impl Network {
         let _ = self.dir.set(dir);
         // A test build listening on the tailnet makes the macOS firewall ask again after every build.
         self.loopback_only.store(true, Ordering::Relaxed);
+    }
+
+    /// Undoes what [`Network::place`] does to the networks, for a test over two machines.
+    #[doc(hidden)]
+    pub fn leave_loopback(&self) {
+        self.loopback_only.store(false, Ordering::Relaxed);
+    }
+
+    /// Whether [`Network::place`] keeps it off every network but the loopback.
+    fn is_apart(&self) -> bool {
+        self.loopback_only.load(Ordering::Relaxed)
     }
 
     fn dir(&self) -> &Path {
@@ -194,7 +216,7 @@ impl Network {
     fn addresses(&self) -> Vec<std::net::IpAddr> {
         let local_network = self.book().settings().local_network;
         let mut addresses = ide_wire::listen_addresses(local_network);
-        if self.loopback_only.load(Ordering::Relaxed) {
+        if self.is_apart() {
             addresses.retain(std::net::IpAddr::is_loopback);
         }
         addresses
@@ -224,10 +246,12 @@ impl Network {
         if let Err(error) = self.book().lapse(&live) {
             ide_core::diag::report("server", format!("cannot keep the devices: {error}"));
         }
+        self.see_servers();
         self.tell_changes();
+        let for_servers = self.wants_servers();
         let want = {
             let mut book = self.book();
-            book.wants_listener().then(|| book.settings().port)
+            book.wants_listener(for_servers).then(|| book.settings().port)
         };
         let want = want.and_then(|port| match self.tls() {
             Ok(_) => Some((self.addresses(), port)),
@@ -241,6 +265,10 @@ impl Network {
         });
     }
 
+    fn listening(&self) -> Vec<String> {
+        self.listeners.lock_ignoring_poison().addresses()
+    }
+
     pub fn state(&self) -> NetworkState {
         let (settings, pairing, revoked) = {
             let mut book = self.book();
@@ -248,7 +276,7 @@ impl Network {
         };
         NetworkState {
             settings,
-            listening: self.listeners.lock_ignoring_poison().addresses(),
+            listening: self.listening(),
             fingerprint: self
                 .tls()
                 .map(|(_, fingerprint)| fingerprint.to_hex())
@@ -371,6 +399,11 @@ impl Network {
                     ide_core::diag::report("server", format!("a device could not connect: {error}"));
                 }
             }
+            Ok(Admission::Server { id, plain }) => {
+                if let Err(error) = self.let_server_in(hub, &id, plain, seat) {
+                    ide_core::diag::report("server", format!("another server could not connect: {error}"));
+                }
+            }
             Ok(Admission::Paired { .. }) => self.reconcile(),
             Ok(Admission::Refused(reason)) => {
                 ide_core::diag::report("server", format!("refused a network connection: {reason}"));
@@ -400,6 +433,12 @@ impl Network {
         live.retain(|(_, stream)| !listen::has_ended(stream));
         live.push((device.to_string(), stream));
         Ok(())
+    }
+
+    /// How many conversations with devices and servers are open.
+    #[cfg(any(test, feature = "testing"))]
+    pub fn live_for_test(&self) -> usize {
+        self.connected().len()
     }
 
     /// The admission slots of the listener's connections.
@@ -442,6 +481,10 @@ impl Doorman for Network {
     fn admitted(&self, device: &str, key: DeviceKey) {
         self.book().admitted(device, key);
         self.tell_changes();
+    }
+
+    fn servers(&self) -> Option<&dyn ServerDoor> {
+        Some(self)
     }
 }
 
@@ -504,6 +547,10 @@ mod tests {
         fn revoked(&self, _: &str) {}
 
         fn accept(self: Arc<Self>, _: UnixStream, _: Origin, _: Seat) -> std::io::Result<()> {
+            Ok(())
+        }
+
+        fn accept_server(self: Arc<Self>, _: String, _: UnixStream, _: Seat) -> std::io::Result<()> {
             Ok(())
         }
     }

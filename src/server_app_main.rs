@@ -48,6 +48,13 @@ fn localized_strings() -> String {
 }
 
 fn main() {
+    // Before anything else, as in its hull there is nothing but the project.
+    if std::env::args().nth(1).as_deref() == Some(ide_server::LIMITED_FILES) {
+        if let Err(error) = ide_server::serve_limited_files() {
+            eprintln!("{error}");
+        }
+        return;
+    }
     let Some(mtm) = ide_core::main_thread::marker() else {
         return;
     };
@@ -56,7 +63,7 @@ fn main() {
     if let Some(home) = std::env::var_os(ide_server::HOME_VAR) {
         ide_core::paths::set_home(home.into());
     }
-    let listening = match ide_server::endpoint().listen() {
+    let listening = match ide_server::listen(&ide_server::endpoint()) {
         Ok(listening) => listening,
         // Another server of this data folder runs; this one has nothing to do.
         Err(error) if error.kind() == std::io::ErrorKind::AddrInUse => return,
@@ -74,12 +81,16 @@ fn main() {
         ide_core::main_thread::main_soon(move || end(ending));
     });
     hub.keep_tabs(ide_server::state_file());
+    ide_server::keep_central(&hub, &ide_server::state_file());
     ide_server::tools::start(&hub, false);
     // A self-test's server stands for one on another machine, which keeps the accounts itself.
     if std::env::var_os(ide_server::HOME_VAR).is_some() {
         ide_server::serve_alone(&hub);
     }
+    ide_server::keep_connectors(&hub, &ide_server::state_file());
     ide_server::keep_automations(&hub, &ide_server::state_file());
+    ide_server::keep_servers(&hub, &ide_server::state_file());
+    keep_mac_sources(&hub);
     let icloud = cloud::ServerCloud::new();
     let pushes = icloud.register(mtm);
     if icloud.cloud().is_some() {
@@ -90,7 +101,8 @@ fn main() {
     if slot.is_none() {
         bridge::name_only(&hub);
     }
-    let factory = server_factory::start(&hub, Arc::new(Posted), mtm);
+    hub.set_notifier(Arc::new(Posted));
+    let factory = server_factory::start(&hub, hub.notices(), mtm);
     let host = Rc::new(Server {
         hub: Arc::clone(&hub),
         menu: RefCell::new(None),
@@ -108,11 +120,10 @@ fn main() {
         return;
     }
     hub.network().start(&hub);
-    hub.set_notifier(Arc::new(Posted));
     app.run();
 }
 
-/// Posts the server's notices of finished and waiting agents as macOS notifications of the server app.
+/// Posts the server's notices, such as those of waiting agents, as macOS notifications of the server app.
 struct Posted;
 
 impl ide_agent_host::notify::Notifier for Posted {
@@ -127,16 +138,38 @@ impl ide_agent_host::notify::Notifier for Posted {
     }
 }
 
+/// The part of this server's bundle id behind the product's own: empty for the release, `.debug` for the debug build.
+fn variant() -> String {
+    let own = NSBundle::mainBundle().bundleIdentifier();
+    let own = own.map(|id| id.to_string()).unwrap_or_default();
+    own.strip_prefix(ide_product::SERVER_BUNDLE_ID)
+        .unwrap_or_default()
+        .to_owned()
+}
+
+/// Lets the central workspace read the Mac's sources; a self-test's server reads artificial ones.
+fn keep_mac_sources(hub: &Hub) {
+    #[cfg(feature = "selftest")]
+    if std::env::var_os(ide_server::HOME_VAR).is_some() {
+        use ide_mac_sources::stand_in;
+        match stand_in::desk(&ide_core::paths::data_dir().join("mac-sources"), Box::new(|| {})) {
+            Ok(desk) => ide_server::keep_stand_in_mac_sources(hub, Arc::new(desk), stand_in::draft()),
+            Err(error) => ide_core::diag::report("making up the Mac's sources", error),
+        }
+        return;
+    }
+    use ide_mac_sources::signed;
+    let program = ide_mac_sources_app::link::Program::at(&signed::service(&variant()), &signed::sources(&variant()));
+    if let Some(program) = program {
+        ide_server::keep_mac_sources(hub, &ide_server::state_file(), Arc::new(program));
+    }
+}
+
 /// The identity of the app this server belongs to: the release's for `app.dango.server`, the debug build's for
 /// `app.dango.server.debug`, so each build's server keeps to that build's data.
 fn identity() -> ide_core::identity::Identity {
-    let own = NSBundle::mainBundle()
-        .bundleIdentifier()
-        .map(|id| id.to_string())
-        .unwrap_or_default();
-    let variant = own.strip_prefix(ide_product::SERVER_BUNDLE_ID).unwrap_or_default();
     let bundle_id =
-        std::env::var(ide_server::BUNDLE_ID_VAR).unwrap_or_else(|_| format!("{}{variant}", ide_product::BUNDLE_ID));
+        std::env::var(ide_server::BUNDLE_ID_VAR).unwrap_or_else(|_| format!("{}{}", ide_product::BUNDLE_ID, variant()));
     ide_core::identity::Identity {
         name: ide_product::NAME.into(),
         version: ide_product::VERSION.into(),
@@ -151,19 +184,57 @@ fn identity() -> ide_core::identity::Identity {
     }
 }
 
+/// How long macOS may take to open the server app anew, less than the new one waits for this one's lock.
+const REOPENING: std::time::Duration = std::time::Duration::from_secs(1);
+
 /// Ends the process on the main thread; a restart first starts the server app anew, which waits for this one's lock.
 fn end(ending: Ending) {
-    if ending == Ending::Restart
-        && let Ok(program) = std::env::current_exe()
-    {
-        let started = std::process::Command::new(program)
-            .stdin(std::process::Stdio::null())
-            .spawn();
-        if let Err(error) = started {
-            ide_core::diag::report("restarting the server", error);
-        }
+    if ending != Ending::Restart {
+        std::process::exit(0);
     }
-    std::process::exit(0);
+    let is_own = [ide_server::HOME_VAR, ide_server::BUNDLE_ID_VAR]
+        .iter()
+        .any(|name| std::env::var_os(name).is_some());
+    if is_own {
+        start_child();
+        std::process::exit(0);
+    }
+    reopen();
+    ide_core::main_thread::main_after(REOPENING, || std::process::exit(0));
+}
+
+/// Has macOS open the server app anew, so launchd leads the new one: only such a server may read the Mac's sources.
+fn reopen() {
+    let configuration = objc2_app_kit::NSWorkspaceOpenConfiguration::configuration();
+    configuration.setActivates(false);
+    configuration.setCreatesNewApplicationInstance(true);
+    let opened = block2::RcBlock::new(
+        |app: *mut objc2_app_kit::NSRunningApplication, _: *mut objc2_foundation::NSError| {
+            ide_ui_common::util::guarded((), || {
+                if app.is_null() {
+                    ide_core::diag::report("restarting the server", "macOS did not open it");
+                    start_child();
+                }
+                std::process::exit(0);
+            })
+        },
+    );
+    NSWorkspace::sharedWorkspace().openApplicationAtURL_configuration_completionHandler(
+        &NSBundle::mainBundle().bundleURL(),
+        &configuration,
+        Some(&opened),
+    );
+}
+
+fn start_child() {
+    let started = std::env::current_exe().and_then(|program| {
+        std::process::Command::new(program)
+            .stdin(std::process::Stdio::null())
+            .spawn()
+    });
+    if let Err(error) = started {
+        ide_core::diag::report("restarting the server", error);
+    }
 }
 
 fn watch_clients(hub: &Arc<Hub>, host: &Rc<Server>, mtm: MainThreadMarker) {

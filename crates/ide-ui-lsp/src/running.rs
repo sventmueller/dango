@@ -4,9 +4,10 @@ use std::cell::{Cell, RefCell};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
+use std::time::Duration;
 
 use ide_core::settings::Settings;
-use ide_lsp::{Event, Language, PackagedServer, Server, ServerConfig, uri};
+use ide_lsp::{Event, Language, PackagedServer, Server, ServerConfig, Status, uri};
 use ide_process::Supervisor;
 use ide_ui_common::util::{main_after, main_soon};
 use splat_i18n::{t, tf};
@@ -15,12 +16,15 @@ use crate::chosen::choices;
 use crate::editor::Editor;
 use crate::engine::TYPESCRIPT;
 use crate::held::packaged::Extra;
-use crate::held::servers::{Absent, Follower, Settling, Slot, State, Workspace};
+use crate::held::servers::{Absent, Follower, Hold, Settling, Slot, State, Workspace};
 use crate::keys::PHP_SERVER;
 use crate::languages::{beside, first_line, language_in, registry};
 use crate::servers::{next_id, slot, version, views_of, workspace};
 use crate::state::State as LspState;
-use crate::{build_tags, host, lease, license, packaged};
+use crate::{build_tags, host, license, packaged};
+
+/// How long the end of a server is waited for before the server on this Mac may start its own.
+const ENDING: Duration = Duration::from_secs(5);
 
 /// The slot of `language` for the project root `root`, and whether it is new: started then, unless it was there.
 pub(crate) fn slot_at(
@@ -48,7 +52,7 @@ pub(crate) fn slot_at(
         #[cfg(feature = "selftest")]
         progress_at: std::cell::Cell::new(None),
         message: RefCell::new(None),
-        hold: Cell::new(lease::Hold::default()),
+        hold: Cell::new(Hold::default()),
         timer: Cell::new(false),
     });
     workspace.slots.borrow_mut().push(slot.clone());
@@ -80,10 +84,15 @@ pub(crate) fn find(state: &LspState, folder: &Path, slot: &Slot, follower: &Foll
         _ => Default::default(),
     };
     let plugins = language == Language::TypeScript && state.packaged.extras.borrow().contains_key(&folder);
+    // The server on this Mac runs none for a copy, whose project lies on another machine.
+    let alone = copy.is_none().then(|| host::tell_server(&folder, true));
     let cancel = ide_lsp::Cancel::new();
     let follower = follower.clone();
     *slot.state.borrow_mut() = State::Finding(cancel.clone());
     if let Err(why) = ide_ui_common::util::spawn("lsp-find", move || {
+        if let Some(alone) = alone {
+            alone();
+        }
         let registry = registry();
         let found = match &copy {
             Some(copy) => registry.in_copy(&language, &root, copy).inspect(|config| {
@@ -96,8 +105,7 @@ pub(crate) fn find(state: &LspState, folder: &Path, slot: &Slot, follower: &Foll
                 _ => registry.find(&language, &root, &folder),
             }
             .map(|launch| {
-                let env =
-                    ide_ui_common::workspace_host::environment_in(&folder, std::time::Duration::ZERO, Some(&cancel));
+                let env = ide_ui_common::workspace_host::environment_in(&folder, Duration::ZERO, Some(&cancel));
                 let mut config = if env.is_empty() {
                     registry.config(&launch, &root)
                 } else {
@@ -205,6 +213,26 @@ pub(crate) fn end(state: &LspState, slot: &Slot) {
             packaged::give_up(state, slot);
         }
         _ => {}
+    }
+}
+
+/// Tells the server on this Mac that no server of the app serves the window of `folder` any more, once those `ended`
+/// are gone, so that its own may start.
+pub(crate) fn let_go(folder: &Path, ended: Vec<Server>) {
+    if host::copy_of(folder).is_some() {
+        return;
+    }
+    let over = host::tell_server(folder, false);
+    let told = ide_ui_common::util::spawn("lsp-end", move || {
+        for server in ended {
+            if !server.wait_for(ENDING, |status| status == Status::Stopped) {
+                ide_ui_common::diag::report("ending a language server", server.label());
+            }
+        }
+        over();
+    });
+    if let Err(why) = told {
+        ide_ui_common::diag::report("telling the server that the language servers ended", why.0);
     }
 }
 

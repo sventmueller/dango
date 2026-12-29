@@ -8,13 +8,21 @@ use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
 
 /// Enums serialised as a struct with the variant as a field, by the names of both.
-pub(crate) const INSIDE: [(&str, &str); 7] = [
+pub(crate) const INSIDE: [(&str, &str); 15] = [
     ("AutomationWork", "work"),
     ("Block", "type"),
+    ("CardAsk", "ask"),
+    ("CentralStep", "do"),
+    ("DraftDeed", "do"),
     ("DraftFile", "kind"),
+    ("Errand", "kind"),
     ("Loosening", "loosening"),
+    ("MoveStep", "step"),
     ("Rule", "type"),
+    ("Said", "kind"),
     ("SplitEdit", "edit"),
+    ("VisibleConnections", "show"),
+    ("VisibleProjects", "show"),
     ("WorkflowErrorKind", "kind"),
 ];
 
@@ -34,11 +42,31 @@ type Enums = Vec<Listed>;
 pub(crate) fn all() -> Vec<(&'static str, BTreeSet<String>)> {
     let mut all = Vec::new();
     for of in [
-        wire, session, thread, companion, agent_core, git, acp, agent, leitstand, factory, kept,
+        wire,
+        session,
+        thread,
+        companion,
+        agent_core,
+        git,
+        acp,
+        agent,
+        leitstand,
+        factory,
+        kept,
+        connectors,
+        central,
+        servers,
+        mac_sources,
     ] {
         all.extend(of().into_iter().map(|listed| (listed.name, listed.variants)));
     }
     all
+}
+
+/// The methods of the wire's own calls.
+pub(crate) fn methods() -> BTreeSet<String> {
+    let calls = of::<ide_wire::Call>("method").variants.into_iter();
+    calls.filter(|method| method.contains('/')).collect()
 }
 
 /// The enums of a thread that read a variant they do not know.
@@ -252,6 +280,8 @@ fn factory() -> Enums {
 }
 
 fn kept() -> Enums {
+    use ide_automations::Need::{Acceptance, Failure, Finding, Question, SignIn, Unclear};
+    use ide_automations::Sent;
     vec![
         of::<ide_accounts::wire::Call>("method"),
         of::<ide_automations::wire::Call>("method"),
@@ -259,20 +289,247 @@ fn kept() -> Enums {
         of::<ide_mcp::wire::Verdict>(""),
         of::<ide_mcp::wire::Call>("method"),
         of::<ide_mcp::link::Part>(""),
-        Listed {
-            name: "Need",
-            variants: needs(),
-            is_open: true,
-        },
+        tolerant(&[Question, Acceptance, Finding, Failure, SignIn, Unclear]),
+        tolerant(&[Sent::Done, Sent::Shown, Sent::Failed, Sent::Unclear]),
     ]
 }
 
-/// The variants of the automations' `Need`, whose catch-all reads every name, so serde refuses none and names none.
-fn needs() -> BTreeSet<String> {
-    use ide_automations::Need::{self, Acceptance, Failure, Finding, Question};
-    let name = |need: Need| serde_json::to_value(need).ok()?.as_str().map(str::to_owned);
-    [Question, Acceptance, Finding, Failure]
-        .into_iter()
-        .filter_map(name)
-        .collect()
+/// An enum whose catch-all reads every name, so serde refuses none and names none, by all its variants.
+fn tolerant<T: serde::Serialize>(variants: &[T]) -> Listed {
+    let name = |variant: &T| match serde_json::to_value(variant).ok()? {
+        Value::String(name) => Some(name),
+        Value::Object(fields) => fields.keys().next().cloned(),
+        _ => None,
+    };
+    Listed {
+        name: type_name::<T>().rsplit("::").next().unwrap_or_default(),
+        variants: variants.iter().filter_map(name).collect(),
+        is_open: true,
+    }
+}
+
+/// An enum with its tag among its fields that reads every name, by the names of its variants.
+fn listed(name: &'static str, variants: &[&str]) -> Listed {
+    Listed {
+        name,
+        variants: variants.iter().map(|name| (*name).to_owned()).collect(),
+        is_open: true,
+    }
+}
+
+fn connectors() -> Enums {
+    use ide_connectors::recipe::{Class, Cost, SignIn, Topic, Wording};
+    use ide_connectors::rights::{Role, Setting};
+    use ide_connectors::wire::{Ability, Call, Ended, Engine, Held, Kind, Service, State, Step, Tls};
+    vec![
+        of::<Call>("method"),
+        of::<Service>(""),
+        of::<Engine>(""),
+        of::<Step>(""),
+        tolerant(&[Class::Read, Class::Write, Class::Delete]),
+        tolerant(&[Wording::Content, Wording::Unjudged, Wording::Target]),
+        tolerant(&[Cost::Free, Cost::Account, Cost::Paid, Cost::Call, Cost::Unknown]),
+        tolerant(&[SignIn::None, SignIn::Oauth, SignIn::Key, SignIn::Unknown]),
+        tolerant(&[
+            Topic::Code,
+            Topic::Tickets,
+            Topic::Operations,
+            Topic::Data,
+            Topic::Mail,
+            Topic::Research,
+            Topic::Other,
+        ]),
+        tolerant(&[
+            Role::Thread,
+            Role::Outside,
+            Role::Automation,
+            Role::Reader,
+            Role::Order,
+            Role::Central,
+            Role::Server,
+            Role::Unknown,
+        ]),
+        tolerant(&[Setting::Usual, Setting::Reads, Setting::Asks, Setting::Off]),
+        tolerant(&[
+            Ended::Done,
+            Ended::Failed,
+            Ended::Unclear,
+            Ended::Declined,
+            Ended::Unknown,
+        ]),
+        tolerant(&[Held::Blocked, Held::Writing, Held::All, Held::Released, Held::Unknown]),
+        tolerant(&[
+            Kind::Mcp,
+            Kind::Web,
+            Kind::Program,
+            Kind::Mail,
+            Kind::Feed,
+            Kind::Database,
+            Kind::Unknown,
+        ]),
+        tolerant(&[Ability::CallsTools, Ability::AnswersOnly, Ability::Unknown]),
+        tolerant(&[Tls::Usual, Tls::FromStart, Tls::Starttls, Tls::Unknown]),
+        tolerant(&[
+            State::Connected,
+            State::SignIn,
+            State::Trouble(String::new()),
+            State::Unknown,
+        ]),
+    ]
+}
+
+fn central() -> Enums {
+    use ide_central::wire::{
+        Call, CardState, DraftKind, DraftState, Event, RunningKind, SettingsPage, TaskState, VisibleConnections,
+        VisibleProjects, WaitsFor, Way,
+    };
+    vec![
+        of::<Call>("method"),
+        of::<Event>("method"),
+        of::<VisibleProjects>("show"),
+        tolerant(&[
+            WaitsFor::Question,
+            WaitsFor::Approval,
+            WaitsFor::Acceptance,
+            WaitsFor::Finding,
+            WaitsFor::Failure,
+            WaitsFor::SignIn,
+            WaitsFor::Unclear,
+            WaitsFor::Draft,
+            WaitsFor::Unknown,
+        ]),
+        tolerant(&[
+            RunningKind::Thread,
+            RunningKind::Order,
+            RunningKind::Automation,
+            RunningKind::Unknown,
+        ]),
+        of::<VisibleConnections>("show"),
+        tolerant(&[
+            CardState::Open,
+            CardState::Taken,
+            CardState::Done,
+            CardState::Failed,
+            CardState::Discarded,
+            CardState::Unclear,
+            CardState::Unknown,
+        ]),
+        tolerant(&[
+            TaskState::Running,
+            TaskState::Waits,
+            TaskState::Failed,
+            TaskState::Done,
+            TaskState::Closed,
+            TaskState::Unknown,
+        ]),
+        tolerant(&[Way::Start, Way::Send, Way::Resume, Way::Unknown]),
+        tolerant(&[
+            DraftKind::Mail,
+            DraftKind::Message,
+            DraftKind::Ticket,
+            DraftKind::Unknown,
+        ]),
+        tolerant(&[
+            DraftState::Open,
+            DraftState::Sending,
+            DraftState::Sent,
+            DraftState::Unclear,
+        ]),
+        tolerant(&[
+            SettingsPage::MacSources,
+            SettingsPage::Connectors,
+            SettingsPage::Unknown,
+        ]),
+        listed(
+            "DraftDeed",
+            &["change", "attach", "detach", "send", "discard", "unknown"],
+        ),
+        // `card` and `task` are missing, as serde writes these two as the struct they hold.
+        listed(
+            "Said",
+            &[
+                "user", "agent", "step", "noted", "found", "anew", "notice", "drafted", "barred", "unknown",
+            ],
+        ),
+        listed("CardAsk", &["work", "search", "calendar", "unknown"]),
+    ]
+}
+
+fn servers() -> Enums {
+    use ide_peering::wire::{
+        ArrivalStage, Ask, Call, CentralStep, Condition, Contact, Errand, MoveStands, MoveStep, Part, Right, Stage,
+    };
+    vec![
+        of::<Call>("method"),
+        of::<Ask>("method"),
+        of::<Errand>("kind"),
+        of::<CentralStep>("do"),
+        of::<MoveStep>("step"),
+        tolerant(&[
+            ArrivalStage::Awaited,
+            ArrivalStage::Comes,
+            ArrivalStage::Whole,
+            ArrivalStage::Unknown,
+        ]),
+        tolerant(&[
+            MoveStands::UnderWay,
+            MoveStands::HandedOver,
+            MoveStands::Over,
+            MoveStands::Unknown,
+        ]),
+        of::<Part>(""),
+        tolerant(&[
+            Stage::Asked,
+            Stage::Running,
+            Stage::Waiting,
+            Stage::Done,
+            Stage::Failed,
+            Stage::Refused,
+            Stage::Lapsed,
+            Stage::Stopped,
+            Stage::Missing,
+            Stage::Unknown,
+        ]),
+        open::<Right>(),
+        tolerant(&[
+            Contact::Connected,
+            Contact::Away,
+            Contact::Ended,
+            Contact::Outdated,
+            Contact::Lapsed,
+            Contact::Unknown,
+        ]),
+        tolerant(&[
+            Condition::Waiting,
+            Condition::Running,
+            Condition::Planned,
+            Condition::Unknown,
+        ]),
+    ]
+}
+
+fn mac_sources() -> Enums {
+    use ide_mac_sources::settings::{Call, Event};
+    use ide_mac_sources::wire::{MessageApp, Source, Standing};
+    vec![
+        of::<Call>("method"),
+        of::<Event>("method"),
+        of::<MessageApp>(""),
+        tolerant(&[
+            Source::Calendar,
+            Source::Reminders,
+            Source::Contacts,
+            Source::IMessage,
+            Source::WhatsApp,
+            Source::Unknown,
+        ]),
+        tolerant(&[
+            Standing::Open,
+            Standing::Unasked,
+            Standing::Denied,
+            Standing::Missing,
+            Standing::Changed,
+            Standing::Unknown,
+        ]),
+    ]
 }

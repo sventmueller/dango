@@ -7,7 +7,8 @@ use std::rc::Rc;
 use std::sync::Arc;
 use std::time::Duration;
 
-use ide_thread::{BackgroundKind, EntryKind, Lane, Thread, UserMessage};
+use ide_core::explain::Explained;
+use ide_thread::{BackgroundKind, EntryKind, Lane, Thread, ThreadId, UserMessage};
 use ide_ui_common::util::{main_after, submenu};
 use ide_ui_common::workspace_host::Notices;
 use objc2::rc::Retained;
@@ -32,6 +33,8 @@ const CALM: u32 = 3;
 const AGAIN: u32 = 44;
 /// After how many looks its session is ended.
 const GIVE_UP: u32 = 100;
+/// How many seconds until the server is told again whose thread the new one goes on with, longer each time up to the last.
+const PAUSES: [u64; 3] = [1, 3, 10];
 
 /// Has `to` go on with the thread of `tab` in a new tab in the same workspace and folder, titled like it. The new session
 /// gets the hand-over as its first message, then the messages that still waited in `tab`; both only once the agent of
@@ -39,7 +42,7 @@ const GIVE_UP: u32 = 100;
 /// for the same agent, where there is nothing to hand over and while a hand-over runs.
 fn hand_over(tab: &AgentTab, to: &Agent) -> Option<Rc<AgentTab>> {
     let named = tab.identity.agent();
-    if tab.is_driven() || to == named || tab.launcher.yields.get() || !has_task(tab) {
+    if tab.is_driven() || to == named || tab.launcher.holds_back() || !has_task(tab) {
         return None;
     }
     let workspace = tab.controller()?;
@@ -49,14 +52,16 @@ fn hand_over(tab: &AgentTab, to: &Agent) -> Option<Rc<AgentTab>> {
         from: TabRef::of(tab),
         to: TabRef::of(&next),
         waiting: take_queue(tab),
+        thread: tab.thread_id().clone(),
         last: tab.view_snapshot(),
         agent: named.name().to_owned(),
     };
     workspace.show_notice(&tf("An {} weitergegeben", &[to.name()]));
+    next.launcher.awaits.replace(Some(String::new()));
+    tab.launcher.yields.set(true);
     if rests(tab) {
-        handing.finish();
+        handing.pass_on(0);
     } else {
-        tab.launcher.yields.set(true);
         stop(tab);
         handing.wait(0, 0);
     }
@@ -69,6 +74,7 @@ struct Handing {
     to: TabRef,
     /// The user's messages the agent before had not got yet.
     waiting: Vec<UserMessage>,
+    thread: ThreadId,
     /// The thread as it was, for when its tab closes meanwhile.
     last: Arc<Thread>,
     agent: String,
@@ -79,23 +85,71 @@ impl Handing {
     fn wait(self, looks: u32, calm: u32) {
         main_after(CHECK, move || {
             let Some(from) = self.from.get() else {
-                return self.finish();
+                return self.pass_on(0);
             };
             if rests(&from) {
                 if calm + 1 >= CALM {
-                    return self.finish();
+                    return self.pass_on(0);
                 }
                 return self.wait(looks + 1, calm + 1);
             }
             if looks >= GIVE_UP {
                 end(&from);
-                return self.finish();
+                return self.pass_on(0);
             }
             if calm > 0 || (looks > 0 && looks.is_multiple_of(AGAIN)) {
                 stop(&from);
             }
             self.wait(looks + 1, 0);
         });
+    }
+
+    /// Has the server keep for the new thread what is private in the one before, after `tries` that failed. Only once it
+    /// did does the new agent get anything of that thread.
+    fn pass_on(mut self, tries: usize) {
+        let Some(to) = self.to.get() else {
+            return self.finish();
+        };
+        if let Some(from) = self.from.get() {
+            // Read before the server is asked, so that nothing goes along that came into the thread after its answer.
+            self.last = from.view_snapshot();
+        }
+        let Some(workspace) = to.controller() else {
+            return self.again(tries);
+        };
+        let (thread, next) = (self.thread.clone(), to.thread_id().clone());
+        let then = move |kept: Result<(), Explained>| match kept {
+            Ok(()) => self.finish(),
+            Err(why) => {
+                if let Some(to) = self.to.get() {
+                    self.tell(&to, &why, tries);
+                }
+                self.again(tries);
+            }
+        };
+        crate::host::host().handed_over(workspace.id(), &thread, &next, Box::new(then));
+    }
+
+    fn again(self, tries: usize) {
+        main_after(pause(tries), move || self.pass_on(tries + 1));
+    }
+
+    /// Says in the new tab why its agent does not begin yet, once also to the window.
+    fn tell(&self, to: &AgentTab, why: &Explained, tries: usize) {
+        let words = tf(
+            "{} beginnt erst, wenn der Server weiß, was aus diesem Gespräch privat bleibt. Die App versucht es weiter. Schließe diesen Tab, um die Weitergabe abzubrechen. {}",
+            &[to.identity.agent().name(), &why.0],
+        );
+        if tries == 0
+            && let Some(workspace) = to.controller()
+        {
+            workspace.show_notice(&tf(
+                "Die Weitergabe an {} wartet auf den Server",
+                &[to.identity.agent().name()],
+            ));
+        }
+        to.launcher.awaits.replace(Some(words));
+        refresh(to);
     }
 
     /// Sends the hand-over and what waited to the new tab and starts its session.
@@ -116,17 +170,22 @@ impl Handing {
         if let Some(from) = &from {
             remember(from, to.identity.agent().name());
         }
-        let thread = from.map_or(self.last, |from| from.view_snapshot());
-        let prompt = asked(&thread).then(|| UserMessage {
-            text: ide_session::handover::prompt(&thread, &self.agent, None),
+        let prompt = asked(&self.last).then(|| UserMessage {
+            text: ide_session::handover::prompt(&self.last, &self.agent, None),
             ..UserMessage::default()
         });
         let typed = take_queue(&to);
+        to.launcher.awaits.replace(None);
         for message in prompt.into_iter().chain(self.waiting).chain(typed) {
             crate::sending::dispatch(&to, message);
         }
         to.launcher.start(&to);
     }
+}
+
+/// How long to wait after `tries` that failed and one more.
+fn pause(tries: usize) -> Duration {
+    Duration::from_secs(PAUSES.get(tries).or(PAUSES.last()).copied().unwrap_or_default())
 }
 
 /// Whether the user asked for anything in `thread`.
@@ -224,7 +283,9 @@ pub(crate) fn refresh(tab: &AgentTab) {
     tab.views.header().set_hand_over(offered);
     let limited = offered == Some(true) && crate::limits::rests_at_one(tab) && !others(tab).is_empty();
     let handed = ide_session::handover::handed_to(tab.thread_id().as_str()).map(Note::HandedTo);
-    tab.views.show_limit(handed.or(limited.then_some(Note::Limit)).as_ref());
+    let awaits = tab.launcher.awaits.borrow().clone().filter(|words| !words.is_empty());
+    let note = (awaits.map(Note::Awaits)).or(handed).or(limited.then_some(Note::Limit));
+    tab.views.show_limit(note.as_ref());
 }
 
 /// Keeps that `agent` took the thread of `tab`, and shows it.
@@ -271,5 +332,17 @@ pub(crate) fn pick(tab: &AgentTab, index: usize) {
     let to = tab.menus.offered.borrow().others.get(index).cloned();
     if let Some(next) = to.and_then(|to| hand_over(tab, &to)) {
         next.focus_composer();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_hand_over_the_server_does_not_take_is_tried_again_without_an_end() {
+        assert!(pause(0) < pause(1) && pause(1) < pause(2));
+        assert_eq!(pause(1000), pause(2));
+        assert!(!pause(1000).is_zero());
     }
 }

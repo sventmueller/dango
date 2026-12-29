@@ -24,5 +24,9 @@ serde.workspace = true
 serde_json.workspace = true
 ide-workspace-hack.workspace = true
 
+[target.'cfg(target_os = "macos")'.dependencies]
+core-foundation = "0.10.1"
+security-framework = "3.7.0"
+
 [dev-dependencies]
 ide-core = { workspace = true, features = ["testing"] }

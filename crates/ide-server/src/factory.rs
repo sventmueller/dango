@@ -156,6 +156,16 @@ impl Slot {
         Some(heard)
     }
 
+    /// As [`Slot::ask_running`], with the orders whose Codex session waits for its next prompt.
+    pub(crate) fn ask_running_or_open(&self) -> Option<mpsc::Receiver<Vec<String>>> {
+        let factory = self.get()?;
+        let (tell, heard) = mpsc::channel();
+        factory.running_or_open(Box::new(move |orders| {
+            let _ = tell.send(orders);
+        }));
+        Some(heard)
+    }
+
     pub(crate) fn client_left(&self, client: u64) {
         if let Some(factory) = self.get() {
             factory.client_left(client);

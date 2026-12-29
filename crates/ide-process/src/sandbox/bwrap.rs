@@ -190,18 +190,22 @@ fn server_fallbacks(parent: &Path) -> Vec<PathBuf> {
 
 /// The arguments as they are added.
 #[derive(Default)]
-struct Args(Vec<OsString>);
+pub(super) struct Args(Vec<OsString>);
 
 impl Args {
-    fn flags(&mut self, flags: &[&str]) {
+    pub(super) fn into_words(self) -> Vec<OsString> {
+        self.0
+    }
+
+    pub(super) fn flags(&mut self, flags: &[&str]) {
         self.0.extend(flags.iter().map(OsString::from));
     }
 
-    fn one(&mut self, option: &str, path: &Path) {
+    pub(super) fn one(&mut self, option: &str, path: &Path) {
         self.0.extend([OsString::from(option), path.as_os_str().to_os_string()]);
     }
 
-    fn pair(&mut self, option: &str, from: &Path, to: &Path) {
+    pub(super) fn pair(&mut self, option: &str, from: &Path, to: &Path) {
         self.0.extend([
             OsString::from(option),
             from.as_os_str().to_os_string(),
@@ -244,7 +248,7 @@ impl Args {
 
     /// Makes what is at `path` unreadable: a folder by an empty read-only one, anything else but a link by
     /// `/dev/null`; nothing when nothing is there. An error when nobody can tell, as it would stay readable.
-    fn cover(&mut self, path: &Path) -> io::Result<()> {
+    pub(super) fn cover(&mut self, path: &Path) -> io::Result<()> {
         match std::fs::symlink_metadata(path) {
             Ok(meta) if meta.is_dir() => {
                 self.one("--tmpfs", path);

@@ -2,23 +2,17 @@
 //! the servers on its own and leaves the user's search alone; it shares only the servers and the survey that finds them.
 //! The files TypeScript's server needs open stay open there, as those of the agent's other requests do.
 
-use std::collections::{BTreeMap, HashSet};
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::sync::Arc;
 
 use ide_agent_core::language::{Cancellation, LanguageError, Reply, Symbol};
-use ide_lsp::lsp_types::{Position, SymbolKind};
-use ide_lsp::symbol_search::{is_dependency, rank};
-use ide_lsp::{ProjectSymbol, Server, uri};
+use ide_lsp::agent::{Answer, FoundSymbol, Gather, Lines, best, failed, kind_name, merged, of_server};
+use ide_lsp::lsp_types::Position;
+use ide_lsp::{ProjectSymbol, Server};
 
-use super::gather::Gather;
 use super::ready::{self, Project, still_starting};
-use super::{Inner, failed, place};
+use super::{Inner, place};
 use crate::LspState;
-use crate::held::symbols::FoundSymbol;
-
-/// Symbols one answer lists at most.
-const LIMIT: usize = 100;
 
 /// One search of an agent.
 struct Search {
@@ -86,8 +80,6 @@ fn ask_project(
     };
     ready::seeded(state, &plan, &searching, move |_| search.ask(reply));
 }
-
-type Answer = Result<Vec<FoundSymbol>, ide_lsp::Error>;
 
 impl Search {
     /// Asks every server for the query.
@@ -160,14 +152,14 @@ impl Search {
 
     /// `found` as the agent reads it.
     fn listed(&self, found: Vec<FoundSymbol>) -> Vec<Symbol> {
-        let mut texts = BTreeMap::new();
+        let mut lines = Lines::new(&self.servers);
         found
             .into_iter()
             .filter_map(|found| {
                 let symbol = found.symbol;
                 let start = symbol.range.map_or(Position::new(0, 0), |range| range.start);
                 Some(Symbol {
-                    place: place(&self.inner.paths, &self.servers, &mut texts, &symbol.uri, start)?,
+                    place: place(&self.inner.paths, &mut lines, &symbol.uri, start)?,
                     name: symbol.name,
                     kind: kind_name(symbol.kind).to_string(),
                     container: symbol.container.filter(|name| !name.is_empty()),
@@ -175,92 +167,6 @@ impl Search {
                 })
             })
             .collect()
-    }
-}
-
-/// The `symbols` that `server` found and that lie in files, for a search in `folder`.
-fn of_server(server: &Server, folder: &Path, symbols: Vec<ProjectSymbol>) -> Vec<FoundSymbol> {
-    symbols
-        .into_iter()
-        .filter_map(|symbol| {
-            let path = uri::to_path(&symbol.uri)?;
-            Some(FoundSymbol {
-                dependency: is_dependency(&path, folder),
-                path,
-                symbol,
-                server: server.clone(),
-            })
-        })
-        .collect()
-}
-
-/// All that `answers` hold; the first error where they hold nothing.
-fn merged(answers: Vec<Answer>) -> Result<Vec<FoundSymbol>, LanguageError> {
-    let mut found = Vec::new();
-    let mut first_error = None;
-    for answer in answers {
-        match answer {
-            Ok(symbols) => found.extend(symbols),
-            Err(error) => first_error = first_error.or(Some(error)),
-        }
-    }
-    match first_error {
-        Some(error) if found.is_empty() => Err(failed(&error)),
-        _ => Ok(found),
-    }
-}
-
-/// The best matches for `query` among `found`, each once, the project's own before those of its dependencies.
-fn best(mut found: Vec<FoundSymbol>, query: &str) -> Vec<FoundSymbol> {
-    let mut seen = HashSet::new();
-    found.retain(|found| {
-        let start = found
-            .symbol
-            .range
-            .map(|range| (range.start.line, range.start.character));
-        seen.insert((found.path.clone(), start, found.symbol.name.clone()))
-    });
-    let lowered = query.to_lowercase();
-    found.sort_by_cached_key(|found| order(&found.symbol.name, found.dependency, query, &lowered));
-    found.truncate(LIMIT);
-    found
-}
-
-/// Where a symbol `name` stands among the matches for `query`, which is `lowered` without capitals.
-fn order(name: &str, dependency: bool, query: &str, lowered: &str) -> (bool, u8, usize) {
-    (dependency, rank(name, query, lowered), name.len())
-}
-
-/// `kind` in lowercase words.
-pub(super) fn kind_name(kind: SymbolKind) -> &'static str {
-    match kind {
-        SymbolKind::FILE => "file",
-        SymbolKind::MODULE => "module",
-        SymbolKind::NAMESPACE => "namespace",
-        SymbolKind::PACKAGE => "package",
-        SymbolKind::CLASS => "class",
-        SymbolKind::METHOD => "method",
-        SymbolKind::PROPERTY => "property",
-        SymbolKind::FIELD => "field",
-        SymbolKind::CONSTRUCTOR => "constructor",
-        SymbolKind::ENUM => "enum",
-        SymbolKind::INTERFACE => "interface",
-        SymbolKind::FUNCTION => "function",
-        SymbolKind::VARIABLE => "variable",
-        SymbolKind::CONSTANT => "constant",
-        SymbolKind::STRUCT => "struct",
-        SymbolKind::ENUM_MEMBER => "enum member",
-        SymbolKind::EVENT => "event",
-        SymbolKind::OPERATOR => "operator",
-        SymbolKind::TYPE_PARAMETER => "type parameter",
-        SymbolKind::STRING => "string",
-        SymbolKind::NUMBER => "number",
-        SymbolKind::BOOLEAN => "boolean",
-        SymbolKind::ARRAY => "array",
-        SymbolKind::OBJECT => "object",
-        SymbolKind::KEY => "key",
-        SymbolKind::NULL => "null",
-        _ => "symbol",
     }
 }
 

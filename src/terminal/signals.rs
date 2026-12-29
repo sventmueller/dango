@@ -44,7 +44,7 @@ pub(super) fn asked(cx: &AppContext, view: u64, notification: &Notification) {
     }
     show_dot(cx, view, true);
     let message = message(cx, view, notification, &heading(&found));
-    let posted = cx.terminals().allowances().admitted(view, Instant::now());
+    let posted = !cx.central().keeps_quiet() && cx.terminals().allowances().admitted(view, Instant::now());
     let identifier = cx.terminals().asks().identifier(view, notification);
     if answers {
         let asked = Asked {

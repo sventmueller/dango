@@ -72,3 +72,33 @@ pub(crate) fn title_bars(controller: &WindowController) -> Vec<(String, String)>
 pub(crate) fn panel_host(controller: &WindowController) -> impl ide_ui_workspaces::panel::Host {
     panel::Owner(objc2::rc::Weak::from(controller))
 }
+
+/// The central workspace of `controller`'s window, once the user showed it there.
+pub(crate) fn central_window(controller: &WindowController) -> Option<Retained<WindowController>> {
+    central::central_of(controller)
+}
+
+/// The central workspace's fixed tab in `controller`'s window, and what it shows.
+pub(crate) fn fixed_tab(
+    controller: &WindowController,
+) -> Option<(crate::window::TabId, Retained<objc2_app_kit::NSView>)> {
+    let documents = central::central_of(controller)?.tabs().documents().into_iter();
+    let mut fixed = documents.filter(|document| document.kind == ide_ui_common::workspace_host::TabKind::Overview);
+    fixed.next().map(|document| (document.id, document.view.clone()))
+}
+
+/// The conversation of the central workspace in `controller`'s window.
+pub(crate) fn hub_of(controller: &WindowController) -> Option<Retained<objc2_app_kit::NSView>> {
+    fixed_tab(controller).map(|(_, view)| view)
+}
+
+/// The overview in the inspector of the central workspace in `controller`'s window.
+pub(crate) fn overview_of(controller: &WindowController) -> Option<Retained<objc2_app_kit::NSView>> {
+    crate::window::inspector::selftest_probe::content(&*central::central_of(controller)?)
+}
+
+/// Whether the user writes in a text of `controller`'s window.
+pub(crate) fn writes(controller: &WindowController) -> bool {
+    let focused = controller.window().and_then(|window| window.firstResponder());
+    focused.is_some_and(|focused| focused.downcast_ref::<objc2_app_kit::NSTextView>().is_some())
+}

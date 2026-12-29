@@ -35,6 +35,11 @@ pub trait Host: Send + Sync + 'static {
     /// Leave to begin work, `None` while a restart is decided.
     fn try_enter(&self) -> Option<Admitted>;
 
+    /// Whether the user wants no notices now; what arises meanwhile is told after it.
+    fn keeps_quiet(&self) -> bool {
+        false
+    }
+
     /// The user's CI host rules.
     fn ci_rules(&self) -> Vec<HostRule>;
 

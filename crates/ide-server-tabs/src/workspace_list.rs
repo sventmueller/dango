@@ -8,6 +8,7 @@ use std::sync::Arc;
 pub use ide_server_common::origin::Asker;
 use ide_wire::{NewWorkspace, WorkspaceEntry, WorkspaceList};
 
+use crate::apart::set_apart;
 use crate::entries::workspace_entry as entry;
 pub use crate::kept::{VERSION, resolved};
 use crate::kept::{Workspace, folder_name, new_id};
@@ -43,12 +44,19 @@ impl Tabs {
         } else {
             home.join(&new.folder)
         };
+        if self.is_apart(&folder) {
+            return Err(Refusal::Refused(set_apart().to_owned()));
+        }
         if new.make_folder && !folder.exists() {
             std::fs::create_dir(&folder).map_err(|error| Refusal::Refused(error.to_string()))?;
         }
         let folder = std::fs::canonicalize(&folder).map_err(|error| Refusal::Refused(error.to_string()))?;
         if !folder.is_dir() {
             return Err(Refusal::Refused(format!("{} is not a folder", folder.display())));
+        }
+        // A link in the path may lead elsewhere by now.
+        if self.is_apart(&folder) {
+            return Err(Refusal::Refused(set_apart().to_owned()));
         }
         let trust = self.trust();
         let allowed = new.trust && trust.too_broad(&folder);
@@ -207,6 +215,9 @@ impl Tabs {
     /// with a workspace.
     pub fn list_for_test(&self, folder: &Path, trusted: bool) -> String {
         let trust = Arc::new(Remembered::default());
+        for listed in self.kept().workspaces.iter().filter(|listed| listed.trusted) {
+            let _ = trust.trust(&listed.folder);
+        }
         if trusted {
             let _ = trust.trust(folder);
         }

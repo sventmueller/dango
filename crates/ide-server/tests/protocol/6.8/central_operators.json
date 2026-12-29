@@ -1,0 +1,4 @@
+[
+{"chosen":{"agent":"own","model":"m"},"suggested":{"agent":"own","model":"m"},"agents":[{"id":"own","name":"text","models":["m"]},{"id":"claude","name":"text","refused":"text","models":[]}],"models":[{"id":"m","name":"text","model":"m"}]},
+{"agents":[],"models":[]}
+]

@@ -215,7 +215,17 @@ impl Client {
         kind: ClientKind,
         version: &str,
     ) -> Result<Client, ConnectError> {
-        let connected = Client::over(open()?, kind.clone(), version);
+        Client::reach_for(open, kind, version, &[])
+    }
+
+    /// [`Client::reach`] for a client that also names `more` add-ons than one of its kind does.
+    pub fn reach_for(
+        open: impl Fn() -> std::io::Result<std::os::unix::net::UnixStream>,
+        kind: ClientKind,
+        version: &str,
+        more: &[&str],
+    ) -> Result<Client, ConnectError> {
+        let connected = Client::introduced(open()?, Client::hello(kind.clone(), version, more));
         if matches!(connected, Err(ConnectError::Handshake(CallError::Closed)))
             && let Ok(stream) = open()
             && let Ok(status) = handover::status(stream, kind, version)
@@ -232,6 +242,19 @@ impl Client {
         kind: ClientKind,
         version: &str,
     ) -> Result<Client, ConnectError> {
+        Client::introduced(stream, Client::hello(kind, version, &[]))
+    }
+
+    fn hello(kind: ClientKind, version: &str, more: &[&str]) -> Hello {
+        let hello = Hello::new(kind, version);
+        Hello {
+            limits: ide_server_common::limits::own(),
+            capabilities: hello.capabilities.clone().with(more),
+            ..hello
+        }
+    }
+
+    fn introduced(stream: std::os::unix::net::UnixStream, hello: Hello) -> Result<Client, ConnectError> {
         let input = stream.try_clone()?;
         let output = stream.try_clone()?;
         let heard = Arc::new(Heard {
@@ -241,10 +264,6 @@ impl Client {
         let receiver: Arc<dyn Receiver<Waiting>> = heard.clone();
         let transport = Transport::start_joining(input, output, receiver, "server", "link")?;
         let link = Link { transport, heard };
-        let hello = Hello {
-            limits: ide_server_common::limits::own(),
-            ..Hello::new(kind, version)
-        };
         let hello = Call::Hello(hello);
         let expected = hello.expects();
         let reply = call(&link.transport, hello, expected, HANDSHAKE).map_err(|error| match error {

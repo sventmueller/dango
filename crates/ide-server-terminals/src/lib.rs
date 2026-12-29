@@ -11,6 +11,7 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock, Weak};
 use std::time::Duration;
 
+use ide_core::system::Processes;
 use ide_core::{Ending, LockIgnoringPoison, Spawner};
 use ide_process::login_env::LoginEnv;
 use ide_server_common::clients::Clients;
@@ -300,9 +301,14 @@ impl Terminals {
 
     fn front_changes(&self) -> Vec<Event> {
         let mut changes = Vec::new();
-        for (id, held) in self.running() {
+        let running = self.running();
+        if running.is_empty() {
+            return changes;
+        }
+        let processes = Processes::now();
+        for (id, held) in running {
             let Some(session) = held.session.get() else { continue };
-            let now = (front(session.foreground()), session.reads_password());
+            let now = (front(session.foreground_among(&processes)), session.reads_password());
             if held.front().replace(now.clone()).as_ref() == Some(&now) {
                 continue;
             }
@@ -389,7 +395,8 @@ impl Terminals {
     }
 
     pub fn list(&self) -> Vec<TerminalInfo> {
-        self.list_by(info)
+        let processes = Processes::now();
+        self.list_by(|id, held| info(id, held, &processes))
     }
 
     /// The list with what `info` tells of each terminal, asked while the terminals are free for every other use.
@@ -403,8 +410,9 @@ impl Terminals {
 
     /// The coding agents that run in front of the terminals, by name.
     pub fn agents_in_front(&self) -> Vec<String> {
+        let processes = Processes::now();
         (self.running().into_iter())
-            .filter_map(|(_, held)| match held.session.get()?.foreground() {
+            .filter_map(|(_, held)| match held.session.get()?.foreground_among(&processes) {
                 Foreground::Agent(agent) => Some(format!("{agent:?}")),
                 _ => None,
             })
@@ -517,13 +525,13 @@ fn options(spec: TerminalSpec, held: Weak<Held>) -> Options {
 }
 
 /// What the list tells of the terminal `held`; `None` while its program starts.
-fn info(id: u64, held: &Held) -> Option<TerminalInfo> {
+fn info(id: u64, held: &Held, processes: &Processes) -> Option<TerminalInfo> {
     let session = held.session.get()?;
     Some(TerminalInfo {
         id,
         cwd: held.cwd.clone(),
         title: held.title.lock_ignoring_poison().clone(),
-        front: front(session.foreground()),
+        front: front(session.foreground_among(processes)),
         password: session.reads_password(),
         running: session.is_running(),
         name: held.name.clone(),
@@ -623,7 +631,7 @@ mod tests {
         let free = std::cell::Cell::new(false);
         let list = hub.terminals().list_by(|id, held| {
             free.set(hub.terminals().held.try_lock().is_ok());
-            info(id, held)
+            info(id, held, &Processes::now())
         });
         assert_eq!(list.len(), 1);
         assert!(free.get(), "a terminal that answers late would hold up the others");

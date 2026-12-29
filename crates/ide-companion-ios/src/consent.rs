@@ -78,20 +78,46 @@ pub(crate) fn said_yes(transcript: &str) -> bool {
         && !words.iter().any(|word| NO.contains(word))
 }
 
+/// Whether `transcript` is no more than a no, which drops what it answers; one that goes on wants something else.
+pub(crate) fn said_no(transcript: &str) -> bool {
+    const REFUSES: &[&str] = &[
+        "nein",
+        "nee",
+        "nö",
+        "nicht",
+        "ablehnen",
+        "verwerfen",
+        "abbrechen",
+        "no",
+        "nope",
+        "deny",
+        "discard",
+        "cancel",
+    ];
+    let lower = transcript.to_lowercase();
+    let words: Vec<&str> = lower
+        .split(|c: char| !c.is_alphanumeric())
+        .filter(|word| !word.is_empty())
+        .collect();
+    !transcript.contains('?')
+        && words.len() <= 3
+        && words.iter().any(|word| REFUSES.contains(word))
+        && !words.iter().any(|word| YES.contains(word))
+}
+
 /// Whether `word`, in lower case, is one that says yes or no.
 pub(crate) fn answers(word: &str) -> bool {
     YES.contains(&word) || NO.contains(&word)
 }
 
 /// Whether function `name` with `args` acts in the user's name and so needs their yes: answers that allow or say
-/// something, prompts, and every change of an agent's permission mode.
+/// something, and prompts.
 pub(crate) fn needed(name: &str, args: &Value) -> bool {
     let has = |key: &str| args[key].as_str().is_some_and(|text| !text.trim().is_empty());
     match name {
         "answer_request" | "send_prompt" | "fix_ci" => true,
         "answer_order" => args["allow"].as_bool() == Some(true) || has("text"),
         "new_thread" => has("prompt"),
-        "configure_session" => has("mode"),
         _ => false,
     }
 }
@@ -220,6 +246,16 @@ mod tests {
     }
 
     #[test]
+    fn a_no_is_short_and_nothing_else() {
+        for text in ["Nein.", "Nein, danke.", "Nein, verwerfen", "No."] {
+            assert!(said_no(text), "{text}");
+        }
+        for text in ["", "Nein?", "Ja, nein", "Nein, schreib lieber etwas anderes", "Später"] {
+            assert!(!said_no(text), "{text}");
+        }
+    }
+
+    #[test]
     fn only_acting_calls_need_a_yes() {
         assert!(needed("answer_request", &json!({})));
         assert!(needed("send_prompt", &json!({"text": "x"})));
@@ -229,18 +265,6 @@ mod tests {
         assert!(needed("new_thread", &json!({"prompt": "fix it"})));
         assert!(!needed("new_thread", &json!({"workspace": "w"})));
         assert!(!needed("read_thread", &json!({"session": "s"})));
-    }
-
-    #[test]
-    fn a_change_of_permission_mode_needs_a_yes_and_one_of_model_does_not() {
-        assert!(needed(
-            "configure_session",
-            &json!({"session": "s", "mode": "bypassPermissions"})
-        ));
-        assert!(needed("configure_session", &json!({"model": "opus", "mode": "plan"})));
-        assert!(!needed("configure_session", &json!({"session": "s", "model": "opus"})));
-        assert!(!needed("configure_session", &json!({"session": "s", "mode": " "})));
-        assert!(!needed("configure_session", &json!({"session": "s"})));
     }
 
     #[test]

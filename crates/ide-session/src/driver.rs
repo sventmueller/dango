@@ -5,6 +5,7 @@
 //! its own with its fields and rules; the driver tells one what another came to.
 
 mod agent;
+pub(crate) mod at_once;
 #[cfg(feature = "checkpoints")]
 mod checkpoints;
 mod claude;
@@ -47,7 +48,7 @@ use crate::turn::{self, Outcome, TurnEnd};
 
 pub use delivery::Delivery;
 pub use failure::SendError;
-pub use handover::Gate;
+pub use handover::{Gate, Wait};
 pub use requests::{AnswerError, PermissionReply};
 pub use restart::TrustGate;
 
@@ -535,8 +536,10 @@ impl Driver {
         if for_user && self.agent.is_ended() {
             return self.running.keep(prompt);
         }
-        if !self.outgoing.may_go(turn, &self.agent) {
-            return self.running.keep_for_later(prompt, &self.inbox);
+        match self.outgoing.may_go(turn, &self.agent) {
+            Ok(()) => {}
+            Err(Wait::Noting) => return self.running.keep(prompt),
+            Err(Wait::Told(_)) => return self.running.keep_for_later(prompt, &self.inbox),
         }
         let since = turn::last_entry(&self.agent.snapshot());
         let sent = match self.agent.send(prompt.message.clone(), prompt.schema.clone()) {

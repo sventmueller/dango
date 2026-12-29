@@ -7,7 +7,7 @@
 //! The modules build on each other in this order, a later one only on earlier ones:
 //! - what knows neither the app nor a page: `form`, [`keys`], [`model`];
 //! - `state`: what the app keeps, which knows the window only through a trait, and `host`: the app;
-//! - the pages and their parts: `sync`, `writer`, `stored_rules` and `server_network` before the
+//! - the pages and their parts: `sync`, `writer`, `stored_rules`, `server_network` and `links` before the
 //!   pages that show them, `look`, `server`, `languages` before `servers`, `editor`, `terminal`, `shortcuts`, `ci`, `orders`, `dictation`, `agents`, `agent`, `predict`;
 //! - `kept`: the window with the automations and accounts of a server on another machine, apart from the settings';
 //! - `general`: the General tab with the controller that holds the pages, and `window`, which builds them all;
@@ -25,6 +25,7 @@ mod host;
 mod kept;
 pub mod keys;
 mod languages;
+mod links;
 mod look;
 pub mod model;
 mod orders;
@@ -49,14 +50,15 @@ use objc2::{MainThreadMarker, Message};
 use objc2_app_kit::NSWindow;
 
 use crate::state::{
-    AGENT_TAB, AGENTS_TAB, CI_TAB, Changed, EXTENSIONS_TAB, LANGUAGES_TAB, LOOK_TAB, PREDICTION_TAB, SERVER_TAB, Shown,
+    AGENT_TAB, AGENTS_TAB, CENTRAL_TAB, CI_TAB, Changed, EXTENSIONS_TAB, LANGUAGES_TAB, LOOK_TAB, MAC_SOURCES_TAB,
+    PREDICTION_TAB, SERVER_TAB, Shown,
 };
 
 #[cfg(feature = "dictation")]
 pub use host::DictationHost;
 pub use host::{
-    AgentsHost, CiHost, GeneralHost, Host, KeptHost, OrdersHost, PartsHost, ServerHost, ShortcutsHost, StateHost,
-    SyncHost, install,
+    AgentsHost, CentralHost, CiHost, ConnectorsHost, GeneralHost, Host, KeptHost, LinksHost, MacSourcesHost,
+    OrdersHost, OutsidePage, PartsHost, ServerHost, ShortcutsHost, StateHost, SyncHost, Told, ToldPlace, install,
 };
 pub use languages::ask_license;
 pub use look::{store_wish, wish};
@@ -118,8 +120,34 @@ pub fn show_server(state: &Rc<State>, mtm: MainThreadMarker) {
     show_tab(state, mtm, SERVER_TAB);
 }
 
+/// Shows the page of the central workspace.
+pub fn show_central(state: &Rc<State>, mtm: MainThreadMarker) {
+    show_tab(state, mtm, CENTRAL_TAB);
+}
+
+/// Shows the page of what the central workspace reads of this Mac.
+pub fn show_mac_sources(state: &Rc<State>, mtm: MainThreadMarker) {
+    show_tab(state, mtm, MAC_SOURCES_TAB);
+}
+
 pub fn show_languages(state: &Rc<State>, mtm: MainThreadMarker) {
     show_tab(state, mtm, LANGUAGES_TAB);
+}
+
+/// Shows the page of the connectors `server` keeps, none for this Mac's.
+pub fn show_connectors(state: &Rc<State>, server: Option<&str>, mtm: MainThreadMarker) {
+    show(state, mtm);
+    if let Some(shown) = state.shown() {
+        shown.show_connectors(server);
+    }
+}
+
+/// Shows the models `server` asks by itself, none for this Mac's, at the end of the connectors' page.
+pub fn show_models(state: &Rc<State>, server: Option<&str>, mtm: MainThreadMarker) {
+    show(state, mtm);
+    if let Some(shown) = state.shown() {
+        shown.show_models(server);
+    }
 }
 
 pub fn show_ci(state: &Rc<State>, mtm: MainThreadMarker) {

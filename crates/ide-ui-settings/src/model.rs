@@ -11,6 +11,9 @@ pub mod general;
 pub mod kept;
 pub mod language_choices;
 pub mod languages;
+pub mod links;
+pub mod moving;
+pub mod named;
 pub mod orders;
 pub mod own_agent;
 pub mod predict;
@@ -20,6 +23,7 @@ pub mod shortcuts;
 pub mod stored_rules;
 pub mod sync;
 pub mod terminal;
+pub mod whereabouts;
 pub mod writer;
 
 pub fn without<T: PartialEq>(mut entries: Vec<T>, gone: &T) -> Vec<T> {

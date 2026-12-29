@@ -1,0 +1,31 @@
+[package]
+name = "ide-server-code"
+version.workspace = true
+description = "The language servers Dango's server runs for coding agents while no app has the project open: when one may start, what it is told of changed files, and how it gives way to the app"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+# The stand-in language server of `ide-lsp` once more, as Cargo names a program's path only to the tests of its own
+# package; not shipped.
+[[bin]]
+name = "ide-server-code-fake-server"
+path = "../ide-lsp/tests/support/fake_server.rs"
+test = false
+doc = false
+
+[dependencies]
+ide-agent-core.workspace = true
+ide-core.workspace = true
+ide-lsp.workspace = true
+ide-process.workspace = true
+ide-project.workspace = true
+serde_json.workspace = true
+ide-workspace-hack.workspace = true
+
+[dev-dependencies]
+ide-core = { workspace = true, features = ["testing"] }

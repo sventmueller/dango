@@ -95,6 +95,7 @@ pub fn carry_out_for(hub: &dyn Host, action: &ide_companion::Action, actor: Acto
         key: None,
         actor,
         sent: None,
+        spoken: false,
     };
     match commands::carry_out_keyed(hub, &identity, &agents, action, Vec::new(), &by) {
         Handled::Forward { connection, action } => {
@@ -143,6 +144,7 @@ pub fn carry_out_now(hub: &dyn Host, command: &Command, actor: Actor) -> Answere
         key: Some(&command.id),
         actor,
         sent: Some(command.sent),
+        spoken: command.spoken,
     };
     let noted = (command.id.as_str(), &command.action, sent.as_slice());
     let carried = super::prompt_lines::noting(hub, &identity.ids(), &agents, noted, || {

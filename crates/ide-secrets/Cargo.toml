@@ -17,4 +17,4 @@ zeroize = "1.9.2"
 ide-workspace-hack.workspace = true
 
 [target.'cfg(target_vendor = "apple")'.dependencies]
-security-framework = "3.7.0"
+security-framework = { version = "3.7.0", features = ["OSX_10_15"] }

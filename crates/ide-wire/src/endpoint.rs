@@ -6,6 +6,7 @@ use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::{Path, PathBuf};
 
 use ide_process::private_dir::PrivateDir;
+use ide_process::sandbox;
 
 /// The longest path of a Unix socket on macOS, without the final NUL.
 pub const MAX_SOCKET_PATH: usize = 103;
@@ -44,6 +45,25 @@ impl Endpoint {
             preferred: preferred.to_path_buf(),
             short,
         }
+    }
+
+    /// Where the server of the data folder `data` listens: `server` in it, or, when that path is too long for a socket,
+    /// a folder in the user's temporary one.
+    pub fn of_data(data: &Path) -> Endpoint {
+        Endpoint::new(
+            &data.join("server"),
+            &sandbox::user_temp_dir().join(Endpoint::fallback_name(data)),
+        )
+    }
+
+    /// The name of the folder that stands in for the one in `data`. Self-tests run apps of several homes at once, so it
+    /// names the data folder it stands for.
+    pub fn fallback_name(data: &Path) -> String {
+        let mut hasher = std::hash::DefaultHasher::new();
+        std::hash::Hash::hash(data, &mut hasher);
+        // The data folder's hash, not the bundle id, keeps the name short enough for a socket below `/var/folders`.
+        let hash = std::hash::Hasher::finish(&hasher) >> 16;
+        format!("{}{hash:012x}", sandbox::SERVER_FALLBACK_PREFIX)
     }
 
     /// The endpoint with `runtime` taken before the fallback, a folder in one only the user may enter, such as

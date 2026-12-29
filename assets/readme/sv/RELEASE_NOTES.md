@@ -1,8 +1,8 @@
-- Agenter får ut mycket mer av sin webbläsare: de fyller i formulär, drar, skickar upp och hämtar filer, svarar på dialogrutor, läser nätverksförfrågningar och tittar på sidor i andra storlekar. I en arbetsyta på distans öppnar de `localhost` på den maskinen.
-- Agenter kör dina tester och använder felsökaren, i paneler där du kan följa med. Dango frågar dig en gång per projekt.
-- Med språkservrarna slår agenter upp typer, implementationer och dokumentation, formaterar filer och flyttar dem tillsammans med deras importer.
-- Agenter kan skicka en notis till dig, skriva i terminaler, styra arbetsordrar och sätta upp automatiseringar på servrar utan en Mac.
-- Dango frågar igen om en fil ändras mellan ditt godkännande och en agents commit, och visar vart en agents push faktiskt går.
-- En agent på en upptagen Mac tappar inte längre kontrollen över de agenter den har startat.
-- Agenter kan åter slå upp definitioner och användningar och byta namn på symboler; tidigare sa Dango till dem att det inte fanns någon språkserver.
-- När du drar en flik som låg i bakgrunden följer dess eget innehåll med igen, inte grannflikens.
+- Nytt i inställningarna: kopplingar. Anslut tjänster som GitLab, Linear eller Sentry, din brevlåda eller en databas en gång, så kan dina agenter använda dem. För varje åtgärd bestämmer du om agenter får utföra den, måste fråga eller inte får. En koppling som ännu inte har kontrollerats med ett riktigt konto anger det.
+- Navet, en ny rad överst i sidofältet, är en enda konversation för alla dina projekt. Det visar vad som väntar på dig och startar agenter när du bekräftar. Det skriver utkast, men bara du skickar dem.
+- Om du tillåter det läser navet din kalender och dina påminnelser. Det frågar före varje ändring.
+- Automatiseringar har en egen panel med historik. De skapas från mallar och kan köras när något händer i en ansluten tjänst.
+- En arbetsorder kan gå till en enda agent, utan planerare och granskare.
+- Servrar kan anslutas till varandra, och navet kan flytta från en server till en annan.
+- På servrar kan agenter använda språkservrarna även när Dango inte är öppet.
+- iPhone-appen visar navet samt tabeller och länkar i agenternas meddelanden.

@@ -308,7 +308,19 @@ impl Sidebar<'_> {
         self.show_panel(panel);
     }
 
+    /// Puts `row` above the title of the workspaces panel, or takes away what stands there.
+    pub(super) fn set_lead(&self, row: Option<&NSView>) {
+        if let Some(panels) = self.state.panels.borrow().as_ref() {
+            panels.set_lead(row);
+        }
+    }
+
     pub(super) fn show_panel(&self, panel: Panel) {
+        let panel = if self.controller.workspace().lacks(panel) {
+            Panel::Workspaces
+        } else {
+            panel
+        };
         let panel = if crate::window::remote_of(self.controller).is_some() && !crate::window::remote::offers(panel) {
             Panel::Agents
         } else {
@@ -350,6 +362,7 @@ impl Sidebar<'_> {
     /// Hides the activity bar's symbols of `hidden`; a hidden panel that showed gives way to the first that still has
     /// its symbol.
     pub(super) fn leave_out_symbols(&self, hidden: &[Panel]) {
+        let hidden = &self.controller.workspace().with_lacking(hidden);
         if let Some(activity) = self.state.activity.borrow().as_ref() {
             activity.leave_out(hidden);
         }

@@ -21,7 +21,7 @@ use ide_wire::{Content, Event, capability};
 use serde_json::Value;
 
 use super::{asking, browsing, code, editing, running};
-use crate::window::AppContext;
+use crate::window::{AppContext, WindowController};
 
 /// How many of the last errands can be taken back.
 const KEPT: usize = 256;
@@ -126,9 +126,10 @@ impl Call {
 /// Every open workspace.
 fn workspaces(cx: &AppContext) -> Vec<Workspace> {
     let mut found: Vec<Workspace> = Vec::new();
-    for controller in cx.windows().all().iter().filter(|controller| !controller.is_closed()) {
+    let is_shown = |window: &WindowController| !window.is_closed() && !window.workspace().is_central();
+    for controller in cx.windows().all().iter().filter(|controller| is_shown(controller)) {
         let members = crate::window::workspaces::members(controller);
-        let members = members.iter().map(|member| member.as_workspace());
+        let members = (members.iter().filter(|member| is_shown(member))).map(|member| member.as_workspace());
         for workspace in members.chain([controller.as_workspace()]) {
             if !found.contains(&workspace) {
                 found.push(workspace);
@@ -313,7 +314,7 @@ fn show(cx: &Rc<AppContext>, call: Call, job: &Job) {
                 }
                 Err(why) => call.fail(why),
             });
-            crate::server_agents::off_main(move || open(code::shown(&cwd, &project, &file)));
+            crate::server_agents::off_main(move || open(ide_mcp::code::shown(&cwd, &project, &file)));
         }
         "show_changes" => match Workspace::open(job.who.workspace) {
             Some(workspace) if ide_ui_git::show_changes_of(cx.git(), &workspace, &file) => {

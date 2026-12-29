@@ -192,23 +192,26 @@ pub fn access(root: &Path) -> ide_ui_factory::model::detail::ForgeAccess {
 /// The branch the remote of `root`'s service points its HEAD at, where a merge request goes by default; `None` also
 /// when git could not read it, since the user then names the branch.
 pub fn default_branch(root: &Path) -> Option<String> {
-    let repo = match head(root) {
-        Ok((repo, _)) => repo,
-        Err(why) => {
-            if let Loaded::Failed(error, _) = *why {
-                ide_core::diag::report("reading the repository for its remote's default branch", error);
-            }
-            return None;
+    default_branch_with(&ide_ui_git::git()?, root)
+}
+
+/// [`default_branch`] as `git` reads it, for a process that installs no hosts of the interface, such as the server.
+pub fn default_branch_with(git: &ide_git::Git, root: &Path) -> Option<String> {
+    let read = || {
+        let repo = git.discover(root, ide_git::Policy::Trusted)?;
+        match remote(&repo)? {
+            Some((name, _)) => repo.default_branch(&name),
+            None => Ok(None),
         }
     };
-    let read = remote(&repo).and_then(|found| match found {
-        Some((name, _)) => repo.default_branch(&name),
-        None => Ok(None),
-    });
-    read.unwrap_or_else(|error| {
-        ide_ui_common::diag::report("reading the remote's default branch", error);
-        None
-    })
+    match read() {
+        Ok(branch) => branch,
+        Err(ide_git::Error::NotARepository { .. }) => None,
+        Err(error) => {
+            ide_ui_common::diag::report("reading the remote's default branch", error);
+            None
+        }
+    }
 }
 
 /// The runs of a commit on the forge that answered.

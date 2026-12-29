@@ -6,32 +6,23 @@ use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
-use std::time::{Duration, Instant};
+use std::time::Instant;
 
 use ide_agent_core::diagnostics::Diagnostic;
 use ide_agent_core::language::{Cancellation, LanguageError, Reply};
 use ide_core::LockRepairing;
+use ide_lsp::agent::{Found, Silence, failed};
 use ide_lsp::lsp_types::Uri;
 use ide_lsp::{Server, Status};
 use ide_ui_common::util::main_after;
 
+use super::Inner;
 use super::ready::{self, LOOK_AGAIN, still_starting};
-use super::{Inner, failed};
 use crate::LspState;
 use crate::held::servers::{Slot, State};
 use crate::host;
 use crate::published::Published;
 use crate::servers::workspace;
-
-/// How long the servers must be silent after they published for the present text.
-const QUIET: Duration = Duration::from_secs(1);
-
-/// How long they must be silent before a text they published nothing for counts as checked, as some publish nothing
-/// where nothing changed.
-const SILENT: Duration = Duration::from_secs(3);
-
-/// The longest wait for the problems of one file, once its server is ready.
-const LIMIT: Duration = Duration::from_secs(30);
 
 /// Answers with the problems of the file `path`, by its real path.
 pub(super) fn of_file(
@@ -86,42 +77,6 @@ pub(super) fn of_project(inner: &Arc<Inner>, state: &LspState, cancel: &Cancella
     }
 }
 
-/// When the servers count as done with a text.
-struct Silence {
-    /// The number the first list for the text has at least.
-    from: u64,
-    /// The number of the latest list at the last look.
-    newest: Option<u64>,
-    /// When they last were at work.
-    last: Instant,
-    until: Instant,
-}
-
-/// What a look at the servers' silence finds.
-#[derive(Debug, PartialEq, Eq)]
-enum Found {
-    Checked,
-    /// The time is up and nothing was published for the present text.
-    Late,
-}
-
-impl Silence {
-    /// What came of the wait at `now`, with the latest list numbered `newest` and the servers `busy` or not; `None`
-    /// while it goes on.
-    fn over(&mut self, newest: Option<u64>, busy: bool, now: Instant) -> Option<Found> {
-        if busy || newest != self.newest {
-            self.newest = newest;
-            self.last = now;
-        }
-        let fresh = newest.is_some_and(|number| number >= self.from);
-        let enough = if fresh { QUIET } else { SILENT };
-        if !busy && now.saturating_duration_since(self.last) >= enough {
-            return Some(Found::Checked);
-        }
-        (now >= self.until).then_some(if fresh { Found::Checked } else { Found::Late })
-    }
-}
-
 /// The lists asked of servers that do not publish on their own.
 #[derive(Default)]
 struct Pulls {
@@ -158,19 +113,13 @@ impl Checking {
         let window = inner.paths.to_window(&path);
         // An editor without unsaved changes that holds another text than the disk is about to read it again.
         let behind = read.is_some_and(|read| read != open.text) && !is_dirty(&window);
-        let now = Instant::now();
         let checking = Checking {
             inner: inner.clone(),
             path,
             folder: open.folder,
             servers: open.servers,
             pulls: Arc::default(),
-            silence: Silence {
-                from: if open.new || behind { before } else { 0 },
-                newest,
-                last: now,
-                until: now + LIMIT,
-            },
+            silence: Silence::new(if open.new || behind { before } else { 0 }, newest, Instant::now()),
             cancel,
         };
         for server in &checking.servers {
@@ -263,7 +212,7 @@ impl Checking {
         let shared = &state.lsp_diagnostics;
         let newest = shared.newest(&self.path);
         let found = self.silence.over(newest, busy, now)?;
-        let nothing_new = newest.is_none_or(|number| number < self.silence.from);
+        let nothing_new = !self.silence.is_new(newest);
         let refused = self.pulls.failed.lock_or_reset("a pulled list of problems").take();
         Some(match (found, refused) {
             (_, Some(refused)) if nothing_new => Err(refused),

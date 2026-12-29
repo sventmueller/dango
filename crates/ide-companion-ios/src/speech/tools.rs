@@ -3,16 +3,21 @@
 //! explicit yes (R103).
 
 use ide_companion::deliver::Failure;
-use ide_companion::{Action, Source, Status, ThreadView};
+use ide_companion::spoken::takes_answer;
+use ide_companion::{ANSWERS_CHOICE, Action, Source, Status, ThreadView};
 use serde_json::{Value, json};
 
 use super::orders::{self, OrderAnswer};
+use super::reading::Reading;
 use super::realtime::Call;
 use crate::configure::{Wanted, configured};
-use crate::digest::{Page, short, speakable};
+use crate::digest::{Page, options, short};
 
 /// What the model hears while the app has no way to iCloud.
 pub(crate) const NO_ICLOUD: &str = "iCloud is not available";
+
+/// What the model hears of a step that only a hand on the screen may take.
+pub(crate) const ON_SCREEN: &str = "not possible by voice; the user does it on the screen";
 
 /// What a call gives back: the result for the model and the id of a command it wrote, which the Mac should take.
 #[derive(Debug)]
@@ -23,6 +28,8 @@ pub(crate) struct Outcome {
     pub(crate) carried: bool,
     /// Whether nothing is said or played about it.
     pub(crate) quiet: bool,
+    /// What a conversation with the hub gets besides, of which the model hears nothing.
+    pub(crate) brought: Option<Box<Brought>>,
 }
 
 impl Outcome {
@@ -32,12 +39,31 @@ impl Outcome {
             command: None,
             carried: false,
             quiet: false,
+            brought: None,
+        }
+    }
+
+    /// The app reads `reading` aloud, and the model says nothing.
+    pub(crate) fn reads(reading: Reading) -> Outcome {
+        Outcome {
+            quiet: true,
+            brought: Some(Box::new(Brought::Text(reading))),
+            ..Outcome::result(json!({"note": "The app reads it aloud now; say nothing."}))
         }
     }
 
     pub(crate) fn refused(why: &str) -> Outcome {
         Outcome::result(json!({ "error": why }))
     }
+}
+
+/// What a function of the hub brought.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) enum Brought {
+    /// The app reads it aloud next.
+    Text(Reading),
+    /// The hub answers this entry later.
+    Owed(u64),
 }
 
 /// What the app has to do for a call.
@@ -115,12 +141,12 @@ pub(crate) fn plan(call: &Call) -> Task {
         },
         ("answer_request", Some(session)) => RequestAnswer::asked(session, args),
         ("stop", Some(session)) => Task::Act(Action::Stop { session }),
+        ("configure_session", Some(_)) if text("mode").is_some() => Task::refused(ON_SCREEN),
         ("configure_session", Some(session)) => Task::Configure {
             session,
             wanted: Wanted {
                 model: text("model"),
                 effort: text("effort"),
-                mode: text("mode"),
             },
         },
         ("new_thread", _) => match text("workspace") {
@@ -165,34 +191,36 @@ impl RequestAnswer {
     pub(crate) fn action(self, view: Option<ThreadView>) -> Result<Action, Outcome> {
         let request = view.and_then(|view| view.requests.into_iter().find(|request| request.entry == self.entry));
         let request = request.ok_or_else(|| Outcome::refused("this request no longer waits"))?;
-        let choice = (request.choices.iter())
-            .find(|choice| choice.id == self.choice || choice.label.eq_ignore_ascii_case(&self.choice))
-            .ok_or_else(|| Outcome::refused("no such choice"))?;
-        if !speakable(choice) {
-            return Err(Outcome::refused(
-                "allowing always is not possible by voice; the user does it on the screen",
-            ));
+        let same = |label: &str| label.eq_ignore_ascii_case(&self.choice);
+        let offered = request
+            .choices
+            .iter()
+            .find(|choice| choice.id == self.choice || same(&choice.label));
+        let option = options(&request).find(|label| same(label)).map(str::to_owned);
+        let (choice, answers) = match (offered, option) {
+            (Some(choice), _) => (choice.id.clone(), Vec::new()),
+            (None, Some(label)) => (ANSWERS_CHOICE.to_owned(), vec![label]),
+            (None, None) => return Err(Outcome::refused("no such choice")),
+        };
+        if !takes_answer(&request, &choice, &answers) {
+            return Err(Outcome::refused(ON_SCREEN));
         }
         Ok(Action::Answer {
             session: self.session,
             entry: self.entry,
             token: request.token.clone(),
-            choice: choice.id.clone(),
+            choice,
             text: None,
-            answers: Vec::new(),
+            answers,
         })
     }
 }
 
-/// The actions that have thread `session` run with what is `wanted`, once the thread as it is now, `view`, offers it;
+/// The action that has thread `session` run with what is `wanted`, once the thread as it is now, `view`, offers it;
 /// otherwise what it offers.
-pub(crate) fn configure(view: Option<ThreadView>, session: String, wanted: &Wanted) -> Result<Vec<Action>, Outcome> {
+pub(crate) fn configure(view: Option<ThreadView>, session: String, wanted: &Wanted) -> Result<Action, Outcome> {
     let view = view.ok_or_else(|| Outcome::refused("no such thread, or iCloud could not be read"))?;
-    let actions = configured(&view, session, wanted).map_err(Outcome::result)?;
-    if actions.is_empty() {
-        return Err(Outcome::refused("nothing to change"));
-    }
-    Ok(actions)
+    configured(&view, session, wanted).map_err(Outcome::result)
 }
 
 /// What the model hears of a command that was sent under an id, or was not because of its error.
@@ -261,7 +289,7 @@ pub(crate) fn listing(found: Option<ide_companion::Snapshots>) -> Value {
     json!({ "macs": macs })
 }
 
-fn function(name: &str, description: &str, properties: Value, required: &[&str]) -> Value {
+pub(super) fn function(name: &str, description: &str, properties: Value, required: &[&str]) -> Value {
     json!({
         "type": "function",
         "name": name,
@@ -323,8 +351,9 @@ pub(crate) fn schema() -> Value {
         ),
         function(
             "answer_request",
-            "Answers a waiting request of an agent thread. Only after reading the choice out verbatim and hearing \
-             an explicit yes; otherwise it refuses.",
+            "Answers a waiting request of an agent thread with one of the choices read_thread names: an option of a \
+             question, a refusal, or leave given once to read a file. Everything else the user allows on the screen. \
+             Only after reading the choice out verbatim and hearing an explicit yes; otherwise it refuses.",
             json!({
                 "session": session,
                 "entry": {"type": "integer", "description": "The request's entry from read_thread."},
@@ -344,14 +373,13 @@ pub(crate) fn schema() -> Value {
         ),
         function(
             "configure_session",
-            "Chooses the model, the reasoning effort or the permission mode an agent thread runs with. Called with \
-             none of them, it lists those the thread offers and the ones it runs with. A mode only after naming it \
-             and the thread and hearing an explicit yes; otherwise it refuses.",
+            "Chooses the model or the reasoning effort an agent thread runs with. Called with neither, it lists those \
+             the thread offers and what it runs with. The permission mode is only read; the user changes it on the \
+             screen.",
             json!({
                 "session": session,
                 "model": {"type": "string", "description": "The id or label of an offered model."},
                 "effort": {"type": "string", "description": "The id or label of an offered effort."},
-                "mode": {"type": "string", "description": "The id or label of an offered, enabled permission mode."},
             }),
             &["session"],
         ),
@@ -375,7 +403,7 @@ pub(crate) fn schema() -> Value {
 
 #[cfg(test)]
 mod tests {
-    use ide_companion::{Choice, Request, RequestKind, Snapshots};
+    use ide_companion::{Asked, Choice, Offered, Request, RequestKind, Snapshots};
 
     use super::*;
 
@@ -441,6 +469,7 @@ mod tests {
                 takes_text: false,
                 declinable: false,
                 questions: Vec::new(),
+                reads: true,
             }],
             ..ThreadView::default()
         }
@@ -539,8 +568,50 @@ mod tests {
         assert_eq!(refused(answer(4, "p0"), None), "this request no longer waits");
         assert_eq!(refused(answer(5, "p0"), Some(view())), "this request no longer waits");
         assert_eq!(refused(answer(4, "p7"), Some(view())), "no such choice");
-        let always = refused(answer(4, "p1"), Some(view()));
-        assert!(always.as_str().unwrap().contains("not possible by voice"), "{always}");
+        assert_eq!(refused(answer(4, "p1"), Some(view())), ON_SCREEN, "for good");
+        let mut writes = view();
+        writes.requests[0].reads = false;
+        assert_eq!(
+            refused(answer(4, "p0"), Some(writes)),
+            ON_SCREEN,
+            "it would change something"
+        );
+    }
+
+    #[test]
+    fn a_question_is_answered_with_an_option_by_its_words() {
+        let mut asks = view();
+        let offered = |label: &str| Offered {
+            label: label.into(),
+            description: None,
+        };
+        asks.requests[0].kind = RequestKind::Question;
+        asks.requests[0].choices.clear();
+        asks.requests[0].questions = vec![Asked {
+            question: "Which database?".into(),
+            header: None,
+            options: vec![offered("Postgres"), offered("SQLite")],
+            multi: false,
+        }];
+        let Ok(Action::Answer { choice, answers, .. }) = answer(4, "postgres").action(Some(asks.clone())) else {
+            panic!("an answer");
+        };
+        assert_eq!(
+            (choice.as_str(), answers),
+            (ANSWERS_CHOICE, vec!["Postgres".to_owned()])
+        );
+        let free = answer(4, "Oracle").action(Some(asks)).unwrap_err();
+        assert_eq!(free.result["error"], "no such choice");
+    }
+
+    #[test]
+    fn a_permission_mode_is_not_switched_by_voice() {
+        for mode in ["plan", "bypassPermissions"] {
+            assert_eq!(
+                refusal("configure_session", json!({"session": "m-1", "mode": mode})),
+                ON_SCREEN
+            );
+        }
     }
 
     #[test]

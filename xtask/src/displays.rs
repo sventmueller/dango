@@ -34,7 +34,7 @@ impl Displays {
         let mode = CGDisplayCopyDisplayMode(CGMainDisplayID()).ok_or("the main display has no mode")?;
         let points = (CGDisplayMode::width(Some(&mode)), CGDisplayMode::height(Some(&mode)));
         let scale = (CGDisplayMode::pixel_width(Some(&mode)) / points.0.max(1)).max(1);
-        let user = active().into_iter().map(|id| CGDisplayBounds(id)).collect::<Vec<_>>();
+        let user = active().into_iter().map(CGDisplayBounds).collect::<Vec<_>>();
         let queue = DispatchQueue::new("selftest displays", None);
         let mut displays = Displays {
             made: Vec::new(),
@@ -142,7 +142,7 @@ pub(crate) fn outside(pid: u32, ids: &[u32]) -> Option<String> {
     let user: Vec<CGRect> = active()
         .into_iter()
         .filter(|id| !ids.contains(id))
-        .map(|id| CGDisplayBounds(id))
+        .map(CGDisplayBounds)
         .collect();
     let (frame, layer, title) = windows(pid)
         .into_iter()

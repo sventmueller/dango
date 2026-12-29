@@ -5,17 +5,23 @@
 //! 2. `calls` finds out who calls on what and has the user asked (`asking`) before the call runs;
 //! 3. `reading` with `past`, `threads`, `telling` and `effects` with `terminals` and `automations` carry out what the
 //!    server can by itself;
-//! 4. `errand` hands the rest to a client with windows, or tells the agent at once that none is there.
+//! 4. `code` asks the language servers, those of the app that has the project open or the server's own;
+//! 5. `errand` hands the rest to a client with windows, or tells the agent at once that none is there.
 
 mod asking;
 mod automations;
 mod calls;
+mod code;
+mod connectors;
 mod effects;
 mod errand;
+pub(crate) mod for_central;
 mod identity;
 mod listening;
+mod order_services;
 mod past;
 mod reading;
+mod servers;
 mod telling;
 mod terminals;
 mod threads;
@@ -34,7 +40,8 @@ use ide_wire::{Content, Refusal};
 
 use crate::hub::Hub;
 
-pub(crate) use identity::app_came;
+pub(crate) use crate::proven::is_proven;
+pub(crate) use identity::{app_came, reaches_central};
 
 use crate::tool_book::offered;
 pub use crate::tool_book::{COMMAND, folder};
@@ -53,6 +60,7 @@ pub fn start(hub: &Arc<Hub>, alone: bool) {
             ide_core::diag::report("writing the tool server's place", error);
         }
     }
+    code::start(hub, alone);
     hub.tool_server().listens.store(true, Ordering::Release);
     listening::start(hub);
 }
@@ -62,8 +70,8 @@ pub fn serve_agent(args: &[String]) -> std::io::Result<()> {
     ide_mcp::program::serve(args, &folder())
 }
 
-/// Answers `call` of a client with windows.
-pub(crate) fn answer(hub: &Arc<Hub>, call: Call) -> Result<Content, Refusal> {
+/// Answers `call` of the client with windows of connection `client`.
+pub(crate) fn answer(hub: &Arc<Hub>, client: u64, call: Call) -> Result<Content, Refusal> {
     match call {
         Call::Site {
             agent,
@@ -80,6 +88,7 @@ pub(crate) fn answer(hub: &Arc<Hub>, call: Call) -> Result<Content, Refusal> {
             files,
             errand,
         } => errand::upload(hub, &agent, &origin, &files, &errand).map_err(|why| Refusal::from(String::from(why)))?,
+        Call::LanguageServers { folder, runs } => code::of_app(hub, client, &folder, runs),
         Call::Forget {} => forget(hub).map_err(|error| Refusal::from(error.to_string()))?,
     }
     Content::of(&true).map_err(|error| Refusal::from(error.to_string()))
@@ -117,4 +126,4 @@ fn forget(hub: &Hub) -> std::io::Result<()> {
 }
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;

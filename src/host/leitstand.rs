@@ -113,6 +113,9 @@ impl ide_leitstand::WindowsHost for AppContext {
         {
             return;
         }
+        if self.central().keeps_quiet() {
+            return;
+        }
         let workspace = window.map_or_else(
             || ide_workspaces::windows::title(None, Some(root), t("Ohne Ordner")),
             |window| crate::window::workspaces::title_of(&window),

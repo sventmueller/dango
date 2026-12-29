@@ -27,6 +27,7 @@ fn only_commands_sent_around_or_before_the_launch_and_not_done_look_for_an_earli
             action: Action::Stop {
                 session: session.into(),
             },
+            spoken: false,
         };
         (command.record(), Some(command))
     };
@@ -65,6 +66,7 @@ mod carried {
             id: id.into(),
             sent,
             action,
+            spoken: false,
         }
     }
 

@@ -1,0 +1,4 @@
+[
+{"drafts":[{"id":"d","revision":1,"kind":"mail","state":"open","connection":"c","connection_name":"text","action":"n","action_title":"text","target":"text","to":["text"],"subject":"text","text":"text","arguments":{"cc":"text"},"takes_files":true,"attachments":[{"id":"f","name":"text","size":1}],"by_ai":true,"marks":{"private":true,"foreign":true},"note":"text","at":1},{"id":"d","revision":1,"kind":"message","state":"sending","connection":"c","connection_name":"text","action":"n","action_title":"text","target":"text","text":"text","at":1},{"id":"d","revision":1,"kind":"ticket","state":"sent","connection":"c","connection_name":"text","action":"n","action_title":"text","target":"text","subject":"text","text":"text","at":1},{"id":"d","revision":1,"kind":"unknown","state":"unclear","connection":"c","connection_name":"text","action":"n","action_title":"text","target":"text","text":"text","note":"text","at":1}]},
+{"drafts":[]}
+]

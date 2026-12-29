@@ -3,7 +3,7 @@
 //! and the quota book, all in the app's data
 //! folder and never in a repository. Everything here blocks and belongs on the disk lane.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::io::{self, Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
 
@@ -13,10 +13,43 @@ use ide_factory::quota::QuotaBook;
 use ide_factory::workflow::recurring::Schedule;
 use ide_factory::workflow::rules::Confirmations;
 use ide_factory::{OrderId, RestoreProblem, UnreadFile};
-use serde::Serialize;
 use serde::de::DeserializeOwned;
+use serde::{Deserialize, Serialize};
 
 use super::learned::Dates;
+
+/// The issues taken in as orders, by their page, kept per project on this Mac.
+#[derive(Debug, Default, Serialize, Deserialize)]
+struct Taken {
+    taken: BTreeSet<String>,
+}
+
+pub(super) fn taken_file(project: &Path) -> PathBuf {
+    project.join("intake.json")
+}
+
+/// The issues taken in before. A record that cannot be read is no empty one: every issue would become an order again.
+pub(super) fn load_taken(project: &Path) -> io::Result<BTreeSet<String>> {
+    match std::fs::read(taken_file(project)) {
+        Ok(bytes) => Ok(serde_json::from_slice::<Taken>(&bytes)?.taken),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(BTreeSet::new()),
+        Err(error) => Err(error),
+    }
+}
+
+pub(super) fn save_taken(project: &Path, taken: BTreeSet<String>) -> io::Result<()> {
+    let bytes = serde_json::to_vec_pretty(&Taken { taken }).map_err(io::Error::other)?;
+    write_atomically(&taken_file(project), &bytes)
+}
+
+/// Merge on the serial disk lane. Never write the stale snapshot from before the network read.
+pub(super) fn remember_taken(project: &Path, url: String) -> io::Result<()> {
+    let mut taken = load_taken(project)?;
+    if taken.insert(url) {
+        save_taken(project, taken)?;
+    }
+    Ok(())
+}
 
 /// The folder of everything the Leitstand keeps.
 pub(super) fn base() -> PathBuf {
@@ -84,7 +117,7 @@ pub(super) fn delete_order(project: &Path, order: &OrderId) -> io::Result<()> {
             && let ide_factory::event::Event::Created { options, .. } = &entry.event
             && let Some(issue) = options.issue.as_ref().filter(|issue| issue.release().is_some())
         {
-            super::intake::remember(project, issue.url.clone())?;
+            remember_taken(project, issue.url.clone())?;
         }
     }
     gone(std::fs::remove_file(log))?;

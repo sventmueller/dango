@@ -1,8 +1,10 @@
 //! When an automation is due, in the local time of the machine it runs on.
 
+#[cfg(feature = "server")]
 use ide_core::clock::{local_seconds, local_tm};
 use serde::{Deserialize, Serialize};
 
+#[cfg(feature = "server")]
 const MINUTE: u64 = 60;
 const DAY_MINUTES: u16 = 24 * 60;
 
@@ -79,6 +81,7 @@ impl Schedule {
         }
     }
 
+    #[cfg(feature = "server")]
     /// The first time after `after` it is due, both in seconds since 1970.
     pub fn next(&self, after: u64) -> Option<u64> {
         if !self.is_valid() {
@@ -115,6 +118,7 @@ impl Schedule {
 }
 
 /// How many days month `month` of `year` has, counted from 0 and on into the next year.
+#[cfg(feature = "server")]
 fn days_in(year: i32, month: i32) -> i32 {
     let year = year + month.div_euclid(12);
     match month.rem_euclid(12) {

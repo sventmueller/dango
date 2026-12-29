@@ -7,14 +7,12 @@ mod actions;
 mod calls;
 mod change;
 mod formatting;
-mod gather;
 mod look;
 mod moving;
 mod problems;
 mod ready;
 mod symbols;
 
-use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
@@ -22,6 +20,7 @@ use ide_agent_core::diagnostics::Diagnostic;
 use ide_agent_core::language::{
     self as agent, At, Call, Cancellation, Changed, Entry, LanguageError, LanguageTools, Location, Reply, Symbol, Type,
 };
+use ide_lsp::agent::{Lines, failed, hold, spot};
 use ide_lsp::lsp_types::{Position, Range, Uri, WorkspaceEdit};
 use ide_lsp::{Calls, Language, Server, Types, uri};
 use ide_ui_common::disk::RealPaths;
@@ -170,17 +169,7 @@ impl Inner {
     /// The running servers of `at`'s file in `state` and where the symbol is.
     fn found(self: &Arc<Self>, state: &LspState, at: &At, read: Option<&str>) -> Result<Found, LanguageError> {
         let open = self.open(state, &at.path, read)?;
-        let text = &open.text;
-        let line = at.line.saturating_sub(1);
-        let line_text = text
-            .lines()
-            .nth(usize::try_from(line).unwrap_or(usize::MAX))
-            .ok_or(LanguageError::NoSymbol)?;
-        let (start, end) = match &at.symbol {
-            Some(symbol) => agent::locate(line_text, symbol, at.occurrence).ok_or(LanguageError::NoSymbol)?,
-            None => (0, u32::try_from(line_text.encode_utf16().count()).unwrap_or(u32::MAX)),
-        };
-        let range = Range::new(Position::new(line, start), Position::new(line, end));
+        let range = spot(&open.text, at)?;
         let whole = self.whole(at.path.clone(), open);
         Ok(Found { range, ..whole })
     }
@@ -198,17 +187,6 @@ impl Inner {
             asked: Asked::now(),
         }
     }
-}
-
-/// Opens `uri` with `text`, its text on disk, on `server` where no editor holds it there; whether the server got the
-/// text only now.
-fn hold(server: &Server, uri: &Uri, language_id: &str, text: &str) -> bool {
-    // A file the servers hold without an editor catches up with the disk only after the watcher saw it, so a write just
-    // before would leave the answer computed for the old text.
-    if server.is_borrowed(uri) && server.text(uri).as_deref() != Some(text) {
-        server.close_borrowed(uri);
-    }
-    server.open_borrowed(uri, language_id, text)
 }
 
 /// A file open on its servers.
@@ -291,42 +269,21 @@ fn first_offering(
     Err(last.map_or(LanguageError::NoServer, |error| failed(&error)))
 }
 
-fn failed(error: &ide_lsp::Error) -> LanguageError {
-    match error {
-        ide_lsp::Error::Cancelled => LanguageError::Cancelled,
-        other => LanguageError::Failed(other.to_string()),
-    }
-}
-
-/// The texts the servers hold of the files looked up so far, by their names.
-type Texts = BTreeMap<String, Option<String>>;
-
 /// `links` as the agent reads them, each with its line where a server holds the file; on the main thread.
 fn places(paths: &Paths, servers: &[Server], links: Vec<(Uri, Position)>) -> Vec<Location> {
-    let mut texts = Texts::new();
+    let mut lines = Lines::new(servers);
     links
         .into_iter()
-        .filter_map(|(target, position)| place(paths, servers, &mut texts, &target, position))
+        .filter_map(|(target, position)| place(paths, &mut lines, &target, position))
         .collect()
 }
 
-/// `position` in `target` as the agent reads it, with its line where one of `servers` holds the file, which `texts`
-/// remembers; `None` where `target` is no file.
-fn place(paths: &Paths, servers: &[Server], texts: &mut Texts, target: &Uri, position: Position) -> Option<Location> {
-    let path = uri::to_path(target)?;
-    let text = texts
-        .entry(target.as_str().to_string())
-        .or_insert_with(|| servers.iter().find_map(|server| server.text(target)));
-    let line = text.as_deref().and_then(|text| {
-        text.lines()
-            .nth(usize::try_from(position.line).ok()?)
-            .map(str::to_string)
-    });
+/// `position` in `target` as the agent reads it, by its real path; `None` where `target` is no file.
+fn place(paths: &Paths, lines: &mut Lines<'_>, target: &Uri, position: Position) -> Option<Location> {
+    let named = lines.place(target, position)?;
     Some(Location {
-        path: paths.to_real(&path),
-        line: position.line.saturating_add(1),
-        utf16: position.character,
-        text: line,
+        path: paths.to_real(&named.path),
+        ..named
     })
 }
 

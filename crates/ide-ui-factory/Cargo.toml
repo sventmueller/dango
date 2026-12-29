@@ -11,6 +11,7 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
+ide-connectors.workspace = true
 ide-core.workspace = true
 ide-layout.workspace = true
 ide-factory.workspace = true

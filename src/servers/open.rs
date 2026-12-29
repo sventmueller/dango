@@ -8,7 +8,9 @@ use std::rc::Rc;
 use ide_remote::Target;
 use ide_ui_workspaces::browse::{Browse, FolderBrowser, Folders};
 use ide_wire::{Call, NewWorkspace, Reply, WorkspaceEntry};
+use objc2::Message;
 use objc2::rc::{Retained, Weak};
+use objc2_app_kit::NSWindow;
 use splat_i18n::t;
 
 use crate::server_workspaces::Failure;
@@ -37,10 +39,23 @@ pub(crate) fn create_in(controller: &WindowController, key: &str) {
     let picker = Rc::new(Picker {
         cx: Rc::downgrade(&cx),
         key: key.to_owned(),
-        owner: Weak::from(controller),
+        way: Way::Workspace(Weak::from(controller)),
     });
-    let shown = Rc::clone(&picker);
-    let title = splat_i18n::tf("Neuer Arbeitsbereich auf {}", &[key]);
+    show(&window, splat_i18n::tf("Neuer Arbeitsbereich auf {}", &[key]), picker);
+}
+
+/// Lets the user pick a folder of server `key` in a sheet of `window` and hands it on.
+pub(crate) fn pick_folder(cx: &Rc<AppContext>, window: &NSWindow, key: &str, then: Box<dyn Fn(PathBuf)>) {
+    let picker = Rc::new(Picker {
+        cx: Rc::downgrade(cx),
+        key: key.to_owned(),
+        way: Way::Folder(then),
+    });
+    show(window, splat_i18n::tf("Ordner auf {}", &[key]), picker);
+}
+
+fn show(window: &NSWindow, title: String, picker: Rc<Picker>) {
+    let (window, shown) = (window.retain(), Rc::clone(&picker));
     picker.load(
         None,
         Box::new(move |folders| {
@@ -56,7 +71,14 @@ pub(crate) fn create_in(controller: &WindowController, key: &str) {
 struct Picker {
     cx: std::rc::Weak<AppContext>,
     key: String,
-    owner: Weak<WindowController>,
+    way: Way,
+}
+
+/// What a folder is picked for.
+enum Way {
+    /// A workspace that the window shows then.
+    Workspace(Weak<WindowController>),
+    Folder(Box<dyn Fn(PathBuf)>),
 }
 
 impl Browse for Picker {
@@ -73,18 +95,26 @@ impl Browse for Picker {
 
     fn chosen(&self, folder: PathBuf, new: bool) {
         let Some(cx) = self.cx.upgrade() else { return };
+        let owner = match &self.way {
+            Way::Workspace(owner) => owner.clone(),
+            Way::Folder(then) => return then(folder),
+        };
         let new = NewWorkspace {
             folder,
             name: None,
             make_folder: new,
             trust: false,
         };
-        let (owner, key) = (self.owner.clone(), self.key.clone());
+        let key = self.key.clone();
         super::create(&cx, &self.key, new, move |_, entry| {
             if let Some(owner) = owner.load() {
                 open_entry(&owner, &key, &entry);
             }
         });
+    }
+
+    fn makes(&self) -> bool {
+        matches!(self.way, Way::Workspace(_))
     }
 
     fn closed(&self) {

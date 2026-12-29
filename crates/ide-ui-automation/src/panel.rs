@@ -2,7 +2,7 @@
 //! orders of its workflow file, read again every few seconds while the panel is in view.
 
 use std::cell::{Cell, OnceCell, RefCell};
-use std::rc::{self, Rc};
+use std::rc::Rc;
 use std::time::Duration;
 
 use ide_automations::Need;
@@ -24,11 +24,15 @@ use objc2_app_kit::{
 use objc2_foundation::{NSObjectNSDelayedPerforming, NSObjectProtocol, NSSize};
 use splat_i18n::{t, tf};
 
-use crate::host::{Answer, Place, State, changed, host};
+use crate::host::{Answer, Place, host, new_id};
 use crate::lines::{self, Line, Subject};
 use crate::model::Words;
+use crate::tab::OpenTabs;
+use crate::template_sheet::TemplateSheet;
 use crate::when;
 
+mod adding;
+mod consent;
 mod row;
 
 /// How often the list is read while the panel is in view, and while it is not, for the count of its symbol.
@@ -39,8 +43,9 @@ const AWAY: Duration = Duration::from_secs(60);
 const PROJECT_EVERY: u32 = 12;
 
 pub(crate) struct Ivars {
-    state: rc::Weak<State>,
+    tabs: Rc<OpenTabs>,
     window: Workspace,
+    template: RefCell<Option<Retained<TemplateSheet>>>,
     listed: RefCell<Option<AutomationList>>,
     project: RefCell<ProjectOrders>,
     problem: RefCell<Option<String>>,
@@ -84,6 +89,20 @@ define_class!(
             guarded((), || self.add());
         }
 
+        #[unsafe(method(ideAutomationTemplate:))]
+        fn template_action(&self, _sender: Option<&AnyObject>) {
+            guarded((), || self.add_from_template());
+        }
+
+        #[unsafe(method(ideAutomationAddMenu:))]
+        fn add_menu_action(&self, sender: Option<&AnyObject>) {
+            guarded((), || {
+                if let Some(button) = sender.and_then(|sender| sender.downcast_ref::<NSButton>()) {
+                    self.offer_ways(button);
+                }
+            });
+        }
+
         #[unsafe(method(ideAutomationPause:))]
         fn pause_action(&self, _sender: Option<&AnyObject>) {
             guarded((), || {
@@ -98,8 +117,7 @@ define_class!(
                 let place = build::place_of(sender);
                 let subject = place.and_then(|place| self.ivars().rows.borrow().get(place).map(|row| row.subject.clone()));
                 if let Some(Subject::Automation(id)) = subject {
-                    let on = ide_ui_settings::form::is_on(sender);
-                    self.change(Call::Switch { id, on });
+                    self.turn(id, ide_ui_settings::form::is_on(sender));
                 }
             });
         }
@@ -124,7 +142,7 @@ define_class!(
 
         #[unsafe(method(ideAutomationOrder:))]
         fn order_action(&self, sender: Option<&AnyObject>) {
-            guarded((), || crate::open_order(self.ivars().window, sender));
+            guarded((), || crate::orders::open_order(self.ivars().window, sender));
         }
 
         #[unsafe(method(ideAutomationSeen:))]
@@ -140,7 +158,16 @@ define_class!(
         fn run_action(&self, _sender: Option<&AnyObject>) {
             guarded((), || {
                 if let Some(Subject::Automation(id)) = self.chosen() {
-                    self.change(Call::Run { id, once: crate::new_id() });
+                    self.change(Call::Run { id, once: new_id(), dry: false });
+                }
+            });
+        }
+
+        #[unsafe(method(ideAutomationTrial:))]
+        fn trial_action(&self, _sender: Option<&AnyObject>) {
+            guarded((), || {
+                if let Some(Subject::Automation(id)) = self.chosen() {
+                    self.change(Call::Run { id, once: new_id(), dry: true });
                 }
             });
         }
@@ -159,6 +186,16 @@ define_class!(
             });
         }
 
+        #[unsafe(method(ideAutomationAgree:))]
+        fn agree_action(&self, sender: Option<&AnyObject>) {
+            guarded((), || self.ask_to_agree(sender));
+        }
+
+        #[unsafe(method(ideAutomationServices:))]
+        fn services_action(&self, _sender: Option<&AnyObject>) {
+            guarded((), || self.show_services());
+        }
+
         #[unsafe(method(ideAutomationAgain))]
         fn again_action(&self) {
             guarded((), || {
@@ -171,11 +208,12 @@ define_class!(
 );
 
 impl AutomationPanel {
-    pub(crate) fn new(state: &Rc<State>, window: Workspace) -> Retained<AutomationPanel> {
+    pub(crate) fn new(tabs: &Rc<OpenTabs>, window: Workspace) -> Retained<AutomationPanel> {
         let mtm = window.mtm();
         let ivars = Ivars {
-            state: Rc::downgrade(state),
+            tabs: tabs.clone(),
             window,
+            template: RefCell::default(),
             listed: RefCell::default(),
             project: RefCell::default(),
             problem: RefCell::default(),
@@ -188,6 +226,9 @@ impl AutomationPanel {
         let panel: Retained<AutomationPanel> = unsafe { msg_send![super(Self::alloc(mtm).set_ivars(ivars)), init] };
         let views = panel.build();
         let _ = panel.ivars().views.set(views);
+        let weak = Weak::from_retained(&panel);
+        tabs.shared
+            .follow(move || weak.load().map(|panel| panel.read_all()).is_some());
         panel
     }
 
@@ -212,7 +253,7 @@ impl AutomationPanel {
             "plus",
             t("Automation hinzufügen"),
             Some(me),
-            sel!(ideAutomationAdd:),
+            sel!(ideAutomationAddMenu:),
         );
         let header = header_of(mtm, &[&pause, &add]);
         let table = NSTableView::initWithFrame(NSTableView::alloc(mtm), ide_ui_common::panel::LIST_FRAME);
@@ -382,7 +423,7 @@ impl AutomationPanel {
                 *ivars.project.borrow_mut() = project;
                 self.draw();
             }
-            Answer::Run(_) | Answer::Runs(_) => {}
+            Answer::Run(_) | Answer::Runs(_) | Answer::Targets(_) => {}
         }
     }
 
@@ -392,9 +433,7 @@ impl AutomationPanel {
         self.ask(&place, call, |me, answer| match answer {
             Ok(answer) => {
                 me.heard(answer);
-                if let Some(state) = me.ivars().state.upgrade() {
-                    changed(&state);
-                }
+                me.ivars().tabs.shared.changed();
             }
             Err(why) => {
                 me.reload(me.views().and_then(|views| me.subject_at(views.table.selectedRow())));
@@ -498,26 +537,18 @@ impl AutomationPanel {
 
     fn add(&self) {
         let window = self.ivars().window;
-        if self.place().is_none() || self.ivars().listed.borrow().is_none() {
-            let why = self.ivars().problem.borrow().clone();
-            return self.tell(
-                t("Hier lässt sich noch keine Automation anlegen"),
-                why.as_deref().unwrap_or(t("Der Server ist nicht erreichbar.")),
-            );
+        if self.place_to_add().is_none() {
+            return;
         }
-        if let Some(state) = self.ivars().state.upgrade() {
-            crate::tab::add(&state, window);
-        }
+        crate::tab::add(&self.ivars().tabs, window);
     }
 
     /// Opens what the row `subject` leads to.
     fn open(&self, subject: &Subject) {
         let window = self.ivars().window;
         match subject {
-            Subject::Automation(id) => {
-                if let Some(state) = self.ivars().state.upgrade() {
-                    crate::tab::open(&state, window, id);
-                }
+            Subject::Automation(id) | Subject::Agree(id) => {
+                crate::tab::open(&self.ivars().tabs, window, id);
             }
             Subject::Need { automation, started } => self.open_need(automation, *started),
             Subject::Issue(url) => {
@@ -546,11 +577,11 @@ impl AutomationPanel {
                     let row = table.clickedRow();
                     let row = if row >= 0 { row } else { table.selectedRow() };
                     if row >= 0 {
-                        crate::choose_order(self, table, table.rectOfRow(row), run);
+                        crate::orders::choose_order(self, table, table.rectOfRow(row), run);
                         return true;
                     }
                 }
-                (run.orders.first()).is_some_and(|order| host().show_order(window.id(), &order.id))
+                (crate::orders::first_here(run)).is_some_and(|order| host().show_order(window.id(), &order.id))
                     || (run.tab.as_ref()).is_some_and(|tab| host().show_tab(window.id(), tab))
             }
             _ => false,
@@ -637,9 +668,15 @@ impl AutomationPanel {
         menu.setAutoenablesItems(false);
         match subject {
             Subject::Automation(id) => {
-                let running = (self.entry(&id).and_then(|entry| entry.last)).is_some_and(|run| run.is_running());
+                let entry = self.entry(&id);
+                let is_connected = (entry.as_ref())
+                    .is_some_and(|entry| matches!(entry.automation.work, ide_automations::Work::Connected(_)));
+                let running = (entry.and_then(|entry| entry.last)).is_some_and(|run| run.is_running());
                 add(t("Öffnen"), sel!(ideAutomationOpen:), true);
                 add(t("Jetzt ausführen"), sel!(ideAutomationRun:), !running);
+                if is_connected {
+                    add(t("Probelauf starten"), sel!(ideAutomationTrial:), !running);
+                }
                 menu.addItem(&separator(mtm));
                 add(t("Entfernen …"), sel!(ideAutomationRemove:), true);
             }
@@ -650,6 +687,13 @@ impl AutomationPanel {
                 // A question and changes to accept go once they are answered.
                 let settles = matches!(need, Some(Need::Question | Need::Acceptance));
                 add(t("Erledigt"), sel!(ideAutomationSeen:), !settles);
+                if need == Some(Need::SignIn) {
+                    add(t("Konnektoren öffnen …"), sel!(ideAutomationServices:), true);
+                }
+            }
+            Subject::Agree(_) => {
+                add(t("Öffnen"), sel!(ideAutomationOpen:), true);
+                add(t("Bestätigen …"), sel!(ideAutomationAgree:), true);
             }
             Subject::Issue(_) => {
                 add(t("Zur Umsetzung freigeben …"), sel!(ideAutomationOpen:), true);

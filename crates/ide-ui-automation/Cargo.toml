@@ -11,13 +11,16 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
+ide-agent.workspace = true
 ide-automations.workspace = true
+ide-connectors.workspace = true
 ide-core.workspace = true
 ide-layout.workspace = true
 ide-session.workspace = true
 ide-ui-common.workspace = true
 ide-ui-settings.workspace = true
 serde.workspace = true
+serde_json.workspace = true
 splat-i18n.workspace = true
 objc2 = { workspace = true, features = ["catch-all"] }
 objc2-app-kit.workspace = true

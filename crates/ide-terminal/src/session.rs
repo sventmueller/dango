@@ -429,7 +429,15 @@ impl Session {
     pub fn foreground(&self) -> Foreground {
         match &self.relayed {
             Some(relayed) => relayed.0.foreground(),
-            None => foreground::of_terminal(&self.master),
+            None => foreground::of_terminal(&self.master, ide_core::system::group_members),
+        }
+    }
+
+    /// [`Session::foreground`] from `processes`, a reading that several terminals share.
+    pub fn foreground_among(&self, processes: &ide_core::system::Processes) -> Foreground {
+        match &self.relayed {
+            Some(relayed) => relayed.0.foreground(),
+            None => foreground::of_terminal(&self.master, |group| processes.group_members(group)),
         }
     }
 

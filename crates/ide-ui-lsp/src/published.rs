@@ -8,7 +8,8 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 
-use ide_lsp::lsp_types::{Diagnostic, DiagnosticSeverity, NumberOrString};
+use ide_lsp::agent::diagnostic;
+use ide_lsp::lsp_types::Diagnostic;
 use ide_ui_common::disk::{asked_within, real_path};
 
 /// Told on any thread that what the servers published changed.
@@ -178,29 +179,7 @@ impl AgentDiagnostics {
     /// Notes `diagnostics` for `path`, a real path, as the agent's tools name files, which a server started in a linked
     /// folder does not.
     pub(crate) fn publish_as(&self, number: u64, path: &Path, source: u64, diagnostics: Arc<[Diagnostic]>) {
-        let converted = diagnostics
-            .iter()
-            .map(|d| {
-                let code = match &d.code {
-                    Some(NumberOrString::String(code)) => format!(" [{code}]"),
-                    Some(NumberOrString::Number(code)) => format!(" [{code}]"),
-                    None => String::new(),
-                };
-                agent::Diagnostic {
-                    path: path.to_path_buf(),
-                    line: d.range.start.line.saturating_add(1),
-                    column: d.range.start.character.saturating_add(1),
-                    severity: match d.severity {
-                        Some(DiagnosticSeverity::WARNING) => agent::Severity::Warning,
-                        Some(DiagnosticSeverity::INFORMATION) => agent::Severity::Info,
-                        Some(DiagnosticSeverity::HINT) => agent::Severity::Hint,
-                        _ => agent::Severity::Error,
-                    },
-                    message: format!("{}{code}", d.message),
-                    source: d.source.clone(),
-                }
-            })
-            .collect();
+        let converted = diagnostics.iter().map(|d| diagnostic(path, d)).collect();
         let mut published = self.published.lock_ignoring_poison();
         let ended = self
             .ended

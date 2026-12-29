@@ -24,20 +24,21 @@ limit = 31
 limit = 32
 
 [silent_branches]
-limit = 40
+limit = 41
+raised = "an issue without a release is a verdict, and the look at the issues keeps the error of a service itself"
 
 [state_lookups]
 limit = 2
 
 [string_errors]
-limit = 28
+limit = 26
 
 [swallowed_errors]
-limit = 71
+limit = 70
 
 [test_waits]
-limit = 596
-raised = "Claude's pinned adapter is tried against the real service, whose answer only the session tells"
+limit = 627
+raised = "limited sessions are tried with real processes, sockets and a model server, whose end no manual clock decides"
 
 [unsafe_blocks]
 limit = 185

@@ -260,7 +260,7 @@ fn dialled(machine: &Machine, settings: &NetworkSettings) -> Vec<String> {
 
 /// The name the resolver, which in a tailnet is Tailscale's, gives one of `addresses`; `None` where it does not within
 /// [`NAMING`]. Its own command is no help: the app for the Mac installs none by itself.
-fn tailnet_name(addresses: &[IpAddr]) -> Option<String> {
+pub(crate) fn tailnet_name(addresses: &[IpAddr]) -> Option<String> {
     let (named, names) = std::sync::mpsc::channel();
     for address in addresses.iter().copied() {
         let named = named.clone();

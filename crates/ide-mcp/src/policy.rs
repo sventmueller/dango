@@ -49,6 +49,8 @@ pub fn ask(group: Group, caller: Caller, own: bool) -> Ask {
         // Each site is asked for by itself.
         Group::Browser if caller == Caller::Thread => Ask::Never,
         Group::Browser => Ask::Once(Permit::Read),
+        // Its own table decides, by what an action does and who gets the text.
+        Group::Connectors => Ask::Never,
         Group::CodeChanges if at_home => Ask::Never,
         Group::CodeChanges | Group::Effects => Ask::EveryTime,
     }

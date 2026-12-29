@@ -86,7 +86,14 @@ pub(super) fn list(hub: &Hub, call: &Call, who: &Who, project: &Project) -> Resu
             }
             let titled = (resume.title.as_ref()).is_some_and(|title| title.to_lowercase().contains(&query));
             match passage(folder, resume, &query) {
-                Some(passage) => around_it = Some(passage),
+                Some(passage) => {
+                    let earlier = resume
+                        .thread
+                        .as_ref()
+                        .map_or(&*resume.session, |thread| thread.as_str());
+                    super::connectors::pass(hub, earlier, &who.key);
+                    around_it = Some(passage);
+                }
                 None if titled => {}
                 None => continue,
             }
@@ -157,6 +164,8 @@ pub(super) fn read(
         .find_map(|folder| Some((history::find_past_session(&index, &env, &folder, session)?, folder)));
     let (resume, folder) =
         found.ok_or("There is no thread with this id; list them with `workspaces` and `past_threads`.")?;
+    let earlier = resume.thread.as_ref().map_or(session, |thread| thread.as_str());
+    super::connectors::pass(hub, earlier, &who.key);
     let path = resume
         .transcript
         .ok_or("The agent of this earlier thread keeps no transcript that can be read here.")?;

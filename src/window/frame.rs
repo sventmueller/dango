@@ -13,6 +13,8 @@ use crate::util::ns;
 
 /// The name the window saved last is also kept under, for a folder without a name of its own.
 const LAST: &str = "ProjectWindow Last";
+/// The name the inspector of the central workspace is kept under, which begins shown, unlike that of a folder.
+const CENTRAL: &str = "ProjectWindow Central";
 /// How far a window that takes the last frame moves off a window already there.
 const CASCADE: f64 = 22.0;
 
@@ -56,6 +58,27 @@ struct Saved<'a> {
     /// Of the whole sidebar.
     sidebar_width: f64,
     inspector: (bool, f64),
+    central: bool,
+}
+
+/// Keeps whether an inspector shows and how wide it is, under `name`.
+fn save_inspector(name: &str, (shown, width): (bool, f64)) {
+    let defaults = NSUserDefaults::standardUserDefaults();
+    defaults.setBool_forKey(shown, &key("Inspector open", name));
+    defaults.setDouble_forKey(width, &key("Inspector", name));
+}
+
+/// Keeps the inspector of the central workspace, which every window shows alike.
+pub(super) fn save_central_inspector(inspector: (bool, f64)) {
+    save_inspector(CENTRAL, inspector);
+}
+
+/// Whether the inspector of the central workspace showed and how wide it was, zero where nothing was kept.
+pub(super) fn central_inspector() -> (bool, f64) {
+    let defaults = NSUserDefaults::standardUserDefaults();
+    let open = key("Inspector open", CENTRAL);
+    let shown = defaults.objectForKey(&open).is_none() || defaults.boolForKey(&open);
+    (shown, defaults.doubleForKey(&key("Inspector", CENTRAL)))
 }
 
 /// The values kept for the window of one folder.
@@ -117,10 +140,13 @@ impl Kept {
     /// Keeps `saved` for the folder and as the last window's.
     fn save(&self, saved: &Saved) {
         let defaults = NSUserDefaults::standardUserDefaults();
-        let (inspector_shown, inspector_width) = saved.inspector;
+        if saved.central {
+            save_central_inspector(saved.inspector);
+        }
         for name in [self.name.as_str(), LAST] {
-            defaults.setBool_forKey(inspector_shown, &key("Inspector open", name));
-            defaults.setDouble_forKey(inspector_width, &key("Inspector", name));
+            if !saved.central {
+                save_inspector(name, saved.inspector);
+            }
             saved.window.saveFrameUsingName(&ns(name));
             defaults.setDouble_forKey(saved.sidebar_width, &key("Sidebar", name));
             if let Some(panel) = saved.panel {
@@ -149,6 +175,7 @@ pub(super) fn save(controller: &WindowController) {
         panel: sidebar.picked_panel(),
         open: sidebar.panel_open(),
         collapsed: tab.sidebar_collapsed(),
+        central: controller.workspace().is_central(),
     });
 }
 

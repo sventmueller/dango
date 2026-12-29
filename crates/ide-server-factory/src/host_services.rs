@@ -11,9 +11,11 @@ use ide_ci::{Client, Error, HostRule, Network, Transport, Unsaved};
 use ide_core::explain::{Explain, Explained};
 use ide_factory::ids::BranchName;
 use ide_git::{Policy, Repository};
+use ide_leitstand::LimitedOrder;
 use ide_leitstand::model::detail::ForgeAccess;
 use ide_leitstand::wire::AccountLimit;
 use ide_session::accounts::{Chosen, Harness};
+use ide_session::turns::Turns;
 use ide_thread::ThreadId;
 use splat_i18n::t;
 
@@ -31,7 +33,12 @@ pub struct HostServices {
     rules: Rules,
     unsaved: Unsaved,
     accounts: Accounts,
+    keeps_codex_out: Box<dyn Fn() -> bool + Send + Sync>,
+    limited: Box<Limited>,
 }
+
+/// Runs the agent of an order in bounds the hub draws.
+type Limited = dyn Fn(LimitedOrder) -> Result<Arc<dyn Turns>, Explained> + Send + Sync;
 
 /// Reads the user's CI host rules as the hub holds them now.
 type Rules = Box<dyn Fn() -> Vec<HostRule> + Send + Sync>;
@@ -52,7 +59,8 @@ impl HostServices {
         let unsaved = hub.unsaved_tokens();
         let (filled, hub) = (Arc::clone(&login), Arc::downgrade(hub));
         let ruling = Weak::clone(&hub);
-        let (choosing, switching) = (Weak::clone(&hub), Weak::clone(&hub));
+        let (choosing, switching, keeping) = (Weak::clone(&hub), Weak::clone(&hub), Weak::clone(&hub));
+        let limiting = Weak::clone(&hub);
         let started = std::thread::Builder::new()
             .name("factory-environment".into())
             .spawn(move || capture(&hub, &filled));
@@ -70,6 +78,11 @@ impl HostServices {
                 chosen: Box::new(move |harness| choosing.upgrade()?.agent_account(harness)),
                 reached: Box::new(move |limit| switching.upgrade()?.limit_reached(limit)),
             },
+            keeps_codex_out: Box::new(move || keeping.upgrade().is_some_and(|hub| hub.keeps_codex_out())),
+            limited: Box::new(move |order| {
+                let hub = limiting.upgrade().ok_or_else(ide_leitstand::nowhere)?;
+                hub.limited_turns(order)
+            }),
         }
     }
 
@@ -127,6 +140,10 @@ impl ide_leitstand::LoginHost for HostServices {
     }
 
     fn agent_account(&self, harness: Harness) -> Result<Option<Chosen>, Explained> {
+        if harness == Harness::Codex && (self.keeps_codex_out)() {
+            let why = t("Aufträge mit Codex ruhen auf diesem Server, solange er Zugänge oder Schlüssel speichert.");
+            return Err(Explained(why.to_owned()));
+        }
         Ok((self.accounts.chosen)(harness))
     }
 
@@ -215,6 +232,12 @@ impl ide_leitstand::ForgeHost for HostServices {
                 None
             }
         }
+    }
+}
+
+impl ide_leitstand::LimitedHost for HostServices {
+    fn limited_turns(&self, order: LimitedOrder) -> Result<Arc<dyn Turns>, Explained> {
+        (self.limited)(order)
     }
 }
 

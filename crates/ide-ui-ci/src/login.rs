@@ -316,7 +316,7 @@ impl CiPanel {
                     ide_ui_common::util::main_soon(move || open_url(&url));
                     oauth::callback_code(
                         &listener,
-                        &pkce.state,
+                        pkce.state(),
                         oauth::CALLBACK_TIMEOUT,
                         &|| waiting.stopped(),
                         &page,

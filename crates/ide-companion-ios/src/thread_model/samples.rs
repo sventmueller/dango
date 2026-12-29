@@ -32,6 +32,7 @@ pub(super) fn request(entry: u64, kind: RequestKind) -> Request {
         questions: Vec::new(),
         token: format!("token-{entry}"),
         declinable: true,
+        reads: false,
     }
 }
 

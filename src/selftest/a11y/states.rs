@@ -399,6 +399,15 @@ fn settings_general(root: PathBuf) {
 
 fn settings_terminal(root: PathBuf) {
     walk("the terminal settings miss nothing");
+    select_settings_tab(ide_ui_settings::probe::CONNECTORS_TAB);
+    settled(root, settings_connectors);
+}
+
+fn settings_connectors(root: PathBuf) {
+    walk("the page of connectors misses nothing");
+    if let Some(window) = ide_ui_settings::probe::window() {
+        crate::selftest::snapshot(&window, &format!("{}-connectors", name()));
+    }
     select_settings_tab(ide_ui_settings::probe::EDITOR_TAB);
     settled(root, settings_editor);
 }

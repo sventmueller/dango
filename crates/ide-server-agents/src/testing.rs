@@ -91,6 +91,7 @@ pub fn caller(client: u64) -> Caller {
         client,
         actor: local(),
         here: true,
+        proven: true,
     }
 }
 

@@ -178,3 +178,33 @@ fn a_folder_with_orders_stays_when_its_window_closes() {
         "closing a window pauses no order (stage 4), so its folder stays for the iPhone"
     );
 }
+
+#[test]
+fn what_only_a_client_says_is_not_written_and_a_change_put_off_is_kept() {
+    let dir = ide_core::testing::Scratch::new("tabs-unchanged");
+    let file = dir.path().join("server-state.json");
+    let tabs = Tabs::default();
+    tabs.keep_in(file.clone());
+    let mut reported = report(
+        "/w/app",
+        vec![reported_tab("a1", Kind::Agent, Backing::Agent("conv".into()))],
+    );
+    tabs.report(1, reported.clone());
+    std::fs::remove_file(&file).unwrap();
+    reported.workspaces[0].unsaved.clear();
+    tabs.report(1, reported);
+    assert_eq!(
+        tabs.unsaved(Path::new("/w/app")),
+        Some(Vec::new()),
+        "the clients see it"
+    );
+    assert!(!file.exists(), "the file would say the same");
+
+    let number = tabs.kept().sessions + 5;
+    tabs.numbered(number);
+    tabs.flush();
+    let again = Tabs::default();
+    again.keep_in(file);
+    assert!(again.kept().sessions >= number);
+    assert_eq!(again.kept().workspaces.len(), 1);
+}

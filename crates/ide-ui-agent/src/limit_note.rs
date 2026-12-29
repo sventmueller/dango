@@ -1,5 +1,5 @@
 //! The note above the composer once the plan of the session's account is used up, with the way to hand the thread over
-//! to another agent, and the one that this was done (E584).
+//! to another agent, and the ones that this was done or still waits (E584).
 
 use objc2::rc::Retained;
 use objc2::runtime::AnyObject;
@@ -18,6 +18,8 @@ pub(crate) enum Note {
     Limit,
     /// The thread went to the agent of that name.
     HandedTo(String),
+    /// The agent that takes a thread over does not begin yet, for this reason.
+    Awaits(String),
 }
 
 pub(crate) struct LimitNote {
@@ -70,6 +72,7 @@ impl LimitNote {
             let (symbol, text) = match note {
                 Note::Limit => (LIMIT_SYMBOL, limit_text().to_owned()),
                 Note::HandedTo(agent) => ("arrow.right.arrow.left", tf("An {} weitergegeben", &[agent])),
+                Note::Awaits(why) => ("hourglass", why.clone()),
             };
             if self.label.stringValue().to_string() != text {
                 self.label.setStringValue(&ide_ui_common::util::ns(&text));

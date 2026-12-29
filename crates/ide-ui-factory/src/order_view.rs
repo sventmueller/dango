@@ -75,6 +75,18 @@ impl OrderTab {
         divide(mtm, body);
         let ages = timeline(mtm, body, detail);
         divide(mtm, body);
+        if let Some(services) = detail.services() {
+            let title = if services.elsewhere.is_some() {
+                t("Herkunft")
+            } else {
+                t("Aus verbundenen Diensten gelesen")
+            };
+            section(mtm, body, title);
+            for line in services.lines() {
+                body.addArrangedSubview(&ui::text(mtm, &line, WIDTH));
+            }
+            divide(mtm, body);
+        }
         report(self, body, detail);
         if let Some(why) = detail.unread_diff() {
             divide(mtm, body);

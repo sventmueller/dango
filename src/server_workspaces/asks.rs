@@ -44,14 +44,25 @@ pub(crate) fn ask_on(
     call: Call,
     then: impl FnOnce(&Rc<AppContext>, Result<Reply, Failure>) + 'static,
 ) {
+    ask_patiently(cx, server, call, CALL, then);
+}
+
+/// [`ask_on`] for a call the server may take `patience` for, as it waits for somebody else.
+pub(crate) fn ask_patiently(
+    cx: &AppContext,
+    server: Option<String>,
+    call: Call,
+    patience: Duration,
+    then: impl FnOnce(&Rc<AppContext>, Result<Reply, Failure>) + 'static,
+) {
     let id = cx.server_asks().wait(Box::new(then));
     if server.is_none() {
         crate::server_link::needed(cx);
     }
-    send(cx.back(), server, id, call, Instant::now() + WAIT);
+    send(cx.back(), server, id, (call, patience), Instant::now() + WAIT);
 }
 
-fn send(back: Back, server: Option<String>, id: u64, call: Call, deadline: Instant) {
+fn send(back: Back, server: Option<String>, id: u64, (call, patience): (Call, Duration), deadline: Instant) {
     let again = back.clone();
     back.with(move |cx| {
         if server.is_none() && super::keeps_none(cx) {
@@ -59,7 +70,7 @@ fn send(back: Back, server: Option<String>, id: u64, call: Call, deadline: Insta
         }
         if let Some(client) = client_of(cx, server.as_deref()) {
             return crate::server_link::off_main(move || {
-                let answer = answer(client.call(call, CALL));
+                let answer = answer(client.call(call, patience));
                 ide_core::main_thread::main_soon(move || {
                     again.with(|cx| answered(cx, id, answer));
                 });
@@ -71,7 +82,7 @@ fn send(back: Back, server: Option<String>, id: u64, call: Call, deadline: Insta
         if Instant::now() >= deadline {
             return answered(cx, id, Err(Failure::Unreachable));
         }
-        ide_core::main_thread::main_after(RETRY, move || send(again, server, id, call, deadline));
+        ide_core::main_thread::main_after(RETRY, move || send(again, server, id, (call, patience), deadline));
     });
 }
 

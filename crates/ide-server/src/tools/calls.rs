@@ -5,13 +5,17 @@ use std::sync::Arc;
 
 use ide_agent_core::language::Cancellation;
 use ide_companion::Kind;
+use ide_connectors::rights::Role;
 use ide_mcp::catalog::{Group, Tool};
 use ide_mcp::link::{Hello, Outcome, Reason};
 use ide_mcp::policy::{self, Ask, Caller, Permit};
 use ide_server_cloud::{catalogue, snapshot};
 use serde_json::Value;
 
-use super::{allow, asking, effects, errand, permits, reading, taken_back, telling, threads, words};
+use super::{
+    allow, asking, code, connectors, effects, errand, order_services, permits, reading, taken_back, telling, threads,
+    words,
+};
 use crate::hub::Hub;
 use crate::sessions::{self, Agent};
 use crate::tabs::{Tab, Workspace};
@@ -134,8 +138,11 @@ fn gone() -> Reason {
     "There is no such open workspace; list them with `workspaces`.".into()
 }
 
-/// The innermost open project that holds `folder`.
+/// The innermost open project that holds `folder`; none holds the one the server keeps for itself.
 fn around(hub: &Hub, folder: &Path) -> Option<Project> {
+    if hub.tabs().is_apart(folder) {
+        return None;
+    }
     (projects(hub).into_iter())
         .filter(|project| folder.starts_with(real(&project.folder)))
         .max_by_key(|project| project.folder.components().count())
@@ -145,10 +152,11 @@ fn real(folder: &Path) -> PathBuf {
     folder.canonicalize().unwrap_or_else(|_| folder.to_path_buf())
 }
 
-fn who(hub: &Hub, call: &Call, agents: &[Agent]) -> Result<Who, Reason> {
-    match &call.hello.thread {
+/// Who greeted with `hello`, one outside as started by `starter`.
+pub(super) fn who(hub: &Hub, hello: &Hello, starter: &str, agents: &[Agent]) -> Result<Who, Reason> {
+    match &hello.thread {
         Some(id) => inside(hub, id, agents),
-        None => outside(hub, call),
+        None => outside(hub, hello, starter),
     }
 }
 
@@ -169,6 +177,9 @@ fn inside(hub: &Hub, id: &str, agents: &[Agent]) -> Result<Who, Reason> {
     };
     let home = home.ok_or("The user does not trust this folder.")?;
     let tab = shown.map(|(_, tab)| tab);
+    let role = role(hub, agent.map(|agent| agent.id), tab.as_ref());
+    let opened_elsewhere = |tab: &Tab| tab.opened_by.as_ref().is_some_and(|by| by.linked_server().is_some());
+    let is_guest = tab.as_ref().is_some_and(opened_elsewhere) || crate::linked::is_from_elsewhere(hub, id);
     let titles = [
         agent.map(|agent| agent.thread.title().to_owned()),
         tab.as_ref().map(|tab| tab.title.clone()),
@@ -176,6 +187,7 @@ fn inside(hub: &Hub, id: &str, agents: &[Agent]) -> Result<Who, Reason> {
     ];
     Ok(Who {
         caller: Caller::Thread,
+        role,
         key: id.to_owned(),
         name: (titles.into_iter().flatten())
             .find(|title| !title.is_empty())
@@ -187,11 +199,21 @@ fn inside(hub: &Hub, id: &str, agents: &[Agent]) -> Result<Who, Reason> {
             .filter(|tab| !tab.is_empty())
             .unwrap_or_else(|| id.to_owned()),
         led: tab.is_some_and(|tab| tab.opened_by.is_some_and(|by| by.leader().is_some())),
+        is_guest,
     })
 }
 
-fn outside(hub: &Hub, call: &Call) -> Result<Who, Reason> {
-    let hello = &call.hello;
+/// What the agent of `session`, shown in `tab`, is to the connectors: one that works on an automation, or was started by
+/// one that does, is no thread the user follows.
+fn role(hub: &Hub, session: Option<u64>, tab: Option<&Tab>) -> Role {
+    let leader = tab.and_then(|tab| tab.opened_by.as_ref()?.leader().map(str::to_owned));
+    let automations = hub.automations().state();
+    let runs = (automations.working.iter())
+        .any(|working| Some(working.session) == session || leader.as_deref() == Some(working.tab.as_str()));
+    if runs { Role::Automation } else { Role::Thread }
+}
+
+fn outside(hub: &Hub, hello: &Hello, starter: &str) -> Result<Who, Reason> {
     let client = hello.client.clone().unwrap_or_default();
     let folder = real(&hello.folder);
     let home = around(hub, &folder).ok_or_else(|| {
@@ -202,9 +224,10 @@ fn outside(hub: &Hub, call: &Call) -> Result<Who, Reason> {
         )
     })?;
     let harness = (ide_mcp::harness::Harness::ALL.into_iter()).find(|harness| harness.id() == client);
-    let key = format!("outside {client} {} {}", call.starter, home.folder.display());
+    let key = format!("outside {client} {starter} {}", home.folder.display());
     Ok(Who {
         caller: Caller::Outside,
+        role: Role::Outside,
         name: harness.map_or(client, |harness| harness.name().to_owned()),
         leader: key.clone(),
         key,
@@ -212,6 +235,7 @@ fn outside(hub: &Hub, call: &Call) -> Result<Who, Reason> {
         home,
         session: None,
         led: false,
+        is_guest: false,
     })
 }
 
@@ -260,10 +284,14 @@ pub(super) fn carry_out(hub: &Arc<Hub>, call: &Call) -> Outcome {
 
 fn decide(hub: &Arc<Hub>, call: &Call) -> Result<Outcome, Reason> {
     let agents = running(hub)?;
-    let who = who(hub, call, &agents)?;
+    let who = who(hub, &call.hello, &call.starter, &agents)?;
+    if who.is_guest && matches!(call.tool.group, Group::Connectors | Group::Agents) {
+        return Err("This thread works for another server, so it may use no connectors and no other agents.".into());
+    }
     let project = about(hub, call, &who, &agents)?;
     // Whoever asks the user first for what nobody can carry out wastes the answer.
-    let needs_app = errand::needs_app(call.tool.group) || reading::needs_app(hub, call, &agents);
+    let needs_app =
+        (errand::needs_app(call.tool.group) && !code::reads(call.tool)) || reading::needs_app(hub, call, &agents);
     if needs_app {
         errand::app(hub, &project).ok_or_else(|| errand::missing(call.tool.group))?;
     }
@@ -274,7 +302,9 @@ fn decide(hub: &Arc<Hub>, call: &Call) -> Result<Outcome, Reason> {
     };
     match policy::ask(call.call.tool.group, who.caller, own) {
         Ask::Never => {}
-        Ask::Once(permit) if permits().allows(&project.folder, permit) => {}
+        // The user is asked about the whole of such an order anyway.
+        Ask::Once(_) if order_services::asks(call.call) => {}
+        Ask::Once(permit) if !who.is_guest && permits().allows(&project.folder, permit) => {}
         Ask::Once(permit) => allow_for_good(hub, call.call, (&who, &project), permit)?,
         Ask::EveryTime => call.seen = effects::agree(hub, call.call, &who, &project)?,
     }
@@ -289,7 +319,8 @@ pub(super) struct Asked<'a> {
 }
 
 fn allow_for_good(hub: &Hub, call: &Call, (who, project): (&Who, &Project), permit: Permit) -> Result<(), Reason> {
-    let question = words::once(permit, who, project);
+    let mut question = words::once(permit, who, project);
+    question.always = question.always.filter(|_| !who.is_guest);
     let since = taken_back(hub);
     if asking::ask(hub, (who, project), call.tool.name, question, &call.cancel)? == asking::Agreed::Always {
         allow(hub, since, |permits| permits.allow(&project.folder, permit));
@@ -304,6 +335,8 @@ fn run(hub: &Arc<Hub>, asked: &Asked<'_>, who: &Who, project: &Project) -> Resul
         Group::Notify => telling::run(hub, asked.call, who).map(Outcome::text),
         Group::Agents => threads::run(hub, asked.call, who, project).map(Outcome::text),
         Group::Effects => effects::run(hub, asked, who, project).map(Outcome::text),
+        Group::Connectors => connectors::run(hub, asked.call, who),
+        Group::Code if code::reads(asked.call.tool) => code::run(hub, asked.call, who, project),
         Group::Show | Group::Code | Group::CodeChanges | Group::Browser | Group::Running => {
             errand::carry(hub, asked.call, who, project)
         }

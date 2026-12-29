@@ -16,6 +16,7 @@ use ide_thread::ThreadId;
 use ide_wire::{Refusal, refusal};
 use splat_i18n::t;
 
+use super::distant;
 use crate::automation_book::{Automations, RunId};
 use crate::hub::Hub;
 use crate::tabs::place::{self, Place};
@@ -45,7 +46,13 @@ fn factory_work(title: String, work: Work) -> Option<AutomationWork> {
         Work::Issues { most } => Some(AutomationWork::Issues {
             most: most.clamp(1, MOST_ISSUES),
         }),
-        Work::Script { .. } | Work::Prompt { .. } | Work::Unknown => None,
+        Work::Script { .. }
+        | Work::Prompt { .. }
+        | Work::Connected(_)
+        | Work::Distant(_)
+        | Work::Reminder { .. }
+        | Work::Brief(_)
+        | Work::Unknown => None,
     }
 }
 
@@ -82,6 +89,7 @@ pub(super) fn run(hub: &Hub, run: &RunId, place: &Place, title: String, work: Wo
             let orders = orders.into_iter().map(|made| RunOrder {
                 id: made.id.0,
                 title: made.title,
+                server: None,
             });
             let automations = hub.automations();
             (automations.state().book).made(&run.automation, run.started, orders.collect());
@@ -164,6 +172,7 @@ pub(super) fn look(hub: &Hub, automations: &Automations) {
         state.orders_due = Some(Instant::now() + AGAIN);
         state.book.with_orders()
     };
+    let open = open.into_iter().filter(|(_, _, run)| !distant::is_distant(run));
     for (automation, workspace, run) in open {
         let Some(root) = hub.tabs().find(&workspace).map(|workspace| workspace.folder) else {
             continue;
@@ -266,6 +275,7 @@ mod tests {
             orders: vec![RunOrder {
                 id: "o-1".into(),
                 title: "Tidy".into(),
+                server: None,
             }],
             ..Run::started(1)
         };

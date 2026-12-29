@@ -1,0 +1,41 @@
+//! Work with connected services, which is of a kind an older side leaves alone; only a server that has it is asked for a
+//! trial or gets an agreement.
+
+use super::Tie;
+
+pub(super) const ADDED: &[(&str, &str, Tie)] = &[
+    ("Connected", "agent", Tie::Skippable),
+    ("Connected", "kind", Tie::Skippable),
+    ("Connected", "model", Tie::Skippable),
+    ("Connected", "sources", Tie::Skippable),
+    ("Connected", "steps", Tie::Skippable),
+    ("Connected", "text", Tie::Skippable),
+    ("ListedAutomation", "waits", Tie::Skippable),
+    ("ListedAutomation", "mark", Tie::Skippable),
+    ("enum Call", "agree", Tie::Skippable),
+    ("agree", "id", Tie::Skippable),
+    ("agree", "mark", Tie::Skippable),
+    ("Run", "steps", Tie::Skippable),
+    ("Run", "trial", Tie::Skippable),
+    ("SentStep", "action", Tie::Skippable),
+    ("SentStep", "connection", Tie::Skippable),
+    ("SentStep", "sent", Tie::Skippable),
+    ("SentStep", "text", Tie::Skippable),
+    ("SentStep", "why", Tie::Skippable),
+    ("Source", "action", Tie::Skippable),
+    ("Source", "arguments", Tie::Skippable),
+    ("Source", "connection", Tie::Skippable),
+    ("Source", "news", Tie::Skippable),
+    ("Step", "action", Tie::Skippable),
+    ("Step", "always", Tie::Skippable),
+    ("Step", "arguments", Tie::Skippable),
+    ("Step", "connection", Tie::Skippable),
+    ("Step", "text", Tie::Skippable),
+    ("enum Need", "sign_in", Tie::Skippable),
+    ("enum Need", "unclear", Tie::Skippable),
+    ("enum Sent", "done", Tie::Skippable),
+    ("enum Sent", "failed", Tie::Skippable),
+    ("enum Sent", "shown", Tie::Skippable),
+    ("enum Sent", "unclear", Tie::Skippable),
+    ("run", "dry", Tie::Skippable),
+];

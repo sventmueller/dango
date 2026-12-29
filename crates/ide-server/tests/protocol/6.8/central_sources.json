@@ -1,0 +1,4 @@
+[
+{"connections":{"show":"only","connections":["c"]},"choices":[{"connection":"c","name":"text","visible":true}],"folders":[{"folder":"/w"},{"folder":"/w","refused":"text"}],"days":90},
+{"connections":{"show":"all","except":["c"]},"choices":[],"folders":[],"days":30}
+]

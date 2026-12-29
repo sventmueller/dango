@@ -42,7 +42,7 @@ pub(crate) fn answer(work: &Work, factory: &Slot, call: WorkspaceCall, from: &As
             }
             Err(refusal) => refused(refusal),
         },
-        WorkspaceCall::Browse { folder } => browse(&ide_core::paths::home(), folder.as_deref()),
+        WorkspaceCall::Browse { folder } => browse(work.tabs(), &ide_core::paths::home(), folder.as_deref()),
     }
 }
 

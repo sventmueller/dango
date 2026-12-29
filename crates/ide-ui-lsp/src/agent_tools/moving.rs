@@ -12,11 +12,11 @@ use ide_project::open_files::rebased;
 use ide_ui_common::util::spawn_with;
 
 use super::change::{Change, touched, unsaved};
-use super::gather::Gather;
 use super::{Inner, ready};
 use crate::LspState;
 use crate::file_rename::{check, conflict, merge, running};
 use crate::held::commands::Asked;
+use ide_lsp::agent::Gather;
 
 /// One move of an agent.
 struct Moving {

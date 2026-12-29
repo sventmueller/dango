@@ -118,6 +118,7 @@ mod tests {
             action: Action::Watch {
                 sessions: sessions.iter().map(|s| (*s).to_owned()).collect(),
             },
+            spoken: false,
         }
     }
 

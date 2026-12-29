@@ -130,6 +130,11 @@ fn chosen(tabs: &Tabs, agent: &str) -> AgentChoice {
     with_mode(user, remembered_mode(tabs, agent))
 }
 
+/// The mode new sessions of `agent` begin in; none where that is the agent's own to say.
+pub(crate) fn mode_of(tabs: &Tabs, agent: &str) -> Option<String> {
+    chosen(tabs, agent).mode
+}
+
 fn with_mode(choice: AgentChoice, mode: Option<String>) -> AgentChoice {
     AgentChoice {
         mode: mode.or(choice.mode),

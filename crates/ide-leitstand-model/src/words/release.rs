@@ -1,9 +1,32 @@
 //! The words of releases of issues (E600) and of what an automation got (E598, E601).
 
 use ide_factory::release::{IssueRelease, NotReleased, ReleaseHow};
+use ide_factory::{Condition, Order, OrderId, Station};
 use splat_i18n::{t, tf};
 
-use crate::automation::{NoOrder, ReleaseRefusal};
+use crate::automation::{NoOrder, OrderStanding, OrderState, ReleaseRefusal};
+use crate::words;
+
+impl OrderState {
+    pub fn of(order: &Order) -> OrderState {
+        OrderState {
+            id: order.id().clone(),
+            title: order.title().to_string(),
+            standing: OrderStanding::of(order),
+            reason: words::order_condition(order),
+        }
+    }
+
+    /// The state of an order that is made but has not reached its factory yet.
+    pub fn arriving(id: &OrderId, title: &str) -> OrderState {
+        OrderState {
+            id: id.clone(),
+            title: title.to_string(),
+            standing: OrderStanding::Working,
+            reason: words::condition(Station::Intake, &Condition::Running),
+        }
+    }
+}
 
 /// Why an issue waits for the user's click.
 pub fn not_released(why: NotReleased) -> &'static str {

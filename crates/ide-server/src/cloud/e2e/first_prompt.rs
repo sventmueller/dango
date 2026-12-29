@@ -53,6 +53,7 @@ impl World {
             id: id.to_owned(),
             sent: self.now(),
             action: new_thread(&shown, prompt),
+            spoken: false,
         }
     }
 
@@ -79,6 +80,7 @@ impl World {
                 key: Some(&command.id),
                 actor: ide_thread::actor::Actor::of(ide_thread::actor::PHONE),
                 sent: Some(command.sent),
+                spoken: false,
             },
         };
         assert_eq!(agent_with(hub, &identity, &agents, new), Handled::Done);

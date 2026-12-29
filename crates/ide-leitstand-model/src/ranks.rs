@@ -3,9 +3,11 @@
 
 use ide_factory::models::Catalog;
 use ide_factory::routing::{Agent, Capabilities, RankEntry};
+use ide_factory::services::limited_agent;
 use ide_factory::station::Role;
 use splat_i18n::{t, tf};
 
+use super::services::agent_title;
 use super::words;
 
 pub fn agent_name(agent: &Agent) -> String {
@@ -15,7 +17,7 @@ pub fn agent_name(agent: &Agent) -> String {
         Agent::OpenCode => "OpenCode".into(),
         Agent::Antigravity => "Antigravity".into(),
         Agent::Own => t("Eigener Agent").into(),
-        Agent::Acp(name) => name.clone(),
+        Agent::Acp(name) => limited_agent(agent).map_or_else(|| name.clone(), agent_title),
     }
 }
 

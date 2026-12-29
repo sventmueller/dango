@@ -2,31 +2,40 @@
 //! workspace and what waits for the user, and the tab that sets one up and shows its runs. The server runs them; this
 //! crate asks it through the app, its [`Host`].
 
+pub mod arguments;
+mod commands;
+pub mod draft;
 pub mod host;
 pub mod lines;
 pub mod model;
+pub mod needs;
+mod orders;
 mod panel;
 #[cfg(feature = "selftest")]
 pub mod probe;
+pub mod services;
+mod shared;
+mod state;
+mod switch;
 mod tab;
-mod when;
+mod template_sheet;
+pub mod when;
 
 use std::rc::Rc;
 
 use ide_ui_common::workspace_host::Workspace;
-use objc2_foundation::NSUUID;
+use objc2::MainThreadMarker;
+use objc2::rc::Retained;
+use objc2_app_kit::NSMenuItem;
 
-pub use host::{Answer, Host, OpenHost, Place, ServerHost, State, Then, install};
-pub use tab::{KeptAutomation, kept_tab, reopen};
-
-fn new_id() -> String {
-    NSUUID::UUID().UUIDString().to_string()
-}
+pub use host::{Answer, Host, OpenHost, Place, ServerHost, ServicesAnswer, ServicesHost, ServicesThen, Then, install};
+pub use state::State;
+pub use tab::KeptAutomation;
 
 /// The window shows a folder: its panel lists the automations of the folder's workspace.
 pub fn attach(state: &Rc<State>, window: Workspace) {
     window_closed(state, window);
-    let panel = panel::AutomationPanel::new(state, window);
+    let panel = panel::AutomationPanel::new(&state.tabs, window);
     state.panels.insert(state.panels.next_id(), panel.clone());
     panel.show_in(window);
     panel.read();
@@ -34,56 +43,33 @@ pub fn attach(state: &Rc<State>, window: Workspace) {
 
 /// The window shows its Automation panel: it reads the server's list anew.
 pub fn shown(state: &State, window: Workspace) {
-    if let Some(panel) = host::of(state, window) {
+    if let Some(panel) = state.panel_of(window) {
         panel.read();
     }
 }
 
 /// The window's folder closes: its panel stops reading and goes.
 pub fn window_closed(state: &State, window: Workspace) {
-    if let Some(panel) = host::of(state, window) {
+    if let Some(panel) = state.panel_of(window) {
         panel.stop();
     }
     state.panels.detach(window);
 }
 
-fn choose_order(
-    target: &objc2::runtime::AnyObject,
-    view: &objc2_app_kit::NSView,
-    rect: objc2_foundation::NSRect,
-    run: &ide_automations::Run,
-) {
-    use objc2::MainThreadOnly;
-    let menu = objc2_app_kit::NSMenu::new(view.mtm());
-    add_orders(target, &menu, run);
-    let y = if view.isFlipped() {
-        rect.origin.y + rect.size.height
-    } else {
-        rect.origin.y
-    };
-    menu.popUpMenuPositioningItem_atLocation_inView(None, objc2_foundation::NSPoint::new(rect.origin.x, y), Some(view));
+/// What the layout keeps of the tab with `key`; none for a new automation nobody saved.
+pub fn kept_tab(state: &State, key: &str) -> Option<KeptAutomation> {
+    state.tabs.kept(key)
 }
 
-/// Each entry keeps the order id it was built for even if the next poll changes the list.
-fn add_orders(target: &objc2::runtime::AnyObject, menu: &objc2_app_kit::NSMenu, run: &ide_automations::Run) {
-    use ide_ui_common::util::{item, ns, set_target};
-    use objc2::MainThreadOnly;
-    let mtm = menu.mtm();
-    for order in &run.orders {
-        let entry = item(mtm, &order.title, Some(objc2::sel!(ideAutomationOrder:)), "");
-        // SAFETY: Each menu item retains the NSString that open_order reads back.
-        unsafe { entry.setRepresentedObject(Some(&ns(&order.id))) };
-        set_target(&entry, target);
-        menu.addItem(&entry);
-    }
+/// Opens the tab of `kept` that came back with the layout; whether it opened.
+pub fn reopen(state: &State, window: Workspace, kept: &KeptAutomation) -> bool {
+    tab::open(&state.tabs, window, &kept.automation)
 }
 
-fn open_order(window: Workspace, sender: Option<&objc2::runtime::AnyObject>) {
-    if let Some(entry) = sender.and_then(|s| s.downcast_ref::<objc2_app_kit::NSMenuItem>())
-        && let Some(id) = entry
-            .representedObject()
-            .and_then(|s| s.downcast::<objc2_foundation::NSString>().ok())
-    {
-        host::host().show_order(window.id(), &id.to_string());
-    }
+/// "Neue Automation aus Vorlage …" for the File menu.
+pub fn file_items(mtm: MainThreadMarker, state: &Rc<State>) -> Vec<Retained<NSMenuItem>> {
+    let target = state
+        .commands
+        .get_or_init(|| commands::Commands::new(mtm, state).into_super());
+    commands::items(mtm, target)
 }

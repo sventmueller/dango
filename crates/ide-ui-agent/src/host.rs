@@ -108,6 +108,19 @@ pub trait SessionEventsHost {
     fn tool_ended(&self, workspace: WorkspaceId, cwd: &Path);
     /// Tells the user who looks elsewhere that the tab `key` of `workspace` finished or waits, as a notification.
     fn post_notice(&self, workspace: WorkspaceId, key: &str, title: &str, body: &str);
+    /// The new thread `to` of `workspace` takes over from the thread `from`, with whatever content stands in it. It gets
+    /// nothing of that before `then` heard on the main thread that the app keeps what is private there; after a failure
+    /// it is asked again.
+    fn handed_over(
+        &self,
+        workspace: WorkspaceId,
+        from: &ide_thread::ThreadId,
+        to: &ide_thread::ThreadId,
+        then: PassedOn,
+    ) {
+        let _ = (workspace, from, to);
+        then(Ok(()));
+    }
     /// The open editor of `path` takes what changed on disk.
     fn reread_file(&self, path: &Path);
     /// The thread of `tab` changed, or the tab closed, which the app may show elsewhere, such as on the iPhone.
@@ -131,6 +144,9 @@ pub trait ViewsHost {
         done(Err(std::io::ErrorKind::Unsupported.into()));
     }
 }
+
+/// Hears whether what is private in a thread counts for the one that takes it over too.
+pub type PassedOn = Box<dyn FnOnce(Result<(), ide_core::explain::Explained>)>;
 
 /// Hears whether a file was made.
 pub type Made = Box<dyn FnOnce(std::io::Result<()>)>;

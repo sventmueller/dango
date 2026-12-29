@@ -5,7 +5,7 @@ use serde::{Deserialize, Serialize};
 use crate::{Automation, Run};
 
 /// What a client asks of a server's automations. Each answers [`AutomationList`], but [`Call::Output`] a [`Run`],
-/// [`Call::Runs`] a [`RunList`] and [`Call::Project`] and [`Call::Release`] a [`ProjectOrders`].
+/// [`Call::Runs`] a [`RunList`], [`Call::Targets`] a [`Targets`] and [`Call::Project`] and [`Call::Release`] a [`ProjectOrders`].
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "method", content = "params", rename_all = "snake_case")]
 pub enum Call {
@@ -13,6 +13,12 @@ pub enum Call {
     /// Adds the automation or takes it in place of the one with its id.
     Set {
         automation: Automation,
+    },
+    /// The user agrees to the automation as it was listed with `mark`; refused where anything it stands for has changed
+    /// since.
+    Agree {
+        id: String,
+        mark: String,
     },
     /// Forgets it; what runs of it runs on.
     Remove {
@@ -26,6 +32,9 @@ pub enum Call {
     Run {
         id: String,
         once: String,
+        /// A trial: what its steps would send is shown and not sent, and no entry counts as dealt with.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        dry: bool,
     },
     /// Its last run, or the one that began at `started`, with all of the output that was kept.
     Output {
@@ -57,6 +66,28 @@ pub enum Call {
         url: String,
         hash: String,
     },
+    /// The projects of other servers that take work orders from this one, answered with [`Targets`].
+    Targets {},
+}
+
+/// Where an automation can make orders beyond its own server.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Targets {
+    pub targets: Vec<Target>,
+    /// The names of the connected servers that could not be asked now.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub away: Vec<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Target {
+    pub server: String,
+    pub server_name: String,
+    pub project: String,
+    pub project_name: String,
+    /// Whether the orders begin there without the user being asked.
+    #[serde(default)]
+    pub unasked: bool,
 }
 
 /// The recurring orders and the waiting issues of a project, as its Software Factory has them.
@@ -122,6 +153,9 @@ pub struct RunList {
 pub struct PromptAgent {
     pub id: String,
     pub name: String,
+    /// The permission mode its next thread begins in, the last one picked; none where that is the agent's own to say.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mode: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -139,6 +173,13 @@ pub struct ListedAutomation {
     /// Its runs that want something of the user, the latest first, each with the end of its output alone.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub needs: Vec<Run>,
+    /// Whether it does nothing until the user agrees to it as it is now, by setting it once more in the app.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub waits: bool,
+    /// Where it waits so, the mark of all that agreeing would hold for now, its model's address, accounts and actions
+    /// among it, which [`Call::Agree`] hands back; none where the server cannot tell.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mark: Option<String>,
 }
 
 impl Call {
@@ -148,6 +189,7 @@ impl Call {
             Call::Run { once, .. } => Some(once),
             Call::List {}
             | Call::Set { .. }
+            | Call::Agree { .. }
             | Call::Remove { .. }
             | Call::Switch { .. }
             | Call::Output { .. }
@@ -155,7 +197,8 @@ impl Call {
             | Call::Pause { .. }
             | Call::Seen { .. }
             | Call::Project { .. }
-            | Call::Release { .. } => None,
+            | Call::Release { .. }
+            | Call::Targets {} => None,
         }
     }
 }

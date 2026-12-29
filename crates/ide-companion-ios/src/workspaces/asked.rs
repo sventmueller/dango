@@ -1,8 +1,14 @@
 //! What the screens opened from the list ask it later, when it may know more than when they opened.
 
+use objc2::DefinedClass;
 use objc2::rc::Weak;
 
+use ide_central::wire::EntryPlace;
+use objc2_ui_kit::UINavigationController;
+
 use super::WorkspacesController;
+use crate::hub::Opens;
+use crate::hub_model::place::{Leads, leads};
 use crate::sessions::Servers;
 use crate::settings::AccountSource;
 
@@ -12,6 +18,11 @@ pub(super) struct Asked(Weak<WorkspacesController>);
 impl WorkspacesController {
     pub(super) fn asked(&self) -> Asked {
         Asked(Weak::from(self))
+    }
+
+    /// What the central workspace opens its entries with.
+    pub(crate) fn opens(&self) -> Box<dyn Opens> {
+        Box::new(self.asked())
     }
 }
 
@@ -32,5 +43,18 @@ impl AccountSource for Asked {
 
     fn demo(&self) -> bool {
         self.0.load().is_some_and(|list| list.demo())
+    }
+}
+
+impl Opens for Asked {
+    fn open(&self, place: &EntryPlace, prefix: &str, onto: &UINavigationController) -> bool {
+        let Some(list) = self.0.load() else { return false };
+        let source = list.ivars().shown.borrow().clone();
+        match leads(place, prefix, &*source) {
+            Some(Leads::Session(workspace, session)) => list.reveal_on(onto, &workspace, Some(&session.id)),
+            Some(Leads::Workspace(workspace)) => list.reveal_on(onto, &workspace, None),
+            Some(Leads::Card(_)) | None => return false,
+        }
+        true
     }
 }

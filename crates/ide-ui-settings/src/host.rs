@@ -11,10 +11,13 @@ use ide_factory::models::Catalog;
 use ide_factory::routing::Agent;
 use ide_factory::workflow::UserDefaults;
 use ide_keymap::Keymap;
+use ide_peering::wire::{CentralPlace, CentralStep, ServerGrant};
 use ide_terminal_config::Chord;
-use objc2_app_kit::NSEvent;
+use objc2::rc::Retained;
+use objc2_app_kit::{NSEvent, NSView};
 
 use crate::model::kept::Answer;
+use crate::model::links::{Introduction, Place};
 use crate::model::server::ServerView;
 use crate::model::sync::Status;
 use crate::state::State;
@@ -34,6 +37,34 @@ pub trait PartsHost {
     /// The dictations and the keys of their providers.
     #[cfg(feature = "dictation")]
     fn dictation(&self) -> Rc<ide_ui_dictation::State>;
+}
+
+/// A page of the settings that another crate builds and reads anew whenever it comes into view.
+pub trait OutsidePage {
+    fn view(&self) -> Retained<NSView>;
+    /// Turns the page to the added server `server`, none for this Mac's; a page of this Mac's server alone stays.
+    fn show_server(&self, server: Option<&str>) {
+        let _ = server;
+    }
+    /// Turns the page to the models of `server`, none for this Mac's, where it lists any.
+    fn show_models(&self, server: Option<&str>) {
+        self.show_server(server);
+    }
+}
+
+/// The page of the services the servers connect.
+pub trait ConnectorsHost {
+    fn connectors(&self, mtm: objc2::MainThreadMarker) -> Box<dyn OutsidePage>;
+}
+
+/// The page of the workspace that looks into every project.
+pub trait CentralHost {
+    fn central(&self, mtm: objc2::MainThreadMarker) -> Box<dyn OutsidePage>;
+}
+
+/// The page of what the central workspace reads of this Mac.
+pub trait MacSourcesHost {
+    fn mac_sources(&self, mtm: objc2::MainThreadMarker) -> Box<dyn OutsidePage>;
 }
 
 /// What the General and Terminal tabs change beyond the settings file.
@@ -109,6 +140,26 @@ pub trait KeptHost {
     /// Opens a terminal on `server` that runs `line`, which signs in to a new account.
     fn sign_in_on(&self, server: &str, line: &str);
 }
+
+/// The servers that are connected with each other, each asked where the app is signed in at it.
+pub trait LinksHost {
+    /// Asks every server which others it is connected with; this Mac's first.
+    fn read_links(&self, then: Box<dyn FnOnce(Vec<Place>)>);
+    /// Makes two servers known to each other, or neither.
+    fn introduce_servers(&self, introduction: Introduction, then: Told);
+    /// What `server` may do at `place` from now on.
+    fn allow_server(&self, place: Option<&str>, server: &str, allowed: Vec<ServerGrant>, then: Told);
+    /// Disconnects at each of `ends`, a place and the server it forgets; one of them is enough to part the two.
+    fn part_servers(&self, ends: Vec<(Option<String>, String)>, then: Told);
+    /// Has the server at `place` do `step` with its central workspace.
+    fn central_step(&self, place: Option<&str>, step: CentralStep, then: ToldPlace);
+}
+
+/// Takes how the central workspace of a server stands now, on the main thread.
+pub type ToldPlace = Box<dyn FnOnce(Result<CentralPlace, ide_core::explain::Explained>)>;
+
+/// Takes what became of a change, on the main thread.
+pub type Told = Box<dyn FnOnce(Result<(), ide_core::explain::Explained>)>;
 
 /// The settings sync between the user's Macs, which the General tab switches.
 pub trait SyncHost {
@@ -188,10 +239,14 @@ pub trait DictationHost {
 pub trait Host:
     StateHost
     + PartsHost
+    + ConnectorsHost
+    + CentralHost
+    + MacSourcesHost
     + GeneralHost
     + ShortcutsHost
     + ServerHost
     + KeptHost
+    + LinksHost
     + SyncHost
     + AgentsHost
     + CiHost
@@ -204,10 +259,14 @@ pub trait Host:
 impl<T> Host for T where
     T: StateHost
         + PartsHost
+        + ConnectorsHost
+        + CentralHost
+        + MacSourcesHost
         + GeneralHost
         + ShortcutsHost
         + ServerHost
         + KeptHost
+        + LinksHost
         + SyncHost
         + AgentsHost
         + CiHost
@@ -221,10 +280,14 @@ impl<T> Host for T where
 pub trait Host:
     StateHost
     + PartsHost
+    + ConnectorsHost
+    + CentralHost
+    + MacSourcesHost
     + GeneralHost
     + ShortcutsHost
     + ServerHost
     + KeptHost
+    + LinksHost
     + SyncHost
     + AgentsHost
     + CiHost
@@ -236,10 +299,14 @@ pub trait Host:
 impl<T> Host for T where
     T: StateHost
         + PartsHost
+        + ConnectorsHost
+        + CentralHost
+        + MacSourcesHost
         + GeneralHost
         + ShortcutsHost
         + ServerHost
         + KeptHost
+        + LinksHost
         + SyncHost
         + AgentsHost
         + CiHost

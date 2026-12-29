@@ -6,7 +6,7 @@
 #![forbid(unsafe_code)]
 
 use std::fmt::{self, Write as _};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use ide_core::json::{As, Keep, Outcome, named_field};
 use ide_factory::options::NewOrder;
@@ -181,6 +181,14 @@ pub enum Call {
         work: AutomationWork,
         once: String,
     },
+    /// Makes the order another server asks for, which names that server and its id of the order; the one it made for the
+    /// same id before where there is one. Only the server itself calls this. Answers [`Made`].
+    OrderFrom {
+        #[serde(rename = "folder")]
+        root: PathBuf,
+        order: Box<ide_factory::options::NewOrder>,
+        once: String,
+    },
     /// Where the orders stand; answers `Option<Vec<OrderState>>`, `None` while the folder has no factory. An order
     /// that was deleted, or refused as it came in, is left out.
     OrderStates {
@@ -241,6 +249,50 @@ impl Call {
         name.0
     }
 
+    /// The folder the call is about; `None` for one about none.
+    pub fn folder(&self) -> Option<&Path> {
+        match self {
+            Call::Attach(root)
+            | Call::TrustChanged(root)
+            | Call::Panel(root)
+            | Call::Board(root)
+            | Call::Fleet(root)
+            | Call::Metrics(root)
+            | Call::Has(root)
+            | Call::Notices(root)
+            | Call::DraftContext(root)
+            | Call::Drafts(root)
+            | Call::DraftId(root)
+            | Call::Setup(root)
+            | Call::TrySetup(root)
+            | Call::ConfirmSetup(root)
+            | Call::ReloadRules(root)
+            | Call::Activity(root)
+            | Call::WorkingIn(root)
+            | Call::Recurring(root)
+            | Call::Detail { root, .. }
+            | Call::ReviewFiles { root, .. }
+            | Call::New { root, .. }
+            | Call::Command { root, .. }
+            | Call::CheckIssue { root, .. }
+            | Call::Spec { root, .. }
+            | Call::Worktree { root, .. }
+            | Call::OrderSession { root, .. }
+            | Call::SaveDraft { root, .. }
+            | Call::KeepFile { root, .. }
+            | Call::DiscardDraft { root, .. }
+            | Call::StartDraft { root, .. }
+            | Call::ChooseSetup { root, .. }
+            | Call::AutomationWork { root, .. }
+            | Call::OrderFrom { root, .. }
+            | Call::OrderStates { root, .. }
+            | Call::WaitingIssues { root, .. }
+            | Call::ReleaseIssue { root, .. } => Some(root),
+            Call::StartUserSession { launch, .. } => Some(&launch.folder),
+            Call::Settings { .. } | Call::StopTurn { .. } | Call::Running | Call::Tab { .. } => None,
+        }
+    }
+
     /// The client's id of the call, under which the server runs it at most once; `None` for one that may come twice.
     pub fn once(&self) -> Option<&str> {
         match self {
@@ -249,6 +301,7 @@ impl Call {
             | Call::StartDraft { once, .. }
             | Call::StopTurn { once, .. }
             | Call::AutomationWork { once, .. }
+            | Call::OrderFrom { once, .. }
             | Call::ReleaseIssue { once, .. }
             | Call::StartUserSession { once, .. } => Some(once),
             Call::Attach(_)

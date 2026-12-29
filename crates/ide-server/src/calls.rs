@@ -2,7 +2,9 @@
 //! a handler, which matches its subject's calls without a default.
 
 use ide_session::{Command, HandleCall};
-use ide_wire::capability::{ACCOUNTS, AUTOMATIONS, CI, ORDERS, PHONE, TOOLS, WINDOW};
+use ide_wire::capability::{
+    ACCOUNTS, AUTOMATIONS, CENTRAL, CI, CONNECTORS, MAC_SOURCES, ORDERS, PHONE, SERVERS, TOOLS, WINDOW,
+};
 use ide_wire::session::Verb;
 use ide_wire::{Call, Content, Earlier, Hello, KnownTab, NewTab, NewWorkspace, Refusal, TerminalSpec, refusal};
 
@@ -126,6 +128,10 @@ pub(crate) enum AddonCall {
     Orders(Content),
     Accounts(Content),
     Automations(Content),
+    Connectors(Content),
+    Central(Content),
+    Servers(Content),
+    MacSources(Content),
     Tools(Content),
     /// To one the server does not have, by its name.
     Unknown(String),
@@ -234,6 +240,10 @@ impl Subject {
                 AddonCall::Window(_)
                 | AddonCall::Ci(_)
                 | AddonCall::Accounts(_)
+                | AddonCall::Connectors(_)
+                | AddonCall::Central(_)
+                | AddonCall::Servers(_)
+                | AddonCall::MacSources(_)
                 | AddonCall::Tools(_)
                 | AddonCall::Unknown(_) => false,
             },
@@ -304,6 +314,10 @@ impl AddonCall {
             ORDERS => AddonCall::Orders(call),
             ACCOUNTS => AddonCall::Accounts(call),
             AUTOMATIONS => AddonCall::Automations(call),
+            CONNECTORS => AddonCall::Connectors(call),
+            CENTRAL => AddonCall::Central(call),
+            SERVERS => AddonCall::Servers(call),
+            MAC_SOURCES => AddonCall::MacSources(call),
             TOOLS => AddonCall::Tools(call),
             _ => AddonCall::Unknown(addon),
         }

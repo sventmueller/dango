@@ -21,6 +21,8 @@ fn services(env: Option<Vec<(String, String)>>) -> HostServices {
             chosen: Box::new(|_| None),
             reached: Box::new(|_| None),
         },
+        keeps_codex_out: Box::new(|| false),
+        limited: Box::new(|_| Err(ide_leitstand::nowhere())),
     }
 }
 
@@ -32,6 +34,16 @@ fn git_waits_for_the_login_environment_and_agents_keep_their_own_sign_in() {
     let ready = services(Some(vec![("PATH".into(), "/usr/bin:/bin".into())]));
     assert!(ready.git().is_some());
     assert!(matches!(ready.agent_account(Harness::Claude), Ok(None)));
+}
+
+#[test]
+fn codex_alone_gets_no_order_while_this_machine_keeps_sign_ins_in_files() {
+    let services = HostServices {
+        keeps_codex_out: Box::new(|| true),
+        ..services(None)
+    };
+    assert!(services.agent_account(Harness::Codex).is_err());
+    assert!(matches!(services.agent_account(Harness::Claude), Ok(None)));
 }
 
 #[test]

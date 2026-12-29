@@ -7,12 +7,17 @@ use std::time::{Duration, Instant};
 
 use splat_i18n::t;
 
-use super::realtime::{self, Call, Event};
+use super::reading::Decision;
+use super::realtime::{self, Call, Event, Room};
 use super::state::Phase;
 use super::tools::Outcome;
 use crate::consent::{self, Consent, Verdict};
 use crate::cost::Usage;
 use crate::speech_check::{Heard, Sound};
+
+mod hub;
+
+use self::hub::Desk;
 
 /// Quiet this long ends the conversation, since every minute costs.
 const SILENCE: Duration = Duration::from_secs(120);
@@ -57,6 +62,10 @@ pub(crate) enum Step {
     Show(Phase),
     /// Carries the call out and hands its outcome to [`Conversation::answered`].
     Run(Call),
+    /// Has what the user decided carried out and hands back with [`Conversation::carried_out`] what became of it.
+    Decide(Decision),
+    /// Hands [`Conversation::looked`] what came into the hub after entry `0`.
+    Look(u64),
     /// Looks after a while whether the Mac took the command of this id.
     Watch(String),
     /// Comes back with [`Conversation::due`] after this time.
@@ -80,6 +89,12 @@ pub(crate) enum Timer {
     Answer,
     /// The conversation may have been quiet for too long.
     Quiet,
+    /// Something to read waited long enough for a sound to end.
+    Reading,
+    /// The user had long enough to decide on reading number `0`.
+    Undecided(u64),
+    /// The hub may have an answer.
+    Follow,
 }
 
 /// How far the connection came.
@@ -140,6 +155,10 @@ enum After {
 pub(crate) struct Conversation {
     connection: Connection,
     answer: Answer,
+    /// The id of the response being written.
+    response: Option<String>,
+    /// The user cut in on a reading the server has not begun, which can only be stopped by its id.
+    cut_reading: bool,
     /// The functions still running.
     calls: usize,
     /// What follows once they ended.
@@ -155,14 +174,19 @@ pub(crate) struct Conversation {
     consent: Consent,
     /// Calls the user said yes to, waiting for the transcript of what they said since, which may take it back.
     awaiting: Vec<Call>,
+    /// What a conversation with the hub holds besides.
+    hub: Option<Desk>,
     steps: Vec<Step>,
 }
 
 impl Conversation {
-    pub(crate) fn new(now: Instant) -> Conversation {
+    pub(crate) fn new(now: Instant, room: Room) -> Conversation {
         Conversation {
+            hub: (room == Room::Hub).then(Desk::default),
             connection: Connection::Connecting,
             answer: Answer::None,
+            response: None,
+            cut_reading: false,
             calls: 0,
             after: After::Nothing,
             heard: Heard::default(),
@@ -192,7 +216,10 @@ impl Conversation {
             return;
         }
         match event {
-            Event::Created => self.send(realtime::configure(language)),
+            Event::Created => {
+                let room = if self.hub.is_some() { Room::Hub } else { Room::App };
+                self.send(realtime::configure(language, room));
+            }
             Event::Updated => self.configured(),
             Event::SpeechStarted => self.sound_began(speaker),
             Event::SpeechStopped => self.sound_ended(speaker),
@@ -201,15 +228,30 @@ impl Conversation {
                 self.later(PATIENCE, Timer::Transcript(item));
             }
             Event::Transcribed { item, text } => self.transcribed(&item, text, speaker, now),
-            Event::ResponseStarted => self.answer.started(),
+            Event::ResponseStarted(id) => {
+                self.answer.started();
+                let was_read = std::mem::take(&mut self.cut_reading);
+                if was_read && self.answer == Answer::CutOff {
+                    self.send(realtime::cancel(Some(&id)));
+                }
+                self.response = Some(id);
+            }
             Event::Audio { item, samples } => self.speak(item, &samples, speaker, now),
+            Event::Spoken(text) => self.spoken(text),
             Event::ResponseDone {
                 calls,
                 usage,
                 cancelled,
+                whole,
             } => {
                 self.usage.add(usage);
-                self.done(calls, cancelled, speaker, now);
+                self.response = None;
+                self.cut_reading = false;
+                if self.reads() {
+                    self.read_out(whole, speaker, now);
+                } else {
+                    self.done(calls, cancelled, speaker, now);
+                }
             }
             Event::Error { answer, code, message } => self.refused(answer, &code, message, speaker),
             Event::Other => {}
@@ -238,14 +280,20 @@ impl Conversation {
                     self.carry_on(speaker);
                 }
             }
-            Timer::Awaiting => self.refuse_awaiting(UNHEARD, speaker),
+            Timer::Awaiting => {
+                self.refuse_awaiting(UNHEARD, speaker);
+                self.undecided(speaker);
+            }
             Timer::Answer => {
                 if self.tell_when_done && !self.busy() {
                     self.create();
                 }
             }
+            Timer::Reading => self.read_next(true, speaker),
+            Timer::Undecided(reading) => self.let_go(reading, speaker),
+            Timer::Follow => self.follow(now),
             Timer::Quiet => {
-                let busy = self.calls > 0 || self.heard.speaking() || speaker.playing();
+                let busy = self.is_owed(now) || self.calls > 0 || self.heard.speaking() || speaker.playing();
                 if !busy && now.duration_since(self.last) >= SILENCE {
                     self.end(Phase::Ended, "");
                 } else {
@@ -260,6 +308,9 @@ impl Conversation {
             return;
         }
         self.send(realtime::output(call, &outcome.result));
+        if let Some(brought) = outcome.brought {
+            self.take_in(*brought);
+        }
         let after = match outcome.command {
             Some(command) => {
                 self.steps.push(Step::Watch(command));
@@ -284,6 +335,7 @@ impl Conversation {
             }
             After::Nothing => self.show(Phase::Listening),
         }
+        self.read_next(false, speaker);
     }
 
     pub(crate) fn mac_refused(&mut self, why: &str) {
@@ -309,10 +361,12 @@ impl Conversation {
     }
 
     /// The last of the answer finished playing.
-    pub(crate) fn drained(&mut self, now: Instant) {
+    pub(crate) fn drained(&mut self, speaker: &dyn Speaker, now: Instant) {
         self.last = now;
         if !self.busy() && !self.is_over() {
             self.show(Phase::Listening);
+            self.heard_out();
+            self.read_next(false, speaker);
         }
     }
 
@@ -381,6 +435,7 @@ impl Conversation {
             self.tell_when_done = true;
         } else if answer {
             self.answer.ended();
+            self.unread();
             self.show(Phase::Listening);
         } else if !self.busy() && !speaker.playing() {
             self.show(Phase::Listening);
@@ -406,6 +461,11 @@ impl Conversation {
     }
 
     fn transcribed(&mut self, item: &str, text: Option<String>, speaker: &dyn Speaker, now: Instant) {
+        self.note_turn(item, text.as_deref());
+        if text.is_none() {
+            // It may have taken back what the user just decided.
+            self.undecided(speaker);
+        }
         match self.heard.transcribed(item, text) {
             Some(Sound::Noise) => {
                 self.send(realtime::delete(item));
@@ -415,7 +475,7 @@ impl Conversation {
             Some(Sound::Words) => self.take_turn(speaker, now),
             None => {}
         }
-        self.judge_awaiting();
+        self.judge_awaiting(speaker);
     }
 
     /// Nobody said anything new: the answer plays on, or comes where one is due.
@@ -433,18 +493,22 @@ impl Conversation {
             self.create();
         } else {
             self.show(Phase::Listening);
+            self.read_next(false, speaker);
         }
     }
 
     /// The user spoke: what still plays or is being written stops, and they get an answer.
     fn take_turn(&mut self, speaker: &dyn Speaker, now: Instant) {
         self.last = now;
+        if self.decides() {
+            return;
+        }
         self.interrupt(speaker);
         if !self.heard.sounds() {
             self.show(Phase::Thinking);
         }
         if self.answer.cut() {
-            self.send(realtime::bare("response.cancel"));
+            self.send(realtime::cancel(self.response.as_deref()));
         }
         if self.awaiting.is_empty() {
             self.create_when_free();
@@ -456,10 +520,13 @@ impl Conversation {
 
     /// Stops the answer where the user cut in, and tells the server how much of it was heard.
     fn interrupt(&mut self, speaker: &dyn Speaker) {
+        // The server keeps nothing of what was only read aloud.
+        let was_read = self.break_off();
+        self.cut_reading |= was_read && self.response.is_none() && self.answer != Answer::None;
         if !speaker.playing() {
             return;
         }
-        if let Some((item, start)) = self.item.take() {
+        if let Some((item, start)) = self.item.take().filter(|_| !was_read) {
             let heard = speaker.played().saturating_sub(start) * 1000 / realtime::RATE_HZ;
             self.send(realtime::truncate(&item, heard));
         }
@@ -473,6 +540,7 @@ impl Conversation {
         self.last = now;
         self.consent.spoke();
         let Some(start) = speaker.play(samples) else { return };
+        self.sounded();
         if self.item.as_ref().is_none_or(|(id, _)| *id != item) {
             self.item = Some((item, start));
         }
@@ -489,6 +557,9 @@ impl Conversation {
                 if cancelled {
                     return Some(Verdict::No("not carried out: the user cut in"));
                 }
+                if self.hub.is_some() {
+                    return hub::is_of_words(&call.name).then_some(Verdict::Yes);
+                }
                 consent::needed(&call.name, &call.arguments).then(|| self.consent.ask())
             })
             .collect();
@@ -498,6 +569,7 @@ impl Conversation {
                 self.create_when_free();
             } else if !speaker.playing() {
                 self.show(Phase::Listening);
+                self.read_next(false, speaker);
             }
             return;
         }
@@ -509,7 +581,7 @@ impl Conversation {
         for (call, verdict) in calls.into_iter().zip(verdicts) {
             match verdict {
                 Some(Verdict::Pending | Verdict::Yes) if unsettled => self.awaiting.push(call),
-                None | Some(Verdict::Yes) => self.steps.push(Step::Run(call)),
+                None | Some(Verdict::Yes) => self.run(call, speaker),
                 Some(Verdict::No(why)) => self.answered(&call.id, Outcome::refused(why), speaker),
                 Some(Verdict::Pending) => self.answered(&call.id, Outcome::refused(UNHEARD), speaker),
             }
@@ -520,10 +592,12 @@ impl Conversation {
     }
 
     /// Runs the calls the user said yes to once it is known that they said nothing since.
-    fn judge_awaiting(&mut self) {
+    fn judge_awaiting(&mut self, speaker: &dyn Speaker) {
         if !self.heard.unsettled() {
-            let calls = std::mem::take(&mut self.awaiting);
-            self.steps.extend(calls.into_iter().map(Step::Run));
+            for call in std::mem::take(&mut self.awaiting) {
+                self.run(call, speaker);
+            }
+            self.settle();
         }
     }
 

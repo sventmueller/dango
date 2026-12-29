@@ -133,6 +133,17 @@ pub(crate) fn tab_titles(controller: &WindowController) -> Vec<String> {
     controller.tabs().documents().iter().map(|doc| doc.title()).collect()
 }
 
+/// What the document in front of `controller`'s window is.
+pub(crate) fn kind_in_front(controller: &WindowController) -> Option<ide_ui_common::workspace_host::TabKind> {
+    controller.tabs().current()?.focused().map(|document| document.kind)
+}
+
+/// What the document in front of `controller`'s window shows.
+pub(crate) fn view_in_front(controller: &WindowController) -> Option<objc2::rc::Retained<objc2_app_kit::NSView>> {
+    let focused = controller.tabs().current()?.focused()?;
+    Some(focused.view.clone())
+}
+
 /// The titles of each window tab's documents, in the order of the tab bar.
 pub(crate) fn window_tabs(controller: &WindowController) -> Vec<Vec<String>> {
     of_each_tab(controller, |tab| {

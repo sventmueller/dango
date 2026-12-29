@@ -115,6 +115,7 @@ mod tests {
             ("shell", "git status", "ask"),
             ("shell", "git push origin", "deny"),
             ("webfetch", "https://example.com", "ask"),
+            ("opencode_api", "POST /api/session", "ask"),
             ("subagent", "general", "ask"),
             ("other_tool", "*", "ask"),
             ("app_workspaces", "*", "allow"),

@@ -5,9 +5,14 @@ use std::path::PathBuf;
 use ide_ui_common::workspace_host::WorkspaceId;
 
 use super::Row;
+use crate::model::PinnedRow;
 
 /// What the panel lists.
 pub trait RowsHost {
+    /// The row above all others, if the host has one.
+    fn pinned(&self) -> Option<PinnedRow> {
+        None
+    }
     /// The rows of the window's workspaces, in their order.
     fn rows(&self) -> Vec<Row>;
     /// The workspaces of the servers on other machines the app was added to, each under its heading after this Mac's
@@ -18,6 +23,8 @@ pub trait RowsHost {
 }
 
 pub trait WorkspacesHost {
+    /// Shows what the row above all others stands for.
+    fn show_pinned(&self) {}
     /// Shows `workspace` in place of the one that shows.
     fn show(&self, workspace: WorkspaceId);
     /// The name the user gave `workspace`.

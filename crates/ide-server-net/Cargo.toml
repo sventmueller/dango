@@ -17,6 +17,7 @@ testing = []
 [dependencies]
 ide-companion.workspace = true
 ide-core.workspace = true
+ide-peering.workspace = true
 ide-secrets.workspace = true
 ide-server-client.workspace = true
 ide-server-common.workspace = true

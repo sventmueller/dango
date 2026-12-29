@@ -157,6 +157,9 @@ pub struct Order {
     provenance: Vec<Provenance>,
     agreed: Option<Vec<Criterion>>,
     issue_update: Option<String>,
+    /// What its agent read of connected services, in turn.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    reads: Vec<crate::services::ServiceRead>,
     /// Its planner's questions, its split and its sub-orders.
     #[serde(flatten)]
     family: Family,
@@ -212,6 +215,7 @@ impl Order {
             provenance: Vec::new(),
             agreed: None,
             issue_update: None,
+            reads: Vec::new(),
             family: Family::default(),
             seq: 1,
             start: None,
@@ -313,6 +317,10 @@ impl Order {
 
     pub fn options(&self) -> &OrderOptions {
         &self.options
+    }
+
+    pub fn reads(&self) -> &[crate::services::ServiceRead] {
+        &self.reads
     }
 
     pub fn base(&self) -> &BaseRef {

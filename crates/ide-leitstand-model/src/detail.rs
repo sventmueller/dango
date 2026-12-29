@@ -244,9 +244,17 @@ pub struct Detail {
     /// Who released the order's issue and how.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     released: Option<String>,
+    /// The connected services of an order that has any.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    services: Option<super::services::Services>,
 }
 
 impl Detail {
+    /// The connected services of an order that has any, with what was read.
+    pub fn services(&self) -> Option<&super::services::Services> {
+        self.services.as_ref()
+    }
+
     /// Moves every age on by `ms`, the time since the model was read.
     pub fn age(&mut self, ms: u64) {
         for stage in &mut self.timeline {
@@ -325,6 +333,7 @@ impl Detail {
                 .map(|why| words::reacceptance(why, order.base().branch.as_ref(), order.is_reviewed())),
             single: !order.is_reviewed(),
             released: order.issue_release().map(words::released_by),
+            services: super::services::Services::of(order),
         }
     }
 

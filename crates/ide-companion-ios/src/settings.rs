@@ -11,6 +11,7 @@ use objc2_ui_kit::{UIActivityViewController, UIColor, UIListContentConfiguration
 use splat_i18n::t;
 
 use crate::appearance::{ns, tile};
+use crate::hub_model::Standing;
 use crate::list::{ListController, Row, Screen, Section};
 
 /// The list of workspaces the settings were opened from, as far as they show what it knows.
@@ -57,6 +58,10 @@ fn look(
     content
 }
 
+fn open_servers(list: &ListController) {
+    crate::direct::screen::open(list, crate::hub_link::forget);
+}
+
 fn sections(mtm: MainThreadMarker, source: &Rc<dyn AccountSource>) -> Vec<Section> {
     let source = Rc::clone(source);
     let accounts = Row::opening(
@@ -74,7 +79,7 @@ fn sections(mtm: MainThreadMarker, source: &Rc<dyn AccountSource>) -> Vec<Sectio
     );
     // The servers are kept in a sheet over this screen, so the row opens no screen of its own.
     let servers = Row {
-        tap: Some(Rc::new(|list: &ListController| crate::direct::screen::open(list))),
+        tap: Some(Rc::new(open_servers)),
         ..Row::plain(look(
             mtm,
             "network",
@@ -119,6 +124,7 @@ fn sections(mtm: MainThreadMarker, source: &Rc<dyn AccountSource>) -> Vec<Sectio
         Some(&version()),
     ));
     vec![
+        central(mtm),
         Section {
             footer: Some(
                 t("Wähle, mit welchem Claude- oder Codex-Konto neue Sitzungen auf deinen Macs laufen, und sieh, wie viel jedes Abo verbraucht hat.")
@@ -141,7 +147,7 @@ fn sections(mtm: MainThreadMarker, source: &Rc<dyn AccountSource>) -> Vec<Sectio
                    allen Arbeitsbereichen, das Mikrofon im Eingabefeld diktiert deine Nachricht.")
                 .to_owned(),
             ),
-            rows: vec![key],
+            rows: std::iter::once(key).chain(reads_private(mtm)).collect(),
             ..Section::default()
         },
         Section {
@@ -157,6 +163,46 @@ fn sections(mtm: MainThreadMarker, source: &Rc<dyn AccountSource>) -> Vec<Sectio
             ..Section::default()
         },
     ]
+}
+
+/// Whether the central agent's private content is read aloud, changed by a tap.
+fn reads_private(mtm: MainThreadMarker) -> Option<Row> {
+    let value = if crate::voice::reads_private() {
+        t("Ein")
+    } else {
+        t("Aus")
+    };
+    ide_central::speech::IS_ON.then(|| Row {
+        tap: Some(Rc::new(|list: &ListController| {
+            crate::voice::set_reads_private(!crate::voice::reads_private());
+            list.reload(false);
+        })),
+        ..Row::plain(look(
+            mtm,
+            "speaker.wave.2.fill",
+            UIColor::systemIndigoColor(),
+            t("Persönliches vorlesen"),
+            Some(value),
+        ))
+    })
+}
+
+/// Whether the app shows the central workspace, and what is missing where it does not.
+fn central(mtm: MainThreadMarker) -> Section {
+    let standing = crate::hub_link::with_hub(mtm, |hub| hub.standing().words());
+    let (value, line) = standing.unwrap_or_else(|| Standing::default().words());
+    let (title, _) = crate::hub::tab();
+    Section {
+        footer: Some(line),
+        rows: vec![Row::plain(look(
+            mtm,
+            "tray.fill",
+            UIColor::systemOrangeColor(),
+            title,
+            Some(value),
+        ))],
+        ..Section::default()
+    }
 }
 
 /// Opens the share sheet with the diagnostic log, or says there is none yet.

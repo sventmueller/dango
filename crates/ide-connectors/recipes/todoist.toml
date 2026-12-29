@@ -1,0 +1,64 @@
+id = "todoist"
+name = "Todoist"
+address = "https://ai.todoist.net/mcp"
+topic = "tickets"
+purpose = "tasks and projects"
+sign_in = "oauth"
+cost = "account"
+
+[actions]
+add-comments = { class = "write", private = true, foreign = true }
+add-filters = { class = "write", private = true, foreign = true }
+add-folders = { class = "write", private = true, foreign = true }
+add-labels = { class = "write", private = true, foreign = true }
+add-projects = { class = "write", private = true, foreign = true }
+add-reminders = { class = "write", private = true, foreign = true }
+add-sections = { class = "write", private = true, foreign = true }
+add-tasks = { class = "write", private = true, foreign = true }
+add-template = { class = "write", private = true, foreign = true }
+analyze-project-health = { class = "write", private = true, foreign = true }
+complete-tasks = { class = "write", private = true, foreign = true }
+delete-object = { class = "delete", private = true, foreign = true }
+export-project = { class = "write", private = true, foreign = true }
+fetch = { class = "read", private = true, foreign = true, fields = { id = "plain" } }
+fetch-object = { class = "read", private = true, foreign = true, fields = { id = "plain", includeChildren = "plain", type = "plain" } }
+find-activity = { class = "read", private = true, foreign = true, fields = { cursor = "plain", dateFrom = "plain", dateTo = "plain", eventType = "own", initiatorId = "plain", limit = "plain", objectId = "plain", objectType = "own", projectId = "plain", taskId = "plain" } }
+find-comments = { class = "read", private = true, foreign = true, fields = { commentId = "plain", cursor = "plain", limit = "plain", projectId = "plain", taskId = "plain" } }
+find-completed-tasks = { class = "read", private = true, foreign = true, fields = { cursor = "plain", getBy = "plain", limit = "plain", parentId = "plain", projectId = "plain", responsibleUser = "own", sectionId = "plain", since = "plain", until = "plain", workspaceId = "plain" } }
+find-filters = { class = "read", private = true, fields = { search = "own" } }
+find-folders = { class = "read", private = true, fields = { workspace = "own" } }
+find-labels = { class = "read", private = true, fields = { cursor = "plain", limit = "plain", searchText = "own" } }
+find-project-collaborators = { class = "read", private = true, foreign = true, fields = { projectId = "plain", searchTerm = "own" } }
+find-projects = { class = "read", private = true, foreign = true, fields = { archivedStatus = "plain", cursor = "plain", folderId = "plain", includeUnjoined = "plain", limit = "plain", searchText = "own" } }
+find-reminders = { class = "read", private = true, foreign = true, fields = { locationReminderId = "plain", reminderId = "plain", taskId = "plain" } }
+find-sections = { class = "read", private = true, foreign = true, fields = { archivedStatus = "plain", projectId = "plain", searchText = "own" } }
+find-tasks = { class = "read", private = true, foreign = true, fields = { cursor = "plain", filter = "own", filterIdOrName = "own", limit = "plain", parentId = "plain", projectId = "plain", responsibleUser = "own", responsibleUserFiltering = "own", searchText = "own", sectionId = "plain" } }
+find-tasks-by-date = { class = "read", private = true, foreign = true, fields = { cursor = "plain", daysCount = "plain", limit = "plain", overdueOption = "own", responsibleUser = "own", responsibleUserFiltering = "own", startDate = "plain" } }
+find-templates = { class = "read", private = true, fields = { cursor = "plain", limit = "plain", locale = "plain", query = "own", source = "own" } }
+get-overview = { class = "read", private = true, foreign = true, fields = { projectId = "plain" } }
+get-productivity-stats = { class = "read", private = true, foreign = true, fields = { count = "plain", end = "plain", start = "plain" } }
+get-project-activity-stats = { class = "read", private = true, foreign = true, fields = { includeWeeklyCounts = "plain", projectId = "plain", weeks = "plain" } }
+get-project-health = { class = "read", private = true, foreign = true, fields = { projectId = "plain" } }
+get-user-status = { class = "read", private = true }
+get-workspace-insights = { class = "read", private = true, foreign = true, fields = { projectIds = "plain", workspaceIdOrName = "own" } }
+import-into-project = { class = "write", private = true, foreign = true }
+list-workspaces = { class = "read", private = true }
+manage-assignments = { class = "write", private = true, foreign = true }
+project-management = { class = "write", private = true, foreign = true }
+project-move = { class = "write", private = true, foreign = true }
+reorder-objects = { class = "write", private = true, foreign = true }
+reschedule-tasks = { class = "write", private = true, foreign = true }
+search = { class = "read", private = true, foreign = true, fields = { query = "own" } }
+set-user-status = { class = "write", private = true, foreign = true }
+uncomplete-tasks = { class = "write", private = true, foreign = true }
+update-comments = { class = "write", private = true, foreign = true }
+update-filters = { class = "write", private = true, foreign = true }
+update-folders = { class = "write", private = true, foreign = true }
+update-labels = { class = "write", private = true, foreign = true }
+update-projects = { class = "write", private = true, foreign = true }
+update-reminders = { class = "write", private = true, foreign = true }
+update-sections = { class = "write", private = true, foreign = true }
+update-tasks = { class = "write", private = true, foreign = true }
+update-template = { class = "write", private = true, foreign = true }
+user-info = { class = "read", private = true }
+view-attachment = { class = "read", private = true, foreign = true, fields = { commentId = "plain" } }

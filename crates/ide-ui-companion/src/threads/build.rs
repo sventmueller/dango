@@ -190,6 +190,7 @@ mod tests {
             questions: Vec::new(),
             token: "t".into(),
             declinable: false,
+            reads: false,
         }
     }
 

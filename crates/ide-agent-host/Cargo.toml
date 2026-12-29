@@ -36,3 +36,4 @@ ide-workspace-hack.workspace = true
 [dev-dependencies]
 ide-core = { path = "../ide-core", features = ["testing"] }
 ide-process = { path = "../ide-process" }
+serde_json.workspace = true

@@ -3,8 +3,7 @@
 use std::collections::BTreeMap;
 
 use ide_core::settings::{Declared, Key, Sharing};
-use ide_lsp::{CheckerChoice, PhpServer};
-use ide_project::prettier::FormatterChoice;
+pub use ide_lsp::keys::{CHECKER, EMMET, FORMATTER, GO_BUILD_TAGS, PHP_SERVER};
 
 /// The settings this module declares, for the app's registry of every setting.
 pub const SETTINGS: &[Declared] = &[
@@ -27,22 +26,6 @@ pub const SETTINGS: &[Declared] = &[
 
 /// Formats a file with its language server when ⌘S saves it.
 pub const FORMAT_ON_SAVE: Key<bool> = Key::project("formatOnSave", Sharing::Shared, || false);
-
-/// Who formats each language, by `Language::name`; a language not listed follows the project's configuration.
-pub const FORMATTER: Key<BTreeMap<String, FormatterChoice>> = Key::project("formatter", Sharing::Shared, BTreeMap::new);
-
-/// Who checks each language, by `Language::name`; a language not listed follows the project's configuration.
-pub const CHECKER: Key<BTreeMap<String, CheckerChoice>> = Key::project("checker", Sharing::Shared, BTreeMap::new);
-
-/// Which server serves PHP.
-pub const PHP_SERVER: Key<PhpServer> = Key::user("phpServer", Sharing::Shared, || PhpServer::Automatic);
-
-/// The build tags gopls reads Go files with, apart by commas, such as `integration,withdb`; files behind other
-/// build constraints get no help from it.
-pub const GO_BUILD_TAGS: Key<String> = Key::project("goBuildTags", Sharing::Shared, String::new);
-
-/// Whether Emmet's abbreviations show in completion for HTML, CSS and JSX.
-pub const EMMET: Key<bool> = Key::user("emmet", Sharing::Shared, || true);
 
 /// Whether ⌘S runs ESLint's fixes before formatting.
 pub const ESLINT_FIX_ON_SAVE: Key<bool> = Key::user("eslintFixOnSave", Sharing::Shared, || false);

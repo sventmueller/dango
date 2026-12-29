@@ -21,8 +21,11 @@ struct Leaving {
     reports: Vec<String>,
 }
 
-impl Leitstand {
-    pub(super) fn operation_effect(&self, root: &Path, effect: OperationEffect) {
+/// Runs what changes an order's worktree or the repository.
+pub(super) struct Operations<'a>(pub(super) &'a Leitstand);
+
+impl Operations<'_> {
+    pub(super) fn run(&self, root: &Path, effect: OperationEffect) {
         match effect {
             OperationEffect::PrepareWorktree {
                 order,
@@ -34,7 +37,7 @@ impl Leitstand {
                 location: _,
                 copy,
                 setup,
-            } => self.prepare(
+            } => self.0.prepare(
                 root,
                 order,
                 op,
@@ -143,9 +146,9 @@ impl Leitstand {
     }
 
     fn remove_worktree(&self, root: &Path, order: OrderId, op: OperationId, leaving: Leaving) {
-        let desk = self.folders.desk(root, &order);
-        self.folders.forget_refs(root, &order);
-        let (folder, back, id) = (root.to_path_buf(), self.back(), order.clone());
+        let desk = self.0.folders.desk(root, &order);
+        self.0.folders.forget_refs(root, &order);
+        let (folder, back, id) = (root.to_path_buf(), self.0.back(), order.clone());
         self.operate(root, order, op, move |main| {
             if let Some(desk) = &desk {
                 desk.quiet();
@@ -169,14 +172,14 @@ impl Leitstand {
     /// Whether the operation `op` begun before a restart reached `target`, as the repository or the service tells.
     fn verify(&self, root: &Path, order: OrderId, op: OperationId, action: Action, target: TargetState) {
         // A preparation still in flight answers for itself when it ends.
-        if self.folders.setup_runs(root, &order, &op) {
+        if self.0.folders.setup_runs(root, &order, &op) {
             return;
         }
         if target.on_service() {
-            return self.bridge.verify_on_service(root, order, op, target);
+            return self.0.bridge.verify_on_service(root, order, op, target);
         }
         let folder = root.to_path_buf();
-        self.bridge.on_git(root, lost(&order, &op), move |main, _| {
+        self.0.bridge.on_git(root, lost(&order, &op), move |main, _| {
             let (order, op) = (order.clone(), op.clone());
             match main.and_then(|main| git::verify(&main, &folder, &order, &action, &target)) {
                 Ok(reached) => InputKind::Verified { order, op, reached },
@@ -198,11 +201,13 @@ impl Leitstand {
         op: OperationId,
         mut work: impl FnMut(&git::Repos) -> OpResult + Send + 'static,
     ) {
-        let begun = self.with_order(root, &order, |o| o.work().open_operation(&op).cloned());
+        let begun = self
+            .0
+            .with_order(root, &order, |o| o.work().open_operation(&op).cloned());
         // The folder can be gone while the branch is not, and removing both again does no harm.
         let checked = begun.flatten().filter(|a| !matches!(a, Action::RemoveWorktree { .. }));
         let folder = root.to_path_buf();
-        self.bridge.on_git(root, lost(&order, &op), move |main, again| {
+        self.0.bridge.on_git(root, lost(&order, &op), move |main, again| {
             let reached = |main: &git::Repos| match checked.as_ref().filter(|_| again) {
                 Some(action) => git::verify(main, &folder, &order, action, &action.target(&op)),
                 None => Ok(None),

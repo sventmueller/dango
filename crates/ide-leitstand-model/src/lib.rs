@@ -12,6 +12,7 @@ pub mod faults;
 pub mod list;
 pub mod metrics;
 pub mod ranks;
+pub mod services;
 pub mod settings;
 pub mod setup;
 pub mod words;

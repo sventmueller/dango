@@ -7,7 +7,13 @@ use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::Arc;
+use std::time::{SystemTime, UNIX_EPOCH};
 
+use ide_automations::Moment;
+use ide_central::model::draft::Editing;
+use ide_central::model::talk::Conversation;
+use ide_central::model::{CentralRow, Page};
+use ide_central::wire::{CentralOverview, QuietHours};
 use ide_remote::Target;
 use ide_remote::restart::Restart;
 use ide_server::Question;
@@ -15,6 +21,8 @@ use ide_server_sessions::Reconnects;
 use ide_server_sessions::tabs::plan::Closing;
 use ide_server_sessions::tabs::{Bindings, ListReads, Local};
 use ide_servers::failure::Failure;
+use ide_ui_settings::model::whereabouts::{Away, Told, Whereabouts};
+use ide_ui_workspaces::model::PinnedRow;
 use ide_wire::{Event, Reply};
 use objc2::rc::Retained;
 use objc2::runtime::ProtocolObject;
@@ -47,6 +55,12 @@ pub(crate) trait HearsServer<C> {
     fn connected(&self, cx: &C);
 
     fn disconnected(&self, cx: &C);
+
+    /// The connection to the added server `key` was made or ended, or the server was removed.
+    fn added_changed(&self, cx: &C, key: &str);
+
+    /// Takes the news of an add-on of the added server `key`.
+    fn added_heard(&self, cx: &C, key: &str, event: &Event);
 }
 
 pub(crate) enum FirstLook<C> {
@@ -88,6 +102,128 @@ impl<C: 'static> Default for Link<C> {
             ended: Cell::default(),
             reconnects: Reconnects::default(),
         }
+    }
+}
+
+/// What of the server's central workspace the app read last.
+#[derive(Default)]
+pub(crate) struct CentralShown {
+    /// None while the server has no such workspace; what a server that is away said last.
+    pub(crate) overview: RefCell<Option<CentralOverview>>,
+    pub(crate) overview_read: OneRead,
+    /// None until a tab showed it.
+    pub(crate) talk: RefCell<Option<Rc<Conversation>>>,
+    pub(crate) talk_read: OneRead,
+    /// A tab shows the conversation, so the app reads every change of it.
+    pub(crate) follows: Cell<bool>,
+    /// The server is there again, and may count the revisions of the conversation from elsewhere.
+    pub(crate) talk_anew: Cell<bool>,
+    /// Whether that server is away.
+    pub(crate) away: Cell<bool>,
+    /// Where the views were last told it is, and why they show nothing.
+    pub(crate) shown: RefCell<(Whereabouts, Option<Away>)>,
+    /// What the user changed in drafts that the server does not have, by the draft's id.
+    pub(crate) edits: RefCell<HashMap<String, Editing>>,
+    /// When the user wants no notices.
+    pub(crate) quiet: Cell<Option<QuietHours>>,
+    pub(crate) quiet_read: OneRead,
+    /// Which server has it, by what each told last.
+    pub(crate) stands: RefCell<Whereabouts>,
+    pub(crate) told: RefCell<HashMap<Option<String>, Told>>,
+    /// The last look at each server, whose answer alone counts.
+    pub(crate) looks: RefCell<HashMap<Option<String>, u64>>,
+    pub(crate) look: Cell<u64>,
+    /// The server whose content is kept here.
+    pub(crate) last: RefCell<Option<Option<String>>>,
+    /// What that server has is to be read from the beginning.
+    pub(crate) unread: Cell<bool>,
+    /// Another server has it now, and nothing of that was read yet.
+    pub(crate) switches: Cell<bool>,
+    /// It said to be off though the user has it on, so it is looked at once more.
+    pub(crate) doubts: Cell<bool>,
+    /// The servers connected anew to be offered it, and whether they do not offer it even so.
+    pub(crate) renewed: RefCell<HashMap<String, bool>>,
+    /// Another look at every server is on the way.
+    pub(crate) asks_again: Cell<bool>,
+    /// Answers in the server's place in a self-test.
+    #[cfg(feature = "selftest")]
+    pub(crate) stands_in: RefCell<Option<crate::central::selftest_probe::StandIn>>,
+    #[cfg(feature = "selftest")]
+    pub(crate) servers_stand_in: RefCell<Option<crate::central::selftest_probe::Servers>>,
+}
+
+/// Lets one read of something run at a time, with one more after it where that changed meanwhile.
+#[derive(Default)]
+pub(crate) struct OneRead {
+    runs: Cell<bool>,
+    due: Cell<bool>,
+}
+
+impl OneRead {
+    /// Whether a read may begin now; otherwise [`OneRead::ends`] says that another is due.
+    pub(crate) fn begins(&self) -> bool {
+        let may = !self.runs.replace(true);
+        self.due.set(!may);
+        may
+    }
+
+    /// The read that ran is through; whether another is due.
+    pub(crate) fn ends(&self) -> bool {
+        self.runs.set(false);
+        self.due.take()
+    }
+
+    /// Gives up the read that runs, whose answer may never come.
+    pub(crate) fn give_up(&self) {
+        self.runs.set(false);
+        self.due.set(false);
+    }
+}
+
+impl CentralShown {
+    /// The row above the workspaces, none while no server has a central workspace or the user switched it off.
+    pub(crate) fn pinned(&self) -> Option<PinnedRow> {
+        let row = self.row()?;
+        Some(PinnedRow {
+            label: row.label.to_owned(),
+            count: row.waiting,
+            symbol: row.symbol.to_owned(),
+            spoken: row.spoken,
+            shown: false,
+        })
+    }
+
+    fn row(&self) -> Option<CentralRow> {
+        let is_added = match &*self.stands.borrow() {
+            Whereabouts::Nowhere => return None,
+            Whereabouts::Unknown => false,
+            Whereabouts::At { key, .. } => key.is_some(),
+            _ => return Some(CentralRow::away()),
+        };
+        let away = self.away.get();
+        match &*self.overview.borrow() {
+            Some(overview) => CentralRow::of(overview).map(|row| if away { CentralRow::away() } else { row }),
+            None => (self.switches.get() || is_added && away).then(CentralRow::away),
+        }
+    }
+
+    /// Whether the user wants no notices now; what waits shows in the app all the same.
+    pub(crate) fn keeps_quiet(&self) -> bool {
+        let Some(hours) = self.quiet.get() else { return false };
+        let now = SystemTime::now().duration_since(UNIX_EPOCH);
+        let now = now.ok().and_then(|now| ide_core::clock::local_tm(now.as_secs()));
+        let part = |of: i32| u16::try_from(of).ok();
+        let now = now.and_then(|tm| Some(Moment::of(part(tm.tm_hour)?, part(tm.tm_min)?)));
+        now.is_some_and(|now| hours.holds(now))
+    }
+
+    /// What the central workspace shows.
+    pub(crate) fn page(&self) -> Page {
+        let overview = self.overview.borrow();
+        Page::of(
+            overview.as_ref().filter(|_| !self.away.get()),
+            ide_session::agents::agent_name,
+        )
     }
 }
 
@@ -180,5 +316,20 @@ impl Drop for Wake {
             // SAFETY: The token came from this center's block-based `addObserverForName` and is removed only here.
             unsafe { center.removeObserver(observer.as_ref()) };
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_change_during_a_read_is_read_once_after_it() {
+        let read = OneRead::default();
+        assert!(read.begins());
+        assert!(!read.begins() && !read.begins());
+        assert!(read.ends());
+        assert!(read.begins());
+        assert!(!read.ends());
     }
 }

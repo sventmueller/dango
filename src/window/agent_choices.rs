@@ -82,6 +82,9 @@ pub(crate) fn now(context: &AppContext) -> Rc<AgentChoices> {
 /// whose stand-ins its connection wrote, without the own agent and threads in worktrees, which need the files here, and
 /// while they are looked for no agent; elsewhere [`now`].
 pub(crate) fn for_window(controller: &super::WindowController) -> Rc<AgentChoices> {
+    if controller.workspace().is_central() {
+        return Rc::default();
+    }
     let choices = now(controller.context());
     match crate::window::remote_of(controller) {
         Some(remote) => Rc::new(

@@ -1,6 +1,8 @@
 //! The Leitstand's views (`ide_ui_factory`) as the app reaches them: the panel of a window's folder, the items of the
 //! File menu, the kinds the layout keeps, and the crate's `Host`, answered by the runtime in `crate::leitstand`.
 
+mod services;
+
 use std::path::Path;
 
 use ide_factory::OrderId;

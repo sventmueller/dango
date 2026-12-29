@@ -294,15 +294,20 @@ fn agent_launch(
     };
     // The user's own picks could free an agent beyond the one that started it.
     let led = (tab.opened_by.as_ref()).is_some_and(|by| by.kind == ide_thread::actor::AGENT);
-    let choices = kept.as_ref().filter(|_| led).map(|kept| kept.choices.clone());
+    // The user agreed to its texts and not to what the project has set up or allowed for good.
+    let is_guest = (tab.opened_by.as_ref()).is_some_and(|by| by.linked_server().is_some());
+    let choices = kept
+        .as_ref()
+        .filter(|_| led || is_guest)
+        .map(|kept| kept.choices.clone());
     let mut launch = (given.or(kept))
         .or_else(|| launching::launch(work, &agent, place))
         .ok_or_else(|| why(t("Dieser Agent ist auf dem Server nicht installiert.")))?;
     if let Some(choices) = choices {
         launch.choices = choices;
     }
-    launch.trusted = place.trusted;
-    launch.checkpoints &= place.trusted;
+    launch.trusted = place.trusted && !is_guest;
+    launch.checkpoints &= launch.trusted;
     if let Some(conversation) = tab.conversation() {
         let claude = matches!(launch.path, PortablePath::Claude { .. });
         let env = if claude {

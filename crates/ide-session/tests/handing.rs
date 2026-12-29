@@ -9,13 +9,14 @@
 mod support;
 
 use std::path::Path;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use ide_core::explain::Explained;
 use ide_session::{
     Acceptance, AgentPath, AgentSession, Delivery, Driver, Launch, Outcome, Prompt, SessionId, Signal, SubscriberId,
-    TurnId, UserChoices, UserRule,
+    TurnId, UserChoices, UserRule, Wait,
 };
 use ide_thread::{EntryKind, Lane, Notice};
 use support::{Harness, folder};
@@ -126,7 +127,7 @@ fn a_prompt_goes_only_once_the_gate_noted_it_and_waits_with_a_notice_until_then(
     run.driver().gate_prompts(Box::new(move |turn| {
         seen.lock().unwrap().push((turn, heard.exists()));
         if room.exists() {
-            return Err(Explained("no room".into()));
+            return Err(Wait::Told(Explained("no room".into())));
         }
         Ok(())
     }));
@@ -156,11 +157,32 @@ fn a_prompt_goes_only_once_the_gate_noted_it_and_waits_with_a_notice_until_then(
 }
 
 #[test]
+fn a_prompt_being_noted_waits_silently_and_goes_with_the_flush_after_that() {
+    let scratch = folder("handing-noting");
+    let mut run = Run::start(&scratch);
+    let noted = Arc::new(AtomicBool::new(false));
+    let is_noted = Arc::clone(&noted);
+    run.driver()
+        .gate_prompts(Box::new(move |_| match is_noted.load(Ordering::SeqCst) {
+            true => Ok(()),
+            false => Err(Wait::Noting),
+        }));
+    let turn = run.send("take this");
+    run.harness.flush(run.session);
+    assert_eq!(run.driver().delivery(turn), Delivery::Waiting);
+    assert_eq!(run.driver().turn(), Some(turn), "nothing overtakes it");
+    assert!(run.notices().is_empty());
+    noted.store(true, Ordering::SeqCst);
+    run.harness.flush(run.session);
+    assert_eq!(run.harness.end_of(run.watcher, turn).outcome, Outcome::Succeeded);
+}
+
+#[test]
 fn a_prompt_held_back_as_its_agent_ends_goes_on_waiting_instead_of_being_refused() {
     let scratch = folder("handing-ended");
     let mut run = Run::start(&scratch);
     run.driver()
-        .gate_prompts(Box::new(|_| Err(Explained("no room".into()))));
+        .gate_prompts(Box::new(|_| Err(Wait::Told(Explained("no room".into())))));
     let held = run.send("take this");
     assert_eq!(run.driver().turn(), Some(held), "its turn is open though it did not go");
     let claude = run.driver().session::<ide_claude::Session>().cloned().unwrap();

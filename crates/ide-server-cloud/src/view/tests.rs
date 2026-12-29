@@ -533,3 +533,21 @@ fn an_entry_or_notice_of_a_newer_version_is_a_neutral_line_that_asks_for_nothing
     assert_eq!(lines, [(Role::Notice, text.clone()), (Role::Notice, text)]);
     assert!(shown.requests.is_empty());
 }
+
+#[test]
+fn speech_refuses_a_permission_and_gives_none_that_is_not_only_for_reading() {
+    let thread = Thread::new(ide_thread::ThreadId::from("t"), "claude", "/w");
+    let entry = permission_entry();
+    let takes = |choice| {
+        let given = Given {
+            choice,
+            text: Some("no"),
+            answers: &[],
+        };
+        takes_spoken(&thread, &entry, &given)
+    };
+    assert!(takes("p1"));
+    for barred in ["p0", "p9", TEXT_CHOICE, CANCEL_CHOICE] {
+        assert!(!takes(barred), "{barred}");
+    }
+}

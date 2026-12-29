@@ -17,7 +17,7 @@ use crate::held::servers::{Slot, State, Workspace};
 use crate::host;
 use crate::languages::{beside, first_line, language_in};
 use crate::refreshing::{REFRESH_DELAY, withdraw};
-use crate::running::{end, end_later, open_beside, slot_at};
+use crate::running::{end, end_later, let_go, open_beside, slot_at};
 use crate::servers::{servers_of, serving_root, slot, version, was_sent, workspace, workspace_or_new};
 use crate::{
     actions, build_tags, checks, complete, decorate, hover, kept, navigate, occurrences, outline, project_symbols,
@@ -249,9 +249,14 @@ pub fn window_closed(state: &LspState, root: &Path) {
     let Some(workspace) = workspace(state, root) else {
         return;
     };
+    let mut ended = Vec::new();
     for slot in workspace.slots.borrow().iter() {
+        if let State::Running(server) = &*slot.state.borrow() {
+            ended.push(server.clone());
+        }
         end(state, slot);
     }
+    let_go(root, ended);
     state.lsp_workspaces.workspaces.borrow_mut().retain(|w| w.root != root);
     state.packaged.extras.borrow_mut().remove(root);
     project_symbols::forget(&state.server_leases, root);

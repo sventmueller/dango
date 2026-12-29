@@ -24,7 +24,7 @@ ide-process.workspace = true
 ide-remote.workspace = true
 ide-server-common.workspace = true
 ide-server-tabs.workspace = true
-ide-session = { workspace = true, features = ["checkpoints", "own-agent"] }
+ide-session = { workspace = true, features = ["checkpoints", "orders", "own-agent"] }
 ide-thread.workspace = true
 ide-wire.workspace = true
 serde.workspace = true

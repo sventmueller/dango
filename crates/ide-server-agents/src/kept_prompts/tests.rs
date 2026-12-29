@@ -205,7 +205,11 @@ fn a_prompt_the_server_cannot_keep_is_refused_and_none_is_dropped_for_room() {
     unwritable
         .add("c", Place::default(), &Prompt::new("x"), (queued, None))
         .unwrap();
-    assert_eq!(unwritable.hand(1, turn(1)), Err(held_back()), "so it does not go");
+    assert_eq!(
+        unwritable.hand(1, turn(1)),
+        Err(Wait::Told(Explained(held_back().to_owned()))),
+        "so it does not go"
+    );
     assert_eq!(unwritable.write("c"), Err(unkept()));
     assert!(!unwritable.holds("c"));
 
@@ -215,7 +219,10 @@ fn a_prompt_the_server_cannot_keep_is_refused_and_none_is_dropped_for_room() {
         .unwrap();
     unwritable.write("d").unwrap();
     allow(0o500);
-    assert_eq!(unwritable.hand(1, turn(1)), Err(held_back()));
+    assert_eq!(
+        unwritable.hand(1, turn(1)),
+        Err(Wait::Told(Explained(held_back().to_owned())))
+    );
     assert!(unwritable.holds("d"), "one answered for waits for room");
     allow(0o700);
     assert_eq!(unwritable.hand(1, turn(1)), Ok(()));
@@ -486,4 +493,111 @@ fn a_prompt_given_back_or_cancelled_never_goes_again_where_the_disk_took_no_more
         kept.forget("c");
         assert!(after_a_crash(&dir).due(&place()).is_empty());
     }
+}
+
+#[test]
+fn a_prompt_written_ahead_goes_without_another_write_and_leaves_nothing_where_it_does_not_go() {
+    let scratch = ide_core::testing::Scratch::new("server-kept-ahead");
+    let dir = scratch.path().join("server-prompts");
+    let files = || std::fs::read_dir(&dir).map_or(0, Iterator::count);
+    let on_disk = || (after_a_crash(&dir).due(&place()).into_iter()).map(|due| (due.key, due.handed.is_some()));
+    let mut kept = after_a_crash(&dir);
+    let prompt = with_image("look", b"png bytes");
+
+    let mut refused = kept.ahead("c-0", place(), &prompt, (1, true)).unwrap();
+    refused.write();
+    assert_eq!(files(), 2);
+    drop(refused);
+    assert_eq!(files(), 0, "nothing answers for it");
+
+    let mut goes = kept.ahead("c-1", place(), &prompt, (1, true)).unwrap();
+    goes.write();
+    kept.add("c-1", place(), &prompt, (Some((1, turn(1))), None)).unwrap();
+    kept.adopt(goes);
+    let file = || {
+        std::fs::read_dir(&dir)
+            .unwrap()
+            .map(|file| file.unwrap().metadata().unwrap().modified().unwrap())
+    };
+    let before: Vec<_> = file().collect();
+    kept.hand(1, turn(1)).unwrap();
+    kept.write("c-1").unwrap();
+    assert_eq!(file().collect::<Vec<_>>(), before, "one write was enough");
+    assert_eq!(on_disk().collect::<Vec<_>>(), [("c-1".into(), true)]);
+    kept.heard(1, stands(&[]));
+    assert_eq!(files(), 0);
+
+    let mut waits = kept.ahead("c-2", place(), &prompt, (1, true)).unwrap();
+    waits.write();
+    kept.add("c-2", place(), &prompt, (Some((1, turn(2))), None)).unwrap();
+    kept.adopt(waits);
+    kept.write("c-2").unwrap();
+    assert_eq!(
+        on_disk().collect::<Vec<_>>(),
+        [("c-2".into(), false)],
+        "the guess that it goes at once was wrong"
+    );
+
+    let mut other = kept.ahead("c-3", place(), &Prompt::new("x"), (1, false)).unwrap();
+    other.write();
+    kept.add("c-3", Place::default(), &Prompt::new("x"), (Some((1, turn(3))), None))
+        .unwrap();
+    kept.adopt(other);
+    assert_eq!(on_disk().count(), 1, "it was written for another place");
+    kept.write("c-3").unwrap();
+    assert_eq!(files(), 3);
+}
+
+#[test]
+fn a_note_that_is_put_off_holds_the_prompt_until_the_disk_has_it() {
+    let scratch = ide_core::testing::Scratch::new("server-kept-put-off");
+    let dir = scratch.path().join("server-prompts");
+    let mut kept = after_a_crash(&dir);
+    for n in 1..=2 {
+        let key = format!("c-{n}");
+        kept.add(&key, place(), &Prompt::new("x"), (Some((1, turn(n))), None))
+            .unwrap();
+        kept.write(&key).unwrap();
+    }
+    let (tell, told) = std::sync::mpsc::channel();
+    kept.put_off(Some(Arc::new(move |session| tell.send(session).unwrap())));
+    assert_eq!(kept.hand(1, turn(1)), Err(Wait::Noting));
+    assert_eq!(told.recv().unwrap(), 1);
+    let due = after_a_crash(&dir).due(&place());
+    assert!(due[0].handed.is_some(), "on the disk before it goes");
+    assert_eq!(kept.hand(1, turn(1)), Ok(()));
+
+    assert_eq!(kept.hand(1, turn(2)), Err(Wait::Noting));
+    kept.ended(1, None);
+    assert_eq!(told.recv().unwrap(), 1);
+    assert!(
+        after_a_crash(&dir).places().is_empty(),
+        "a late note brings no prompt back"
+    );
+}
+
+#[test]
+fn a_note_the_disk_refuses_is_told_and_tried_again() {
+    let scratch = ide_core::testing::Scratch::new("server-kept-put-off-refused");
+    let dir = scratch.path().join("server-prompts");
+    let mut kept = after_a_crash(&dir);
+    kept.add("c-1", place(), &Prompt::new("x"), (Some((1, turn(1))), None))
+        .unwrap();
+    kept.write("c-1").unwrap();
+    let allow = |mode| {
+        std::fs::set_permissions(&dir, std::os::unix::fs::PermissionsExt::from_mode(mode)).unwrap();
+    };
+    let (tell, told) = std::sync::mpsc::channel();
+    kept.put_off(Some(Arc::new(move |session| tell.send(session).unwrap())));
+    allow(0o500);
+    assert_eq!(kept.hand(1, turn(1)), Err(Wait::Noting));
+    told.recv().unwrap();
+    assert_eq!(
+        kept.hand(1, turn(1)),
+        Err(Wait::Told(Explained(held_back().to_owned())))
+    );
+    allow(0o700);
+    assert_eq!(kept.hand(1, turn(1)), Err(Wait::Noting));
+    told.recv().unwrap();
+    assert_eq!(kept.hand(1, turn(1)), Ok(()));
 }

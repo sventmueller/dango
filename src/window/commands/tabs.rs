@@ -87,6 +87,12 @@ impl Commands for TabCommands {
         if action == sel!(ideReopenClosedTab:) {
             return window.tabs().has_closed();
         }
+        if action == sel!(ideCloseTab:) {
+            let front = closable_key_window(window.mtm());
+            let is_ours = front.is_none_or(|front| window.tabs().owns(&front));
+            let selected = window.tabs().selected();
+            return !(is_ours && selected.is_some_and(|id| window.workspace().holds_fixed(id)));
+        }
         if action == sel!(ideNextTab:) || action == sel!(idePreviousTab:) {
             let tabbed = window.window().and_then(|window| window.tabbedWindows());
             return tabbed.is_some_and(|tabbed| tabbed.count() > 1);

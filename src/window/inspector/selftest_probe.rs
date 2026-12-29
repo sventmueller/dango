@@ -39,3 +39,8 @@ pub(crate) fn set_inspector_width(controller: &WindowController, width: f64) {
         }
     });
 }
+
+/// What the inspector of `controller` holds.
+pub(crate) fn content(controller: &WindowController) -> Option<Retained<NSView>> {
+    controller.inspector().state.content.borrow().clone()
+}

@@ -41,6 +41,23 @@ pub fn press_draft(window: Workspace, state: &Rc<State>, control: DraftControl) 
     draft_tab(window, state).is_some_and(|tab| tab.press(control))
 }
 
+/// Opens the sheet that chooses the services of the draft tab of `window`, with `offer` as what the server has.
+pub fn offer_services(window: Workspace, state: &Rc<State>, offer: crate::services::Offer) -> bool {
+    draft_tab(window, state)
+        .inspect(|tab| tab.answer_offer(offer))
+        .is_some()
+}
+
+/// The sheet that chooses the services of the draft tab of `window`, while it is open.
+pub fn services_sheet(window: Workspace, state: &Rc<State>) -> Option<objc2::rc::Retained<objc2_app_kit::NSWindow>> {
+    draft_tab(window, state)?.services_window()
+}
+
+/// Ticks the actions `names` in that sheet and takes the choice; whether it could.
+pub fn choose_services(window: Workspace, state: &Rc<State>, names: &[&str]) -> bool {
+    draft_tab(window, state).is_some_and(|tab| tab.choose_actions(names))
+}
+
 /// Takes every file out of the draft tab of `window`, as removing their chips does; whether it has one.
 pub fn forget_draft_files(window: Workspace, state: &Rc<State>) -> bool {
     draft_tab(window, state).inspect(|tab| tab.forget_files()).is_some()
@@ -330,6 +347,8 @@ pub struct DraftSeen {
     pub skip: bool,
     /// The setup above the draft, while the project needs one.
     pub setup: Option<SetupSeen>,
+    /// What it says of its connected services; none where it can have none.
+    pub services: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -373,6 +392,8 @@ pub enum DraftControl {
     Start,
     /// "Verwerfen".
     Discard,
+    /// "Auswählen …" beside the connected services.
+    Services,
     /// "Probelauf" of the setup.
     Trial,
     /// "Einrichtung bestätigen".

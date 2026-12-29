@@ -1,0 +1,291 @@
+id = "vercel"
+name = "Vercel"
+address = "https://mcp.vercel.com"
+topic = "operations"
+purpose = "projects, deployments and their logs"
+sign_in = "oauth"
+cost = "account"
+
+[actions]
+accept_project_transfer_request = { class = "delete", private = true, foreign = true }
+activate_kms_signing_key = { class = "delete", private = true, foreign = true }
+activate_team_firewall_config = { class = "write", private = true, foreign = true }
+add_bypass_ip = { class = "delete", private = true, foreign = true }
+add_project_domain = { class = "write", private = true, foreign = true }
+add_route = { class = "write", private = true, foreign = true }
+add_toolbar_reaction = { class = "write", private = true, foreign = true }
+aggregate_events = { class = "read", private = true, foreign = true }
+aggregate_pageviews = { class = "read", private = true, foreign = true }
+approve_page_integrity_item = { class = "write", private = true, foreign = true }
+approve_rolling_release_stage = { class = "write", private = true, foreign = true }
+artifact_query = { class = "write", private = true, foreign = true }
+assign_alias = { class = "write", private = true, foreign = true }
+batch_approve_page_integrity_items = { class = "write", private = true, foreign = true }
+batch_delete_page_integrity_items = { class = "delete", private = true, foreign = true }
+batch_reject_page_integrity_items = { class = "write", private = true, foreign = true }
+buy_domain = { class = "delete", private = true, foreign = true }
+buy_domains = { class = "delete", private = true, foreign = true }
+buy_single_domain = { class = "delete", private = true, foreign = true }
+cancel_deployment = { class = "write", private = true, foreign = true }
+change_toolbar_thread_resolve_status = { class = "write", private = true, foreign = true }
+check_domain_availability_and_price = { class = "read" }
+clear_page_integrity_inventory = { class = "delete", private = true, foreign = true }
+complete_rolling_release = { class = "write", private = true, foreign = true }
+count_events = { class = "read", private = true, foreign = true }
+count_pageviews = { class = "read", private = true, foreign = true }
+create_deployment = { class = "write", private = true, foreign = true }
+create_drain = { class = "write", private = true, foreign = true }
+create_edge_config = { class = "write", private = true, foreign = true }
+create_edge_config_token = { class = "delete", private = true, foreign = true }
+create_flag = { class = "write", private = true, foreign = true }
+create_flags_project_connection = { class = "delete", private = true, foreign = true }
+create_git_project = { class = "write", private = true, foreign = true }
+create_kms_issuer = { class = "delete", private = true, foreign = true }
+create_kms_issuer_policy = { class = "delete", private = true, foreign = true }
+create_kms_signing_key = { class = "delete", private = true, foreign = true }
+create_observability_query = { class = "write", private = true, foreign = true }
+create_or_transfer_domain = { class = "delete", private = true, foreign = true }
+create_project = { class = "write", private = true, foreign = true }
+create_project_env = { class = "write", private = true, foreign = true }
+create_record = { class = "write", private = true, foreign = true }
+create_sandboxes_sessions_by_session_id_snapshot_v2 = { class = "write", private = true, foreign = true }
+create_sandboxes_sessions_by_session_id_snapshot_v3 = { class = "write", private = true, foreign = true }
+create_sandboxes_v2 = { class = "write", private = true, foreign = true }
+create_sandboxes_v3 = { class = "write", private = true, foreign = true }
+create_sandboxes_v4 = { class = "write", private = true, foreign = true }
+create_sdk_key = { class = "delete", private = true, foreign = true }
+create_session_directory = { class = "write", private = true, foreign = true }
+create_storage_stores_blob = { class = "write", private = true, foreign = true }
+create_trace_session = { class = "delete", private = true, foreign = true }
+delete_ai_gateway_virtual_model = { class = "delete", private = true, foreign = true }
+delete_drive = { class = "delete", private = true, foreign = true }
+deploy_to_vercel = { class = "write", private = true, foreign = true }
+edit_project_env = { class = "write", private = true, foreign = true }
+edit_route = { class = "write", private = true, foreign = true }
+edit_toolbar_message = { class = "write", private = true, foreign = true, fields = { markdown = "text", messageId = "others", teamId = "others", threadId = "others" } }
+enable_web_analytics = { class = "write", private = true, foreign = true }
+extend_session_timeout = { class = "write", private = true, foreign = true }
+filter_project_envs = { class = "write", private = true, foreign = true }
+fork_drive = { class = "write", private = true, foreign = true }
+generate_ai_gateway_decision = { class = "delete", private = true, foreign = true }
+generate_ai_gateway_extraction = { class = "delete", private = true, foreign = true }
+generate_ai_gateway_image = { class = "delete", private = true, foreign = true }
+generate_ai_gateway_text = { class = "delete", private = true, foreign = true }
+generate_route = { class = "write", private = true, foreign = true }
+get_access_to_vercel_url = { class = "delete", private = true, foreign = true }
+get_active_attack_status = { class = "read", private = true, foreign = true }
+get_agent_run = { class = "read", private = true, foreign = true, fields = { environment = "own", from = "plain", period = "plain", projectId = "plain", runId = "plain", teamId = "plain", to = "plain" } }
+get_agent_run_trace = { class = "read", private = true, foreign = true, fields = { environment = "own", from = "plain", maxFieldLength = "own", period = "plain", projectId = "plain", runId = "plain", teamId = "plain", to = "plain", traceAfterCursor = "own", traceBeforeChunk = "own", traceStreamId = "plain" } }
+get_alias = { class = "read", private = true }
+get_auth_user = { class = "read", private = true }
+get_bulk_availability = { class = "read" }
+get_bulk_price = { class = "read" }
+get_bypass_ip = { class = "read", private = true }
+get_cert_by_id = { class = "read", private = true }
+get_configuration = { class = "read", private = true }
+get_connector = { class = "write", private = true, foreign = true }
+get_connector_project_connection = { class = "read", private = true }
+get_contact_info_schema = { class = "read" }
+get_custom_environment = { class = "read", private = true }
+get_deployment = { class = "read", private = true, foreign = true, fields = { idOrUrl = "own", slug = "plain", teamId = "plain", withGitRepoInfo = "own" } }
+get_deployment_build_logs = { class = "read", private = true, foreign = true }
+get_deployment_feature_flags = { class = "read", private = true, foreign = true }
+get_deployment_file_contents = { class = "read", private = true, foreign = true }
+get_domain = { class = "read", private = true }
+get_domain_availability = { class = "read", fields = { domain = "others", teamId = "others" } }
+get_domain_config = { class = "read", private = true }
+get_domain_contact_verification = { class = "read", private = true }
+get_domain_order = { class = "read", private = true, fields = { orderId = "plain", teamId = "plain" } }
+get_domain_price = { class = "read", fields = { domain = "others", teamId = "others", years = "others" } }
+get_domain_project_domains = { class = "read", private = true }
+get_domain_verification_record = { class = "write", private = true, foreign = true }
+get_domains_records_by_record_id = { class = "read", private = true }
+get_drain = { class = "write", private = true, foreign = true }
+get_drive = { class = "read", private = true }
+get_edge_config = { class = "read", private = true }
+get_edge_config_backup = { class = "read", private = true }
+get_edge_config_backups = { class = "read", private = true }
+get_edge_config_item = { class = "read", private = true }
+get_edge_config_items = { class = "read", private = true }
+get_edge_config_token = { class = "write", private = true, foreign = true }
+get_edge_config_tokens = { class = "write", private = true, foreign = true }
+get_edge_configs = { class = "read", private = true }
+get_firewall_config = { class = "read", private = true }
+get_flag = { class = "read", private = true }
+get_flag_segment = { class = "read", private = true }
+get_flag_settings = { class = "read", private = true }
+get_flags_project_disconnection_link = { class = "write", private = true, foreign = true }
+get_git_deployment_context = { class = "read", private = true, foreign = true }
+get_kms_issuer = { class = "read", private = true }
+get_microfrontends_config = { class = "read", private = true }
+get_microfrontends_config_for_project = { class = "read", private = true }
+get_named_sandbox = { class = "read", private = true }
+get_observability_configuration_projects = { class = "read", private = true, foreign = true }
+get_observability_schema = { class = "write", private = true, foreign = true }
+get_or_create_drive = { class = "write", private = true, foreign = true }
+get_order = { class = "read", private = true }
+get_page_integrity_config = { class = "read", private = true, foreign = true }
+get_page_integrity_script_src_preview = { class = "read", private = true, foreign = true }
+get_project = { class = "read", private = true, fields = { idOrName = "own", slug = "plain", teamId = "plain" } }
+get_project_deletion_link = { class = "write", private = true, foreign = true }
+get_project_deployment_protection = { class = "read", private = true, foreign = true }
+get_project_domain = { class = "read", private = true }
+get_project_env = { class = "write", private = true, foreign = true }
+get_project_trace = { class = "read", private = true, foreign = true }
+get_purchase_quote = { class = "write", private = true, foreign = true }
+get_records = { class = "read", private = true }
+get_remote_cache_status = { class = "read", private = true }
+get_rolling_release = { class = "read", private = true }
+get_rolling_release_billing_status = { class = "read", private = true }
+get_rolling_release_config = { class = "read", private = true }
+get_runtime_errors = { class = "read", private = true, foreign = true, fields = { projectId = "plain", routes = "own", since = "plain", teamId = "plain", until = "plain" } }
+get_runtime_logs = { class = "read", private = true, foreign = true, fields = { deploymentId = "plain", environment = "own", group_by = "own", level = "own", limit = "plain", projectId = "plain", query = "own", requestId = "plain", since = "plain", source = "own", teamId = "plain", until = "plain" } }
+get_session = { class = "read", private = true, foreign = true }
+get_session_command = { class = "read", private = true, foreign = true }
+get_session_command_logs = { class = "read", private = true, foreign = true }
+get_session_snapshot = { class = "read", private = true, foreign = true }
+get_shared_env_var = { class = "write", private = true, foreign = true }
+get_storage_stores_by_id = { class = "read", private = true }
+get_team = { class = "read", private = true }
+get_team_firewall_config = { class = "read", private = true }
+get_team_firewall_config_projects = { class = "read", private = true }
+get_tld = { class = "read" }
+get_tld_price = { class = "read" }
+get_toolbar_thread = { class = "read", private = true, foreign = true, fields = { teamId = "plain", threadId = "plain" } }
+get_vercel_ci_invocation = { class = "read", private = true, foreign = true }
+get_vercel_ci_invocation_logs = { class = "read", private = true, foreign = true }
+get_vercel_ci_invocation_tree = { class = "read", private = true, foreign = true }
+get_vercel_ci_job_definition = { class = "read", private = true, foreign = true }
+get_vercel_ci_job_run = { class = "read", private = true, foreign = true }
+get_vercel_ci_job_run_logs = { class = "read", private = true, foreign = true }
+get_vercel_ci_task_logs = { class = "read", private = true, foreign = true }
+get_vercel_ci_task_run_logs = { class = "read", private = true, foreign = true }
+get_web_analytics = { class = "read", private = true, foreign = true }
+get_webhooks = { class = "write", private = true, foreign = true }
+git_namespaces = { class = "read", private = true }
+invalidate_by_src_images = { class = "write", private = true, foreign = true }
+invalidate_by_tags = { class = "write", private = true, foreign = true }
+issue_cert = { class = "write", private = true, foreign = true }
+kill_session_command = { class = "write", private = true, foreign = true }
+list_access_group_members = { class = "read", private = true }
+list_access_group_projects = { class = "read", private = true }
+list_access_groups = { class = "read", private = true }
+list_agent_run_projects = { class = "read", private = true, foreign = true, fields = { environment = "own", from = "plain", period = "plain", teamId = "plain", to = "plain" } }
+list_agent_runs = { class = "read", private = true, foreign = true, fields = { environment = "own", from = "plain", page = "plain", pageSize = "plain", period = "plain", projectId = "plain", search = "own", teamId = "plain", to = "plain" } }
+list_aliases = { class = "read", private = true }
+list_billing_charges = { class = "read", private = true }
+list_bulk_redirect_versions = { class = "read", private = true }
+list_bulk_redirects = { class = "read", private = true }
+list_certs = { class = "read", private = true }
+list_connector_project_connections = { class = "read", private = true }
+list_connectors = { class = "read", private = true }
+list_deployment_aliases = { class = "read", private = true, foreign = true }
+list_deployment_events = { class = "read", private = true, foreign = true, fields = { builds = "own", delimiter = "own", direction = "plain", follow = "own", idOrUrl = "own", limit = "plain", name = "own", since = "plain", slug = "plain", statusCode = "own", teamId = "plain", until = "plain" } }
+list_deployment_files = { class = "read", private = true, foreign = true }
+list_deployments = { class = "read", private = true, foreign = true, fields = { app = "own", branch = "own", from = "plain", limit = "plain", projectId = "plain", projectIds = "plain", rollbackCandidate = "plain", sha = "own", since = "plain", slug = "plain", state = "plain", target = "own", teamId = "plain", to = "plain", until = "plain", users = "own" } }
+list_domains = { class = "read", private = true }
+list_drains = { class = "write", private = true, foreign = true }
+list_drives = { class = "read", private = true }
+list_event_types = { class = "read" }
+list_feature_flag_sdk_keys = { class = "write", private = true, foreign = true }
+list_flag_segments = { class = "read", private = true }
+list_flag_versions = { class = "read", private = true }
+list_flags = { class = "read", private = true }
+list_flags_project_connections = { class = "read", private = true }
+list_flags_v2 = { class = "read", private = true }
+list_integration_billing_plans = { class = "read", private = true }
+list_integration_configuration_products = { class = "read", private = true }
+list_integration_configurations = { class = "read", private = true }
+list_kms_issuers = { class = "read", private = true }
+list_named_sandboxes = { class = "read", private = true }
+list_observability_metrics = { class = "read", private = true, foreign = true }
+list_page_integrity_items = { class = "read", private = true, foreign = true }
+list_project_connector_connections = { class = "read", private = true }
+list_project_custom_environments = { class = "read", private = true }
+list_project_domains = { class = "read", private = true }
+list_project_route_versions = { class = "read", private = true }
+list_project_routes = { class = "read", private = true }
+list_projects = { class = "read", private = true, fields = { buildMachineTypes = "own", buildQueueConfiguration = "own", deprecated = "own", edgeConfigId = "plain", edgeConfigTokenId = "plain", elasticConcurrencyEnabled = "own", excludeRepos = "own", from = "plain", gitForkProtection = "own", limit = "plain", repo = "own", repoId = "plain", repoUrl = "own", search = "own", slug = "plain", staticIpsEnabled = "own", teamId = "plain" } }
+list_promote_aliases = { class = "read", private = true }
+list_session_commands = { class = "read", private = true, foreign = true }
+list_session_snapshots = { class = "read", private = true, foreign = true }
+list_sessions = { class = "read", private = true, foreign = true }
+list_suggested_connect_src_patterns = { class = "read", private = true }
+list_suggested_script_approval_patterns = { class = "read", private = true }
+list_supported_tlds = { class = "read" }
+list_team_firewall_configs = { class = "read", private = true }
+list_team_flag_settings = { class = "read", private = true }
+list_team_flags = { class = "read", private = true }
+list_team_flags_v2 = { class = "read", private = true }
+list_team_members = { class = "read", private = true }
+list_teams = { class = "read", private = true, fields = { limit = "plain", since = "plain", until = "plain" } }
+list_toolbar_threads = { class = "read", private = true, foreign = true, fields = { branch = "own", limit = "plain", offset = "plain", page = "plain", projectId = "plain", search = "own", status = "plain", teamId = "plain" } }
+list_user_events = { class = "read", private = true, foreign = true }
+list_vercel_ci_invocation_attempts = { class = "read", private = true, foreign = true }
+list_vercel_ci_invocations = { class = "read", private = true, foreign = true }
+list_vercel_ci_job_definitions = { class = "read", private = true, foreign = true }
+list_vercel_ci_job_runs = { class = "read", private = true, foreign = true }
+list_vercel_ci_task_definitions = { class = "read", private = true, foreign = true }
+list_vercel_ci_task_runs = { class = "read", private = true, foreign = true }
+modify_team_firewall_config_draft = { class = "write", private = true, foreign = true }
+open_deployments = { class = "read", private = true, foreign = true }
+patch_edge_config_items = { class = "write", private = true, foreign = true }
+patch_url_protection_bypass = { class = "delete", private = true, foreign = true }
+pause_project = { class = "write", private = true, foreign = true }
+put_firewall_config = { class = "delete", private = true, foreign = true }
+put_page_integrity_config = { class = "write", private = true, foreign = true }
+put_team_firewall_config = { class = "delete", private = true, foreign = true }
+query_observability_metrics = { class = "read", private = true, foreign = true }
+read_access_group = { class = "read", private = true }
+read_access_group_project = { class = "read", private = true }
+read_session_file = { class = "read", private = true, foreign = true }
+record_events = { class = "write", private = true, foreign = true }
+reject_page_integrity_item = { class = "write", private = true, foreign = true }
+remove_bypass_ip = { class = "delete", private = true, foreign = true }
+replace_domain_dns_records = { class = "delete", private = true, foreign = true }
+reply_to_toolbar_thread = { class = "write", private = true, foreign = true, fields = { markdown = "text", teamId = "others", threadId = "others" } }
+request_promote = { class = "write", private = true, foreign = true }
+request_rollback = { class = "write", private = true, foreign = true }
+rerequest_check = { class = "write", private = true, foreign = true }
+restore_edge_config_backup = { class = "write", private = true, foreign = true }
+restore_redirects = { class = "write", private = true, foreign = true }
+retry_vercel_ci_invocation = { class = "write", private = true, foreign = true }
+revoke_kms_signing_key = { class = "delete", private = true, foreign = true }
+run_session_command = { class = "delete", private = true, foreign = true }
+search_domains = { class = "read" }
+search_repo = { class = "read", private = true, foreign = true }
+search_vercel_documentation = { class = "read", fields = { tokens = "others", topic = "others" } }
+stage_redirects = { class = "write", private = true, foreign = true }
+stage_routes = { class = "write", private = true, foreign = true }
+start_rolling_release = { class = "write", private = true, foreign = true }
+stop_session = { class = "write", private = true, foreign = true }
+submit_feedback = { class = "write" }
+test_drain = { class = "write", private = true, foreign = true }
+ui_get_build_log_excerpt = { class = "read", private = true, foreign = true }
+unpause_project = { class = "write", private = true, foreign = true }
+update_attack_challenge_mode = { class = "write", private = true, foreign = true }
+update_bulk_redirect_version = { class = "write", private = true, foreign = true }
+update_connector = { class = "write", private = true, foreign = true }
+update_drain = { class = "write", private = true, foreign = true }
+update_edge_config = { class = "write", private = true, foreign = true }
+update_firewall_config = { class = "write", private = true, foreign = true }
+update_flag = { class = "write", private = true, foreign = true }
+update_flag_segment = { class = "write", private = true, foreign = true }
+update_flag_settings = { class = "write", private = true, foreign = true }
+update_kms_issuer = { class = "write", private = true, foreign = true }
+update_kms_issuer_policy = { class = "delete", private = true, foreign = true }
+update_project = { class = "write", private = true, foreign = true }
+update_project_deployment_protection = { class = "delete", private = true, foreign = true }
+update_project_protection_bypass = { class = "delete", private = true, foreign = true }
+update_record = { class = "write", private = true, foreign = true }
+update_rolling_release_config = { class = "write", private = true, foreign = true }
+update_route_versions = { class = "write", private = true, foreign = true }
+update_sandbox = { class = "write", private = true, foreign = true }
+update_session_network_policy = { class = "write", private = true, foreign = true }
+update_team_firewall_config = { class = "write", private = true, foreign = true }
+upload_artifact = { class = "write", private = true, foreign = true }
+upload_file = { class = "write", private = true, foreign = true }
+upsert_connector_project_connection = { class = "write", private = true, foreign = true }
+verify_project_domain = { class = "write", private = true, foreign = true }
+web_fetch_vercel_url = { class = "read", private = true, foreign = true, fields = { url = "address" } }
+write_session_files = { class = "write", private = true, foreign = true }

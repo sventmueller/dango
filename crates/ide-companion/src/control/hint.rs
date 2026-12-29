@@ -49,6 +49,8 @@ fn command(value: Value) -> Option<Command> {
         id: String,
         sent: f64,
         action: Value,
+        #[serde(default)]
+        spoken: bool,
     }
     Command::deserialize(&value).ok().or_else(|| {
         let unread = Unread::deserialize(value).ok()?;
@@ -57,6 +59,7 @@ fn command(value: Value) -> Option<Command> {
             id: unread.id,
             sent: unread.sent,
             action: Action::Unknown { target },
+            spoken: unread.spoken,
         })
     })
 }
@@ -84,6 +87,7 @@ mod tests {
             action: Action::Stop {
                 session: "mac-t4".into(),
             },
+            spoken: false,
         };
         let text = json!([
             {"id": "c2", "sent": 2.0, "action": {"teleport": {"to": "moon", "session": "mac-t4"}}},

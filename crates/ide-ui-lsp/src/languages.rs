@@ -6,17 +6,14 @@ use std::path::Path;
 use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 
-use ide_core::settings::{Key, Settings};
+use ide_core::settings::Settings;
+pub use ide_lsp::keys::LANGUAGE_SERVERS;
 use ide_lsp::{CustomServer, Language, Registry};
 use ide_process::Supervisor;
 
 use crate::catalog::Entry;
 use crate::editor::Editor;
 use crate::state::State as LspState;
-
-/// The language servers the user set up, which take their files from the built-in ones.
-pub const LANGUAGE_SERVERS: Key<Vec<CustomServer>> =
-    Key::user("languageServers", ide_core::settings::Sharing::PerMac, Vec::new);
 
 /// The most characters of a first line that are compared with the patterns of packages.
 const LONGEST_LINE: usize = 1000;

@@ -50,11 +50,16 @@ define_class!(
 impl Commands for PanelCommands {
     fn works(window: &WindowController, action: Sel, item: &NSMenuItem) -> bool {
         if action == sel!(ideShowPanel:) {
-            let current = window.sidebar().shown_panel();
-            tick(item, Panel::from_tag(item.tag()) == current && current.is_some());
+            let (panel, current) = (Panel::from_tag(item.tag()), window.sidebar().shown_panel());
+            tick(item, panel == current && current.is_some());
+            return !panel.is_some_and(|panel| window.workspace().lacks(panel));
         }
         if action == sel!(ideToggleActivitySymbol:) {
             let hidden = activity_bar::hidden();
+            if Panel::from_tag(item.tag()).is_some_and(|panel| window.workspace().lacks(panel)) {
+                tick(item, false);
+                return false;
+            }
             let shown = Panel::from_tag(item.tag()).filter(|panel| !hidden.contains(panel));
             tick(item, shown.is_some());
             return shown.is_none_or(|panel| activity_bar::may_hide(panel, &hidden));

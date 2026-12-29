@@ -38,15 +38,16 @@ impl Served {
             on: true,
             most_minutes: None,
         };
-        answer(&self.hub, Call::Set { automation }).expect("taken");
+        answer(&self.hub, Call::Set { automation }, By::Agent).expect("taken");
     }
 
     fn start(&self, id: &str) -> Result<Content, Refusal> {
         let call = Call::Run {
             id: id.into(),
             once: "r-1".into(),
+            dry: false,
         };
-        answer(&self.hub, call)
+        answer(&self.hub, call, By::Agent)
     }
 
     fn last(&self, id: &str) -> Option<Run> {
@@ -142,7 +143,7 @@ fn nothing_runs_in_a_folder_nobody_trusts_and_what_is_gone_is_said() {
         on: true,
         most_minutes: None,
     };
-    let refused = answer(&served.hub, Call::Set { automation: elsewhere });
+    let refused = answer(&served.hub, Call::Set { automation: elsewhere }, By::Agent);
     assert!(refused.is_err_and(|why| why.is(refusal::GONE)));
 }
 
@@ -198,12 +199,13 @@ fn one_that_keeps_failing_is_switched_off_and_its_runs_are_listed() {
     for _ in 0..3 {
         assert_eq!(served.run("bad").outcome, Outcome::Failed);
     }
-    let Ok(listed) = answer(&served.hub, Call::List {}).map(|content| content.read::<AutomationList>()) else {
+    let Ok(listed) = answer(&served.hub, Call::List {}, By::Agent).map(|content| content.read::<AutomationList>())
+    else {
         panic!("a list");
     };
     let listed = listed.expect("reads").automations.remove(0);
     assert!(listed.gave_up && !listed.automation.on && listed.next.is_none());
-    let runs = answer(&served.hub, Call::Runs { id: "bad".into() }).expect("answers");
+    let runs = answer(&served.hub, Call::Runs { id: "bad".into() }, By::Agent).expect("answers");
     let runs: ide_automations::wire::RunList = runs.read().expect("reads");
     assert_eq!(runs.runs.len(), 3);
 }

@@ -109,6 +109,10 @@ pub(super) fn launch(
     host: &Weak<dyn Host>,
     git: &LoginGit,
 ) -> Result<(Launch, Option<RunsWith>), LaunchError> {
+    if let Some(host) = host.upgrade() {
+        let thread = portable.thread_id();
+        host.begins(&thread, portable.resume.as_deref());
+    }
     let account = if portable.there.is_some() {
         portable.settle(&git.environment());
         if portable.tools.is_some() {

@@ -374,6 +374,7 @@ impl World {
             action: Action::Watch {
                 sessions: vec![self.phone.session.clone()],
             },
+            spoken: false,
         };
         let fields = vec![
             (COMMAND_FIELD.to_owned(), shared_icloud::sealed(to_json(&vec![watch]))),

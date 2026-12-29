@@ -43,17 +43,37 @@ fn all() -> impl Iterator<Item = (u32, Stat)> {
     })
 }
 
-pub fn group_members(group: i32) -> Vec<i32> {
-    let Ok(group) = u32::try_from(group) else {
-        return Vec::new();
-    };
-    if group == 0 {
-        return Vec::new();
+/// The processes as one reading of `/proc` found them, for several questions at once: each reading asks for every
+/// process of the system.
+pub struct Processes(Vec<(u32, Stat)>);
+
+impl Processes {
+    pub fn now() -> Processes {
+        Processes(all().collect())
     }
-    all()
-        .filter(|(_, stat)| stat.group == group)
-        .filter_map(|(pid, _)| i32::try_from(pid).ok())
-        .collect()
+
+    /// The members of the process group `group`.
+    pub fn group_members(&self, group: i32) -> Vec<i32> {
+        let Some(group) = u32::try_from(group).ok().filter(|&group| group != 0) else {
+            return Vec::new();
+        };
+        (self.0.iter())
+            .filter(|(_, stat)| stat.group == group)
+            .filter_map(|(pid, _)| i32::try_from(*pid).ok())
+            .collect()
+    }
+
+    /// The processes `parent` started that ran then.
+    pub fn children(&self, parent: u32) -> Vec<u32> {
+        (self.0.iter())
+            .filter(|(_, stat)| stat.parent == parent)
+            .map(|(pid, _)| *pid)
+            .collect()
+    }
+}
+
+pub fn group_members(group: i32) -> Vec<i32> {
+    Processes::now().group_members(group)
 }
 
 /// The resident memory of a live process, in bytes, which stands in for macOS's physical footprint.
@@ -71,10 +91,7 @@ fn resident(status: &str) -> Option<u64> {
 
 /// The processes `parent` started that still run.
 pub fn children(parent: u32) -> Vec<u32> {
-    all()
-        .filter(|(_, stat)| stat.parent == parent)
-        .map(|(pid, _)| pid)
-        .collect()
+    Processes::now().children(parent)
 }
 
 /// The short name the system keeps for `pid`, as `ps` shows it without arguments.

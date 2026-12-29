@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 use ide_factory::effect::{AppEffect, CheckEffect, OperationEffect, ScanRange, SessionEffect};
 use ide_factory::{Effect, OrderId};
 
-use super::desk::{Checks, Desk, note};
+use super::desk::{self, Checks, Desk, note};
 use super::job::Place;
 use super::state::Folders;
 use super::store;
@@ -26,7 +26,7 @@ impl Folders {
             return;
         };
         let earlier = folder.work.desks.remove(order);
-        if let Some(desk) = Desk::start(place, login, title.to_string()) {
+        if let Some(desk) = desk::start(place, login, title.to_string()) {
             folder.work.desks.insert(order.clone(), desk);
         }
         if let Some(earlier) = earlier {

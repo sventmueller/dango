@@ -1,0 +1,101 @@
+id = "sentry"
+version = 2
+early = true
+name = "Sentry"
+address = "https://mcp.sentry.dev/mcp"
+topic = "operations"
+purpose = "errors and crashes in production"
+sign_in = "oauth"
+scopes = ["org:read", "event:write"]
+cost = "account"
+
+[actions]
+add_issue_note = { class = "write", private = true, foreign = true, fields = { issueId = "others", issueUrl = "others", organizationSlug = "others", regionUrl = "others" } }
+add_team_to_project = { class = "delete", private = true, foreign = true }
+analyze_issue_with_seer = { class = "write", private = true, foreign = true }
+approve_snapshot = { class = "write", private = true, foreign = true }
+create_alert_rule = { class = "write", private = true, foreign = true }
+create_dashboard = { class = "write", private = true, foreign = true }
+create_dsn = { class = "write", private = true, foreign = true }
+create_explore_saved_query = { class = "write", private = true, foreign = true }
+create_metric_monitor = { class = "write", private = true, foreign = true }
+create_monitor = { class = "write", private = true, foreign = true }
+create_project = { class = "write", private = true, foreign = true }
+create_team = { class = "write", private = true, foreign = true }
+create_uptime_monitor = { class = "write", private = true, foreign = true }
+delete_alert_rule = { class = "delete", private = true, foreign = true }
+delete_dashboard = { class = "delete", private = true, foreign = true }
+delete_metric_monitor = { class = "delete", private = true, foreign = true }
+delete_monitor_environment = { class = "delete", private = true, foreign = true }
+delete_uptime_monitor = { class = "delete", private = true, foreign = true }
+find_alert_rules = { class = "read", private = true, fields = { cursor = "plain", fresh = "plain", kind = "plain", limit = "plain", organizationSlug = "plain", projectSlug = "plain", query = "own", regionUrl = "own" } }
+find_dashboards = { class = "read", private = true, fields = { cursor = "plain", fresh = "plain", limit = "plain", organizationSlug = "plain", regionUrl = "own", sort = "plain", titleQuery = "own" } }
+find_dropped_events = { class = "read", private = true, foreign = true, fields = { dataset = "plain", end = "plain", fresh = "plain", interval = "plain", organizationSlug = "plain", outcome = "own", projectSlug = "plain", reason = "own", regionUrl = "own", start = "plain", statsPeriod = "own" } }
+find_dsns = { class = "read", private = true, fields = { fresh = "plain", organizationSlug = "plain", projectSlug = "plain", regionUrl = "own" } }
+find_metric_monitors = { class = "read", private = true, fields = { cursor = "plain", fresh = "plain", limit = "plain", organizationSlug = "plain", projectSlug = "plain", query = "own", regionUrl = "own" } }
+find_monitors = { class = "read", private = true, fields = { environment = "own", fresh = "plain", limit = "plain", organizationSlug = "plain", owner = "own", projectSlug = "plain", query = "own", regionUrl = "own" } }
+find_organizations = { class = "read", private = true, fields = { cursor = "plain", fresh = "plain", query = "own" } }
+find_project_members = { class = "read", private = true, fields = { fresh = "plain", organizationSlug = "plain", projectSlug = "plain", query = "own", regionUrl = "own" } }
+find_projects = { class = "read", private = true, fields = { cursor = "plain", fresh = "plain", organizationSlug = "plain", query = "own", regionUrl = "own" } }
+find_related_issues = { class = "read", private = true, foreign = true, fields = { fresh = "plain", issueId = "plain", issueUrl = "own", limit = "plain", organizationSlug = "plain", regionUrl = "own", types = "plain" } }
+find_releases = { class = "read", private = true, foreign = true, fields = { fresh = "plain", organizationSlug = "plain", projectSlug = "plain", query = "own", regionUrl = "own" } }
+find_teams = { class = "read", private = true, fields = { cursor = "plain", fresh = "plain", organizationSlug = "plain", query = "own", regionUrl = "own" } }
+find_uptime_monitors = { class = "read", private = true, fields = { environment = "own", fresh = "plain", limit = "plain", organizationSlug = "plain", owner = "own", projectSlug = "plain", query = "own", regionUrl = "own" } }
+get_agent_conversation_details = { class = "read", private = true, foreign = true, fields = { conversationId = "plain", cursor = "plain", end = "plain", fresh = "plain", organizationSlug = "plain", project = "own", regionUrl = "own", spanId = "plain", start = "plain" } }
+get_ai_conversation_details = { class = "read", private = true, foreign = true, fields = { conversationId = "plain", cursor = "plain", end = "plain", fresh = "plain", organizationSlug = "plain", project = "own", regionUrl = "own", spanId = "plain", start = "plain" } }
+get_alert_options = { class = "read", private = true, fields = { actionTypes = "own", conditionGroup = "own", cursor = "plain", fresh = "plain", limit = "plain", organizationSlug = "plain", projectSlug = "plain", query = "own", regionUrl = "own", section = "own", sourceTypes = "own" } }
+get_alert_rule = { class = "read", private = true, fields = { fresh = "plain", kind = "plain", organizationSlug = "plain", projectSlug = "plain", regionUrl = "own", ruleIdOrName = "own" } }
+get_dashboard_details = { class = "read", private = true, foreign = true, fields = { dashboardIdOrTitle = "own", fresh = "plain", organizationSlug = "plain", regionUrl = "own" } }
+get_doc = { class = "read", fields = { path = "others" } }
+get_event_attachment = { class = "read", private = true, foreign = true, fields = { attachmentId = "plain", eventId = "plain", fresh = "plain", organizationSlug = "plain", projectSlug = "plain", regionUrl = "own" } }
+get_event_stacktrace = { class = "read", private = true, foreign = true, fields = { eventId = "plain", fresh = "plain", issueId = "plain", organizationSlug = "plain", regionUrl = "own", thread = "own" } }
+get_explore_saved_query = { class = "read", private = true, foreign = true, fields = { fresh = "plain", organizationSlug = "plain", regionUrl = "own", savedQueryId = "plain" } }
+get_issue_activity = { class = "read", private = true, foreign = true, fields = { fresh = "plain", includeComments = "plain", issueId = "plain", issueUrl = "own", limit = "plain", organizationSlug = "plain", regionUrl = "own" } }
+get_issue_breadcrumbs = { class = "read", private = true, foreign = true, fields = { eventId = "plain", fresh = "plain", issueId = "plain", issueUrl = "own", organizationSlug = "plain", regionUrl = "own" } }
+get_issue_details = { class = "read", private = true, foreign = true, fields = { eventId = "plain", fresh = "plain", issueId = "plain", issueUrl = "own", organizationSlug = "plain", packageNames = "own", regionUrl = "own" } }
+get_issue_tag_values = { class = "read", private = true, foreign = true, fields = { fresh = "plain", issueId = "plain", issueUrl = "own", organizationSlug = "plain", regionUrl = "own", tagKey = "own" } }
+get_issue_user_reports = { class = "read", private = true, foreign = true, fields = { cursor = "plain", fresh = "plain", issueId = "plain", issueUrl = "own", limit = "plain", organizationSlug = "plain", regionUrl = "own" } }
+get_latest_base_snapshot = { class = "read", private = true, foreign = true, fields = { appId = "plain", branch = "own", fresh = "plain", organizationSlug = "plain", project = "own", regionUrl = "own" } }
+get_metric_monitor_details = { class = "read", private = true, fields = { fresh = "plain", monitorId = "plain", organizationSlug = "plain", projectSlug = "plain", regionUrl = "own" } }
+get_monitor_details = { class = "read", private = true, foreign = true, fields = { checkInLimit = "plain", end = "plain", environment = "own", fresh = "plain", includeStats = "plain", monitorSlug = "plain", organizationSlug = "plain", period = "plain", projectSlugOrId = "plain", regionUrl = "own", rollupSeconds = "own", start = "plain" } }
+get_profile_details = { class = "read", private = true, foreign = true, fields = { end = "plain", focusOnUserCode = "own", fresh = "plain", organizationSlug = "plain", profileId = "plain", profileUrl = "own", profilerId = "plain", projectSlugOrId = "plain", regionUrl = "own", start = "plain" } }
+get_release_details = { class = "read", private = true, foreign = true, fields = { fresh = "plain", includeCommits = "plain", includeDeploys = "plain", includeHealth = "plain", limit = "plain", organizationSlug = "plain", projectSlugOrId = "plain", regionUrl = "own", releaseVersion = "own" } }
+get_replay_details = { class = "read", private = true, foreign = true, fields = { categories = "own", endOffsetSeconds = "own", fresh = "plain", limit = "plain", organizationSlug = "plain", regionUrl = "own", replayId = "plain", replayUrl = "own", skip = "plain", startOffsetSeconds = "own" } }
+get_sentry_mcp_info = { class = "read" }
+get_sentry_resource = { class = "read", private = true, foreign = true, fields = { fresh = "plain", id = "plain", issueId = "plain", issueUrl = "own", organizationSlug = "plain", packageNames = "own", resourceId = "plain", resourceType = "own", resourceUrl = "own", url = "own" } }
+get_snapshot = { class = "read", private = true, foreign = true, fields = { fresh = "plain", organizationSlug = "plain", regionUrl = "own", showUnmodified = "own", snapshotId = "plain" } }
+get_snapshot_image = { class = "read", private = true, foreign = true, fields = { fresh = "plain", imageIdentifier = "own", imageResolution = "own", organizationSlug = "plain", regionUrl = "own", snapshotId = "plain" } }
+get_span_details = { class = "read", private = true, foreign = true, fields = { fresh = "plain", organizationSlug = "plain", regionUrl = "own", spanId = "plain", traceId = "plain" } }
+get_trace_details = { class = "read", private = true, foreign = true, fields = { fresh = "plain", organizationSlug = "plain", regionUrl = "own", spanId = "plain", traceId = "plain" } }
+get_transaction_profile = { class = "read", private = true, foreign = true, fields = { compareAgainstPeriod = "own", focusOnUserCode = "own", fresh = "plain", maxHotPaths = "own", organizationSlug = "plain", period = "plain", profileUrl = "own", projectSlugOrId = "plain", regionUrl = "own", transactionName = "own" } }
+get_uptime_monitor_details = { class = "read", private = true, foreign = true, fields = { checkLimit = "plain", end = "plain", fresh = "plain", organizationSlug = "plain", period = "plain", projectSlug = "plain", regionUrl = "own", start = "plain", uptimeMonitorId = "plain" } }
+link_issue = { class = "write", private = true, foreign = true }
+onboarding_status_update = { class = "write" }
+remove_team_from_project = { class = "delete", private = true, foreign = true }
+render_issue_chart = { class = "read", private = true, foreign = true, fields = { end = "plain", fresh = "plain", groupBy = "own", includeAnnotations = "plain", issueId = "plain", issueUrl = "own", organizationSlug = "plain", period = "plain", regionUrl = "own", start = "plain" } }
+render_sentry_chart = { class = "read", private = true, foreign = true, fields = { dataset = "plain", end = "plain", fresh = "plain", groupBy = "own", includeAnnotations = "plain", interval = "plain", organizationSlug = "plain", period = "plain", projectSlug = "plain", query = "own", regionUrl = "own", start = "plain", title = "own", yAxis = "own" } }
+search_agent_conversations = { class = "read", private = true, foreign = true, fields = { cursor = "plain", end = "plain", environment = "own", fresh = "plain", limit = "plain", organizationSlug = "plain", period = "plain", project = "own", query = "own", regionUrl = "own", sort = "plain", start = "plain" } }
+search_agent_names = { class = "read", private = true, foreign = true, fields = { end = "plain", environment = "own", fresh = "plain", limit = "plain", name = "own", organizationSlug = "plain", period = "plain", project = "own", regionUrl = "own", start = "plain" } }
+search_ai_conversations = { class = "read", private = true, foreign = true, fields = { cursor = "plain", end = "plain", environment = "own", fresh = "plain", limit = "plain", organizationSlug = "plain", period = "plain", project = "own", query = "own", regionUrl = "own", sort = "plain", start = "plain" } }
+search_attributes = { class = "read", private = true, foreign = true, fields = { dataset = "plain", fresh = "plain", limit = "plain", organizationSlug = "plain", period = "plain", projectSlug = "plain", query = "own", regionUrl = "own" } }
+search_docs = { class = "read", fields = { guide = "others", maxResults = "plain", query = "others" } }
+search_errors = { class = "read", private = true, foreign = true, fields = { fields = "own", fresh = "plain", limit = "plain", organizationSlug = "plain", period = "plain", projectSlug = "plain", query = "own", regionUrl = "own", sort = "plain", timeSeries = "plain" } }
+search_events = { class = "read", private = true, foreign = true, fields = { dataset = "plain", environment = "own", fields = "own", fresh = "plain", limit = "plain", organizationSlug = "plain", period = "plain", projectSlug = "plain", query = "own", regionUrl = "own", sort = "plain" } }
+search_issue_events = { class = "read", private = true, foreign = true, fields = { fresh = "plain", issueId = "plain", issueUrl = "own", limit = "plain", organizationSlug = "plain", period = "plain", projectSlug = "plain", query = "own", regionUrl = "own", sort = "plain" } }
+search_issues = { class = "read", private = true, foreign = true, fields = { fresh = "plain", limit = "plain", organizationSlug = "plain", period = "plain", projectSlugOrId = "plain", query = "own", regionUrl = "own", sort = "plain" } }
+search_logs = { class = "read", private = true, foreign = true, fields = { fields = "own", fresh = "plain", limit = "plain", organizationSlug = "plain", period = "plain", projectSlug = "plain", query = "own", regionUrl = "own", sort = "plain", timeSeries = "plain" } }
+search_metrics = { class = "read", private = true, foreign = true, fields = { fields = "own", fresh = "plain", limit = "plain", organizationSlug = "plain", period = "plain", projectSlug = "plain", query = "own", regionUrl = "own", sort = "plain", timeSeries = "plain" } }
+search_profiles = { class = "read", private = true, foreign = true, fields = { fields = "own", fresh = "plain", limit = "plain", organizationSlug = "plain", period = "plain", projectSlug = "plain", query = "own", regionUrl = "own", sort = "plain" } }
+search_replays = { class = "read", private = true, foreign = true, fields = { environment = "own", fresh = "plain", limit = "plain", organizationSlug = "plain", period = "plain", projectSlug = "plain", query = "own", regionUrl = "own", sort = "plain" } }
+search_traces = { class = "read", private = true, foreign = true, fields = { crossEventQueries = "own", fields = "own", fresh = "plain", limit = "plain", organizationSlug = "plain", period = "plain", projectSlug = "plain", query = "own", regionUrl = "own", sort = "plain", timeSeries = "plain" } }
+submit_feedback_to_sentry_team = { class = "write" }
+unlink_issue = { class = "write", private = true, foreign = true }
+update_alert_rule = { class = "write", private = true, foreign = true }
+update_dashboard = { class = "write", private = true, foreign = true }
+update_dsn = { class = "write", private = true, foreign = true }
+update_explore_saved_query = { class = "write", private = true, foreign = true }
+update_issue = { class = "write", private = true, foreign = true, fields = { assignedTo = "others", issueId = "others", issueUrl = "others", organizationSlug = "others", regionUrl = "others", status = "others" } }
+update_metric_monitor = { class = "write", private = true, foreign = true }
+update_project = { class = "write", private = true, foreign = true }
+update_uptime_monitor = { class = "write", private = true, foreign = true }
+whoami = { class = "read", private = true, fields = { fresh = "plain" } }

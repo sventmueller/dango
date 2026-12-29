@@ -24,7 +24,7 @@ use super::snapshot::client_target;
 use super::terminal_tail::tail;
 use super::view::{self, Given};
 pub use crate::outcome::{By, Handled, refused, unknown};
-use crate::outcome::{gone, no_longer_there, took_by};
+use crate::outcome::{gone, no_longer_there, on_screen, took_by};
 
 /// Carries out `action` on `hub`, whose ids `identity` gives, or names the client that does; `images` are the files of
 /// a prompt's images, which came beside the command.
@@ -40,6 +40,7 @@ pub fn carry_out(
         key: None,
         actor: Actor::of(ide_thread::actor::PHONE),
         sent: None,
+        spoken: false,
     };
     carry_out_keyed(hub, identity, agents, action, images, &by)
 }
@@ -54,8 +55,12 @@ pub fn carry_out_keyed(
     images: Vec<Attachment>,
     by: &By<'_>,
 ) -> Handled {
+    if by.spoken && !ide_companion::spoken::takes(action) {
+        return on_screen();
+    }
     match action {
         Action::Unknown { .. } => return refused(t("Der Server ist zu alt dafür.")),
+        Action::Say { .. } => return refused(t("Das geht nur über die direkte Verbindung.")),
         Action::UseAccount { .. } | Action::ReadUsage { .. } => return accounts(hub, action),
         _ => {}
     }
@@ -69,6 +74,8 @@ pub fn carry_out_keyed(
         return handled;
     }
     match client_target(hub, agents, &ids, action.target()) {
+        // The client has the request, so nobody here can tell what a spoken answer would allow.
+        Some(_) if by.spoken && matches!(action, Action::Answer { .. }) => on_screen(),
         Some((connection, client)) => {
             let mut action = action.clone();
             if let Some(target) = action.target_mut() {
@@ -184,7 +191,7 @@ fn on_server(
                 text: text.as_deref(),
                 answers,
             };
-            answer(hub, &ids, session, (*entry, token), (&given, &by.actor))
+            answer(hub, &ids, session, (*entry, token), (&given, by))
         }
         Action::NewThread {
             workspace,
@@ -367,14 +374,14 @@ fn is_over(thread: &Thread, command: &Command, sent: Option<f64>) -> bool {
     !(listed.chain(subagents)).any(|(status, started)| !status.is_final() && !began_later(started))
 }
 
-/// Gives the answer `given` of `actor` to request `entry` of agent session `session`, only while it waits under
+/// Gives the answer `given` on behalf of `by` to request `entry` of agent session `session`, only while it waits under
 /// `token`.
 fn answer(
     hub: &dyn Host,
     ids: &Ids,
     session: &str,
     (entry, token): (u64, &str),
-    (given, actor): (&Given<'_>, &Actor),
+    (given, by): (&Given<'_>, &By<'_>),
 ) -> Handled {
     let Some(id) = ids.agent_of(session) else {
         return gone();
@@ -388,11 +395,14 @@ fn answer(
     let Some(waiting) = waiting.filter(|_| !token.is_empty()) else {
         return refused(t("Die Anfrage wartet nicht mehr."));
     };
+    if by.spoken && !view::takes_spoken(&thread, waiting, given) {
+        return on_screen();
+    }
     let Some(command) = view::answer(waiting, thread.agent(), given) else {
         return refused(t("Die Antwort passt nicht zur Anfrage."));
     };
     let not_taken = || refused(t("Der Agent hat die Antwort nicht angenommen."));
-    match sessions::ask_command(hub.agents(), id, command, actor) {
+    match sessions::ask_command(hub.agents(), id, command, &by.actor) {
         sessions::Asked::Reply(reply) => match *reply {
             SessionReply::Answered(Ok(())) => Handled::Done,
             SessionReply::Answered(Err(error)) => {

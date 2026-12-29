@@ -1,0 +1,35 @@
+[package]
+name = "ide-mac-sources"
+version.workspace = true
+description = "What the central workspace reads of the user's Mac: messages, calendar, reminders and names, behind a program of its own, and how the server asks that program"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[features]
+# Reading the sources themselves, which only the program that has macOS's leave for them does.
+reader = ["dep:ring", "dep:rusqlite", "dep:ide-secrets"]
+# Artificial sources in a folder of the self-test's.
+testing = ["reader"]
+
+[dependencies]
+base64.workspace = true
+ide-core.workspace = true
+ide-product.workspace = true
+ide-secrets = { workspace = true, optional = true }
+ring = { version = "0.17.14", optional = true }
+rusqlite = { workspace = true, optional = true }
+serde.workspace = true
+serde_json.workspace = true
+splat-i18n.workspace = true
+ide-workspace-hack.workspace = true
+
+[dev-dependencies]
+ide-core = { workspace = true, features = ["testing"] }
+
+[target.'cfg(target_os = "macos")'.dev-dependencies]
+ide-wire.workspace = true

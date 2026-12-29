@@ -10,6 +10,7 @@
 
 pub(crate) mod attach;
 mod fit;
+pub(crate) mod hub;
 mod identity;
 mod ids;
 #[cfg(target_os = "ios")]
@@ -35,7 +36,7 @@ use ide_companion::wire::{PhoneCall, UNKNOWN_COMMAND};
 use ide_companion::{Action, Answered, Command, Detail, Device, Kind, Publication, Session, Snapshot, Workspace};
 use ide_wire_net::dial::Keyring;
 use ide_wire_net::{Credentials, Fingerprint};
-use ide_wire_types::capability::{HEARTBEAT, PHONE, TERMINALS};
+use ide_wire_types::capability::{CENTRAL, HEARTBEAT, PHONE, TERMINALS};
 use ide_wire_types::refusal::FAILED;
 use ide_wire_types::{
     Call, Capabilities, ClientKind, Exchange, Hello, Limits, OLDEST_PROTOCOL, PROTOCOL, Protocols, Refusal, Reply,
@@ -237,8 +238,9 @@ fn other_answer() -> io::Error {
     invalid("not an answer to the call")
 }
 
-/// What introduces the app at `version` and says what it reads; of capabilities only the heartbeat, so a server
-/// sends nothing of its own accord and nothing in pieces.
+/// What introduces the app at `version` and says what it reads; of capabilities only the heartbeat and the central
+/// workspace, which a server offers only whom it hears it from, so it sends nothing of its own accord and nothing in
+/// pieces.
 fn hello(version: &str) -> Hello {
     Hello {
         kind: ClientKind::Phone,
@@ -248,7 +250,7 @@ fn hello(version: &str) -> Hello {
             newest: PROTOCOL,
         },
         now_ms: None,
-        capabilities: Capabilities::default().with(&[HEARTBEAT]),
+        capabilities: Capabilities::default().with(&[HEARTBEAT, CENTRAL]),
         limits: Limits {
             message_bytes: Some(MAX_FRAME as u64),
             ..Limits::default()
@@ -521,6 +523,7 @@ pub(crate) fn live(server: &Server, version: &str, session: &str, now: f64) -> O
         action: ide_companion::Action::Fetch(ide_companion::Want::Terminal {
             session: session.to_owned(),
         }),
+        spoken: false,
     };
     // The lines stay as they are; the next fetch by command tells why the server does not answer.
     let answered = self::command(server, version, &command).ok()?;

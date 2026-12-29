@@ -14,6 +14,7 @@ use objc2_app_kit::{
 };
 use splat_i18n::{t, tf};
 
+use super::services::ServicesRow;
 use super::{NARROWEST, message_color, selected};
 use crate::model::draft::{Draft, DraftContext, RISKS, risk_title};
 use crate::project::form::Form;
@@ -29,6 +30,7 @@ pub(super) struct Side {
     pub(super) single: Retained<NSButton>,
     pub(super) why: Retained<NSTextField>,
     pub(super) chain: Retained<NSTextField>,
+    pub(super) services: ServicesRow,
     pub(super) risk: Retained<NSPopUpButton>,
     pub(super) scope: Retained<NSTextField>,
     pub(super) budget: Retained<NSTextField>,
@@ -119,6 +121,7 @@ impl Side {
         course.addArrangedSubview(&explanation);
         scale::set_room_after(&course, space::M, &chain);
         row(&form, t("Ablauf"), &course);
+        let services = ServicesRow::new(mtm, me, &form, NOTE);
         let risk = ui::following(NSPopUpButton::new(mtm));
         for choice in RISKS {
             risk.addItemWithTitle(&ns(risk_title(choice)));
@@ -169,6 +172,7 @@ impl Side {
             single,
             why,
             chain,
+            services,
             risk,
             scope,
             budget,
@@ -184,7 +188,7 @@ impl Side {
 
     /// Narrows the column to `width`: the notes wrap within it and the fields take what the titles leave.
     pub(super) fn fit(&self, width: f64) {
-        for note in [&self.why, &self.chain, &self.explanation] {
+        for note in [&self.why, &self.chain, &self.explanation, &self.services.summary] {
             // Not `ui::wrap`: the course's stack is as narrow as its radio buttons, so a note that gives way gets cut.
             note.setPreferredMaxLayoutWidth(width - scaled(TITLES));
         }
@@ -227,8 +231,8 @@ impl Side {
         let why = cx.why_no_planning();
         self.why.setStringValue(&ns(why.as_deref().unwrap_or("")));
         self.why.setHidden(why.is_none());
-        let chain = cx
-            .chain(flow)
+        let chain = draft
+            .chain(cx)
             .unwrap_or_else(|| t("Kein Builder ist bereit.").to_string());
         self.chain.setStringValue(&ns(&chain));
         self.skip

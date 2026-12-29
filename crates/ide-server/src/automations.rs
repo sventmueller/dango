@@ -1,6 +1,8 @@
 //! Running the automations of `ide_automations` on a server (E592): one thread starts what is due and
 //! looks after the agents that work on a prompt; each script runs on a thread of its own.
 
+pub(crate) mod distant;
+mod limited;
 mod orders;
 mod prompt;
 mod script;
@@ -51,16 +53,27 @@ pub(crate) fn start(hub: &Arc<Hub>, file: PathBuf) {
 /// Starts what is due and takes in what ended; false once the server is gone.
 fn round(hub: &Weak<Hub>, automations: &Automations) -> bool {
     let Some(hub) = hub.upgrade() else { return false };
+    limited::remember(&hub);
     if automations.state().book.next().is_some_and(|due| due <= now()) {
         let _admitted = hub.enter();
         let now = now();
         let due = automations.state().book.take_due(now);
         for (automation, before) in due {
-            begin(&hub, automation, before, now);
+            begin(&hub, (automation, before), now, false);
+        }
+        let looks = automations.state().book.take_looks(now);
+        for automation in looks {
+            limited::look_soon(&hub, automation);
+        }
+        let beginnings = automations.state().book.take_beginnings(now);
+        for automation in beginnings {
+            limited::begin_soon(&hub, automation);
         }
     }
     prompt::look(&hub, automations);
+    distant::look(&hub, automations);
     orders::look(&hub, automations);
+    hub.central().stir();
     true
 }
 
@@ -79,7 +92,9 @@ fn end(hub: &Hub, run: &RunId, ending: Ending) {
         Some(Need::Failure) => Some(tf("Fehlgeschlagen: {}", &[&last_line])),
         _ => None,
     };
-    if let Some(name) = automations.end(run, ending) {
+    let gave_up = automations.end(run, ending);
+    hub.central().stir();
+    if let Some(name) = gave_up {
         notify_disabled(hub, &run.automation, &name);
     } else if let (Some(title), Some(body)) = (name, told) {
         hub.agents().post_notice(&Notice {
@@ -113,8 +128,8 @@ fn place_of(hub: &Hub, automation: &Automation) -> Result<Place, Explained> {
 /// The work of a run on its thread, which tells the book how it ended.
 type Running = Box<dyn FnOnce(&Hub, &RunId) + Send>;
 
-/// Starts the run of `automation` that the book has running since `started`, after the run `before`.
-fn begin(hub: &Arc<Hub>, automation: Automation, before: Option<Run>, started: u64) {
+/// Starts the run, or the `trial`, of `automation` that the book has running since `started`, after the run `before`.
+fn begin(hub: &Arc<Hub>, (automation, before): (Automation, Option<Run>), started: u64, trial: bool) {
     let run = RunId {
         automation: automation.id.clone(),
         started,
@@ -150,7 +165,20 @@ fn begin(hub: &Arc<Hub>, automation: Automation, before: Option<Run>, started: u
             let title = automation.name;
             Box::new(move |hub, run| orders::run(hub, run, &place, title, work))
         }
-        Work::Unknown => return end(hub, &run, Ending::skipped("")),
+        Work::Distant(work) => {
+            let title = automation.name;
+            Box::new(move |hub, run| distant::run(hub, run, title, work))
+        }
+        Work::Connected(_) => {
+            let how = if trial {
+                limited::How::Trial
+            } else {
+                limited::How::Asked
+            };
+            Box::new(move |hub, run| limited::run(hub, run, (&place, &automation), how))
+        }
+        // The central workspace runs these itself.
+        Work::Reminder { .. } | Work::Brief(_) | Work::Unknown => return end(hub, &run, Ending::skipped("")),
     };
     let (served, id) = (Arc::clone(hub), run.clone());
     let spawned = std::thread::Builder::new()
@@ -161,18 +189,40 @@ fn begin(hub: &Arc<Hub>, automation: Automation, before: Option<Run>, started: u
     }
 }
 
-fn listed(hub: &Hub) -> AutomationList {
+/// The automations as `by` may see them.
+fn listed(hub: &Hub, by: By) -> AutomationList {
     let offset = ide_core::clock::local_tm(now()).map_or(0, |tm| tm.tm_gmtoff / 60);
     let agents = catalogue::offers(hub.agents(), hub.companion().agents()).into_iter();
-    AutomationList {
-        agents: agents.map(|AgentOffer { id, name }| PromptAgent { id, name }).collect(),
+    let mut listed = AutomationList {
+        agents: agents
+            .map(|AgentOffer { id, name }| PromptAgent {
+                mode: crate::launching::mode_of(hub.work().tabs(), &id),
+                id,
+                name,
+            })
+            .collect(),
         orders: hub.factory().may_run(),
         ..(hub.automations().state().book).listed(i32::try_from(offset).unwrap_or_default())
-    }
+    };
+    limited::show(hub, &mut listed, by);
+    listed
 }
 
-/// Answers a client's `call`.
-pub(crate) fn answer(hub: &Arc<Hub>, call: Call) -> Result<Content, Refusal> {
+/// Who asks something of the automations.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum By {
+    /// An agent, after the user agreed to what its card said.
+    Agent,
+    Client {
+        /// Whether it knows automations with services, so it does not lose what it cannot show.
+        knows: bool,
+        /// Whether it is the user's own app, whose word is the user's.
+        proven: bool,
+    },
+}
+
+/// Answers `call` of an agent or a client.
+pub(crate) fn answer(hub: &Arc<Hub>, call: Call, by: By) -> Result<Content, Refusal> {
     let automations = hub.automations();
     if !automations.are_kept() {
         return Err(crate::calls::no_addon(ide_wire::capability::AUTOMATIONS));
@@ -180,6 +230,8 @@ pub(crate) fn answer(hub: &Arc<Hub>, call: Call) -> Result<Content, Refusal> {
     let content = |answer: serde_json::Result<Content>| {
         answer.map_err(|error| Refusal::coded(refusal::FAILED, error.to_string()))
     };
+    limited::remember(hub);
+    limited::may(hub, &call, by)?;
     let not_set = |why: NotSet| Refusal::coded(refusal::FAILED, why.words());
     let gone = || Refusal::coded(refusal::GONE, t("Diese Automation gibt es auf dem Server nicht mehr."));
     match call {
@@ -189,23 +241,51 @@ pub(crate) fn answer(hub: &Arc<Hub>, call: Call) -> Result<Content, Refusal> {
                 let why = t("Der Arbeitsbereich ist auf dem Server nicht mehr offen.");
                 return Err(Refusal::coded(refusal::GONE, why));
             }
+            let kept = automation.clone();
+            let was_on = automations.state().book.get(&kept.id).is_some_and(|before| before.on);
             (automations.state().book.set(automation, now())).map_err(not_set)?;
+            if kept.on && !was_on {
+                limited::start_over(hub, &kept.id);
+            }
+            if matches!(by, By::Client { proven: true, .. }) {
+                limited::agree(hub, &kept, None)?;
+            }
+            limited::keep(hub);
         }
-        Call::Remove { id } => automations.state().book.remove(&id),
+        Call::Agree { id, mark } => {
+            let kept = automations.state().book.get(&id).cloned().ok_or_else(gone)?;
+            limited::agree(hub, &kept, Some(&mark))?;
+        }
+        Call::Remove { id } => {
+            automations.forget_inbox(&id);
+            automations.state().book.remove(&id);
+            limited::keep(hub);
+        }
         Call::Switch { id, on } => {
+            if on && automations.state().book.get(&id).is_some_and(|kept| !kept.on) {
+                limited::start_over(hub, &id);
+            }
             if !(automations.state().book.switch(&id, on, now())).map_err(not_set)? {
                 return Err(gone());
             }
         }
-        Call::Run { id, .. } => {
+        Call::Run { id, dry, .. } => {
             let now = now();
+            let is_connected = |kept: &Automation| matches!(kept.work, Work::Connected(_));
+            if dry && !automations.state().book.get(&id).is_some_and(is_connected) {
+                let why = t("Einen Probelauf gibt es nur mit verbundenen Diensten.");
+                return Err(Refusal::coded(refusal::FAILED, why));
+            }
             let begun = automations.state().book.begin(&id, now);
-            let Some((automation, before)) = begun else {
+            let Some(begun) = begun else {
                 let running = automations.state().book.last(&id).is_some_and(Run::is_running);
                 let why = || Refusal::coded(refusal::RUNNING, t("Die Automation läuft gerade."));
                 return Err(if running { why() } else { gone() });
             };
-            begin(hub, automation, before, now);
+            if dry {
+                automations.state().book.is_trial(&id, now);
+            }
+            begin(hub, begun, now, dry);
         }
         Call::Output { id, started } => {
             let state = automations.state();
@@ -225,9 +305,10 @@ pub(crate) fn answer(hub: &Arc<Hub>, call: Call) -> Result<Content, Refusal> {
         Call::Release { workspace, url, hash } => {
             return content(Content::of(&orders::release(hub, &workspace, url, hash)?));
         }
+        Call::Targets {} => return content(Content::of(&distant::targets(hub))),
     }
     automations.changed.notify_all();
-    content(Content::of(&listed(hub)))
+    content(Content::of(&listed(hub, by)))
 }
 
 #[cfg(test)]

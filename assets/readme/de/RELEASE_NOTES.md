@@ -1,8 +1,8 @@
-- Agenten holen viel mehr aus ihrem Browser heraus: Sie füllen Formulare aus, ziehen Elemente, laden Dateien hoch und herunter, beantworten Dialoge, lesen Netzwerkanfragen und sehen sich Seiten in anderen Größen an. In einem entfernten Arbeitsbereich öffnen sie das `localhost` der dortigen Maschine.
-- Agenten führen deine Tests aus und nutzen den Debugger, in Panels, in denen du zusehen kannst. Dango fragt dich einmal pro Projekt.
-- Mit den Sprachservern schlagen Agenten Typen, Implementierungen und Dokumentation nach, formatieren Dateien und verschieben sie samt ihren Importen.
-- Agenten können dir eine Mitteilung schicken, in Terminals tippen, Aufträge steuern und Automationen auf Servern ohne Mac einrichten.
-- Dango fragt erneut, wenn sich eine Datei zwischen deiner Freigabe und dem Commit eines Agenten ändert, und zeigt, wohin der Push eines Agenten wirklich geht.
-- Ein Agent auf einem ausgelasteten Mac verliert nicht mehr die Kontrolle über die Agenten, die er gestartet hat.
-- Agenten können wieder Definitionen und Verwendungen nachschlagen und Symbole umbenennen; bisher meldete Dango ihnen, es gebe keinen Sprachserver.
-- Ziehst du einen Tab, der im Hintergrund lag, kommt wieder sein eigener Inhalt mit und nicht der des Tabs daneben.
+- Neu in den Einstellungen: Konnektoren. Verbinde Dienste wie GitLab, Linear oder Sentry, dein Postfach oder eine Datenbank einmal, und deine Agenten können sie nutzen. Für jede Aktion legst du fest, ob Agenten sie ausführen dürfen, fragen müssen oder nicht dürfen. Ein Konnektor, der noch nicht mit einem echten Konto geprüft ist, sagt das.
+- Die Zentrale, eine neue Zeile oben in der Seitenleiste, ist ein Gespräch über alle deine Projekte. Sie zeigt, was auf dich wartet, und startet Agenten, sobald du zustimmst. Sie schreibt Entwürfe, senden kannst nur du.
+- Wenn du es erlaubst, liest die Zentrale deinen Kalender und deine Erinnerungen. Vor jeder Änderung fragt sie.
+- Automationen haben ein eigenes Panel mit Verlauf. Sie lassen sich aus Vorlagen anlegen und können laufen, wenn in einem verbundenen Dienst etwas geschieht.
+- Ein Auftrag kann an einen einzelnen Agenten gehen, ohne Planer und Prüfer.
+- Server lassen sich miteinander verbinden, und die Zentrale kann von einem Server auf einen anderen umziehen.
+- Auf Servern nutzen Agenten die Sprachserver auch dann, wenn Dango nicht geöffnet ist.
+- Die iPhone-App zeigt die Zentrale sowie Tabellen und Links in den Nachrichten der Agenten.

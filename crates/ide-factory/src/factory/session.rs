@@ -743,8 +743,9 @@ fn attachments(files: &[crate::options::Attachment]) -> String {
 /// The ranked list of `role` for `order`: its fixed entry, else the rule set's list. The scout's list goes on with
 /// the reviewer's entries, so a scout of the reviewer's vendor reads when no cheap or local one is ready.
 pub(super) fn role_list(rules: &Rules, order: &Order, role: Role) -> Vec<RankEntry> {
-    if let Some(entry) = order.options().casting.get(&role) {
-        return vec![entry.clone()];
+    let limited = order.options().limited_entry(role);
+    if let Some(entry) = limited.or_else(|| order.options().casting.get(&role).cloned()) {
+        return vec![entry];
     }
     let mut list = rules.role(role).to_vec();
     if role == Role::Scout {

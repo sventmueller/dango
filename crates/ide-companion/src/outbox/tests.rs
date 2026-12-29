@@ -10,6 +10,7 @@ fn prompt(id: &str, session: &str, sent: f64, images: Vec<PathBuf>) -> Entry {
             text: format!("text of {id}"),
             images: Vec::new(),
         },
+        spoken: false,
     };
     Entry::new(command, images)
 }
@@ -320,6 +321,7 @@ fn a_new_thread_with_its_first_prompt_waits_in_the_outbox_by_its_workspace() {
                 prompt: Some("fix it".into()),
                 images: Vec::new(),
             },
+            spoken: false,
         },
         ..prompt("n", "", 1.0, Vec::new())
     };
@@ -404,4 +406,54 @@ fn an_unclear_prompt_stops_holding_up_its_thread_after_a_few_answers_until_the_u
     assert_eq!(heads(&outbox), ["a"]);
     let json = String::from_utf8(outbox.encode()).unwrap();
     assert!(!json.contains("\"unclear\":0"));
+}
+
+#[test]
+fn what_is_said_to_the_central_agent_waits_until_its_server_answers() {
+    let server = crate::server_target("m.1");
+    let command = |id: &str, sent: f64| Command {
+        id: id.into(),
+        sent,
+        action: Action::Say {
+            server: server.clone(),
+            text: format!("text of {id}"),
+        },
+        spoken: false,
+    };
+    let mut outbox = Outbox::default();
+    outbox.add(Entry::new(command("a", 1_000.0), Vec::new()), 0.0).unwrap();
+    outbox.add(Entry::new(command("b", 2_000.0), Vec::new()), 0.0).unwrap();
+    outbox.add(prompt("c", "m.1-a1", 1_000.0, Vec::new()), 0.0).unwrap();
+    let late = 1_000.0 + 100.0 * COMMAND_LIFETIME_MS;
+    let queues: Vec<Vec<String>> = outbox.queues(late).iter().map(|queue| ids(queue)).collect();
+    assert_eq!(queues, [["a", "b"]], "in order, while a prompt is too old by then");
+    assert_eq!(outbox.get("a").map(Entry::text), Some("text of a"));
+    outbox.note("a", Note::Refused("off".into()));
+    assert_eq!(ids(&outbox.said_to(&server)), ["a", "b"]);
+    assert!(outbox.said_to(&crate::server_target("m.2")).is_empty());
+    assert_eq!(outbox.queues(late).len(), 1, "the refused one no longer goes by itself");
+}
+
+#[test]
+fn what_was_said_goes_with_its_server_and_prompts_stay() {
+    let say = |id: &str, prefix: &str| {
+        let action = Action::Say {
+            server: crate::server_target(prefix),
+            text: id.into(),
+        };
+        let command = Command {
+            id: id.into(),
+            sent: 1_000.0,
+            action,
+            spoken: false,
+        };
+        Entry::new(command, Vec::new())
+    };
+    let mut outbox = Outbox::default();
+    outbox.add(say("a", "m.1"), 0.0).unwrap();
+    outbox.add(say("b", "m.2"), 0.0).unwrap();
+    outbox.add(prompt("c", "m.1-a1", 1_000.0, Vec::new()), 0.0).unwrap();
+    assert!(outbox.forget_said(|prefix| prefix == "m.1"));
+    assert_eq!(ids(outbox.entries()), ["b", "c"]);
+    assert!(!outbox.forget_said(|prefix| prefix == "m.1"));
 }

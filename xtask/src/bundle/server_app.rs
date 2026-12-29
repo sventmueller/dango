@@ -140,7 +140,9 @@ mod tests {
         let dir = scratch("server-sign");
         let app = dir.join("Dango Debug.app");
         let server = bundle(&app, Build::Debug);
-        std::fs::create_dir_all(server.join("Contents")).unwrap();
+        for inner in [&server, &super::super::sources_app::bundle(&app, Build::Debug)] {
+            std::fs::create_dir_all(inner.join("Contents")).unwrap();
+        }
         let mut plists = Vec::new();
         let mut sh = Fake::new(|cmd: &std::process::Command, line: &str| {
             if line.contains(" --entitlements ") {

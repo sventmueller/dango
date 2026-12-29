@@ -50,7 +50,7 @@ impl<S: Store> Bridge<S> {
             ((WAIT_TYPE.to_owned(), told.notice.record(n), fields), now)
         }));
         notices.unsent.retain(|(_, arose)| now - arose <= LATEST_MS);
-        if notices.unsent.is_empty() {
+        if notices.unsent.is_empty() || hub.keeps_quiet() {
             return Ok(());
         }
         let saves: Vec<Save> = notices.unsent.iter().map(|(save, _)| save.clone()).collect();

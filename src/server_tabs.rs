@@ -141,7 +141,7 @@ fn read(cx: &AppContext) {
 }
 
 /// The open window of `folder`, also of one that is gone from the disk, which the window names but could not read.
-fn window_of(cx: &AppContext, folder: &std::path::Path) -> Option<objc2::rc::Retained<WindowController>> {
+pub(crate) fn window_of(cx: &AppContext, folder: &std::path::Path) -> Option<objc2::rc::Retained<WindowController>> {
     let lists = cx.server_workspaces();
     let folder = lists.resolved(folder);
     (cx.windows().all().into_iter()).find(|controller| {
@@ -150,6 +150,17 @@ fn window_of(cx: &AppContext, folder: &std::path::Path) -> Option<objc2::rc::Ret
                 .or_else(|| controller.folder().project())
                 .is_some_and(|shown| lists.resolved(&shown) == folder)
     })
+}
+
+/// Brings the document that shows the server's tab `tab` to the front of `controller`'s window; whether it has one.
+pub(crate) fn bring_forward(controller: &WindowController, tab: &str) -> bool {
+    let cx = controller.context();
+    let local = cx.server_tabs().bindings().local_of(tab);
+    let document = local.and_then(|local| apply::document_of(cx, controller, &local));
+    if let Some(document) = document {
+        controller.tabs().select(document);
+    }
+    document.is_some()
 }
 
 /// The Mac's tab that shows document `tab` of `controller`'s window.

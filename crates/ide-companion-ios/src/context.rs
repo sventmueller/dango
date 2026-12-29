@@ -1,4 +1,5 @@
-//! What the app keeps for its whole run: the iCloud container, the Macs' reachability and the outbox. The application
+//! What the app keeps for its whole run: the iCloud container, the Macs' reachability, the
+//! outbox and the central workspace. The application
 //! delegate inherits it from [`Keeper`], so every module reaches it through the running application.
 
 use std::cell::{Cell, OnceCell, RefCell};
@@ -12,6 +13,7 @@ use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_se
 use objc2_ui_kit::{UIApplication, UIDevice, UIResponder};
 
 use crate::clock::now;
+use crate::hub_model::run::Run;
 use crate::outbox::Store;
 use crate::push_wait::PushWait;
 use crate::reach::Reach;
@@ -27,6 +29,7 @@ pub(crate) struct Context {
     abilities: RefCell<Abilities>,
     pub(crate) watching: RefCell<Watching>,
     outbox: Store,
+    pub(crate) hub: Run,
 }
 
 define_class!(
@@ -49,6 +52,7 @@ define_class!(
                 abilities: RefCell::default(),
                 watching: RefCell::default(),
                 outbox: Store::default(),
+                hub: Run::default(),
             });
             // SAFETY: `init` is UIResponder's designated initializer and the ivars are set.
             unsafe { msg_send![super(this), init] }

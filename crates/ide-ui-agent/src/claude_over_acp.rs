@@ -16,11 +16,6 @@ use crate::{AcpAgent, Agent};
 /// How long a tab that still reads its outbox waits before it goes over.
 const READ_AGAIN: Duration = Duration::from_millis(100);
 
-/// Whether `agent`, as its tab names it, is the one that can go on over ACP.
-pub(crate) fn offered(agent: &str) -> bool {
-    agent == Agent::Claude.name()
-}
-
 /// Has a tab over ACP go on in place of `tab`, whose session does not run; one whose adapter is missing offers to
 /// install it.
 pub(crate) fn go_over(tab: &AgentTab) {

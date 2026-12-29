@@ -4,6 +4,7 @@
 //! screen, as Tapa does, so what runs in either keeps running. The model of `ide_workspaces` decides; while the
 //! workspaces symbol is hidden, every workspace has a window of its own as before.
 
+mod central;
 mod closing;
 mod coming;
 mod companion;
@@ -34,6 +35,9 @@ use super::flow::{Shown, Switch, switch};
 use super::{Panel, WindowController, activity_bar};
 use crate::util::FlagGuard;
 use crate::window::AppContext;
+pub(crate) use central::{
+    central_changed, do_with_draft, draft_can, may_step, show_central, show_list, write_to_central,
+};
 pub(crate) use closing::{closes_app_instead, closes_group_instead, quit};
 pub(crate) use coming::Coming;
 pub(crate) use ide_ui_workspaces::panel::Status;
@@ -94,6 +98,8 @@ impl Groups {
 /// A window's part in its group: what it kept while off screen, and what waits for it to show.
 #[derive(Default)]
 pub(in crate::window) struct State {
+    /// Whether the window is the central workspace rather than a project's.
+    central: bool,
     /// What the window kept to come back as it was, while it is off screen.
     away: RefCell<Option<swap::Away>>,
     /// Whether the window's close button was clicked, so its last tab closes the window.
@@ -133,6 +139,7 @@ pub(crate) fn rows(controller: &WindowController) -> Vec<ide_ui_workspaces::pane
     let main = is_main_group(controller);
     let mut rows: Vec<_> = members(controller)
         .iter()
+        .filter(|member| !member.workspace().is_central())
         .filter(|member| !main || listed::server_of(member).is_none())
         .map(|member| member_row(controller, member))
         .collect();
@@ -221,7 +228,7 @@ pub(crate) fn show(target: &WindowController) {
 /// Shows the workspace `step` places after the one of `controller`'s group that shows, around the end.
 pub(crate) fn step(controller: &WindowController, step: isize) {
     let cx = controller.context();
-    let next = cx.workspaces().of(controller.id()).step(step);
+    let next = central::step(controller, step);
     if let Some(next) = next.filter(|id| *id != controller.id().get())
         && let Some(target) = cx.windows().get(next)
     {
@@ -241,6 +248,7 @@ pub(crate) fn join(front: &WindowController, folder: PathBuf) -> Retained<Window
     super::agent_choices::refresh(&cx);
     cx.workspaces()
         .update(front.id(), |group| group.add(controller.id().get(), None));
+    central::keep_last(&controller);
     show(&controller);
     controller.restoring().open_layout();
     crate::window::record::changed();
@@ -321,6 +329,7 @@ pub(crate) fn rejoin(
         group.push(id, name);
         group.move_to(id, index);
     });
+    central::keep_last(front);
     controller.workspace().take_away();
     refresh(front);
 }
@@ -372,6 +381,9 @@ pub(crate) fn move_to(controller: &WindowController, index: usize) {
 
 /// The name the user gave `controller`'s workspace: the server's for a listed one, unless that is the folder's.
 pub(crate) fn name_of(controller: &WindowController) -> Option<String> {
+    if controller.workspace().is_central() {
+        return Some(t("Zentrale").to_owned());
+    }
     if let Some(entry) = listed::entry_of(controller) {
         let folder = super::folder_name(&entry.folder);
         return (entry.name != folder).then_some(entry.name);
@@ -491,6 +503,7 @@ impl<'a> Workspace<'a> {
         }
         if let Some(panel) = self.panel() {
             panel.refresh();
+            self.controller.sidebar().set_lead(panel.pinned());
         }
     }
 
@@ -518,5 +531,6 @@ impl<'a> Workspace<'a> {
             .sidebar()
             .set_panel_accessory(Panel::Workspaces, panel.header());
         panel.refresh();
+        self.controller.sidebar().set_lead(panel.pinned());
     }
 }

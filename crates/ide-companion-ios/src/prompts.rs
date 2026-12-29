@@ -12,7 +12,8 @@ use objc2_ui_kit::{UIApplication, UIApplicationState};
 use crate::context::with_outbox;
 use crate::outbox::damaged::Untold;
 use crate::outbox::going::{self, Unkept};
-use crate::outbox::{Added, Entry, Landing, Note, Outbox, Store, images_folder, path};
+use crate::outbox::{Added, Entry, Landing, Note, Outbox, Store, files, images_folder, path};
+use crate::protected::leave_out_of_backups;
 use crate::ui_helpers;
 
 /// How old an image no prompt needs must be before the launch removes it, so one just attached stays.
@@ -44,7 +45,7 @@ fn persist(store: &Store, added: Option<Added>) {
 fn write_file(bytes: &[u8], empty: bool) -> bool {
     let written = match path() {
         Some(_) if bytes.is_empty() != empty => Err(std::io::Error::other("the prompts do not encode")),
-        Some(path) => ide_companion::outbox::write_atomic(&path, bytes).map(|()| path),
+        Some(path) => files::write(&path, bytes, leave_out_of_backups).map(|()| path),
         None => Err(std::io::Error::other("no folder for the app's data")),
     };
     match written {
@@ -108,7 +109,7 @@ pub(crate) fn then(mtm: MainThreadMarker, then: impl FnOnce(MainThreadMarker, bo
             let at = now();
             store.queue().exec_async(move || {
                 let read = path().map(|path| {
-                    let read = Outbox::load(&path, at);
+                    let read = files::load(&path, at, leave_out_of_backups);
                     if ide_companion::outbox::aside(&path, at).exists() {
                         crate::diag::failed("parsing the outbox", &"it was put aside");
                     }
@@ -302,6 +303,24 @@ pub(crate) fn of_thread(mtm: MainThreadMarker, session: &str, tab: Option<&str>)
 /// to its tabs that were closed elsewhere.
 pub(crate) fn of_workspace(mtm: MainThreadMarker, workspace: &str) -> Vec<Entry> {
     read(mtm, |outbox| outbox.of_workspace(workspace)).unwrap_or_default()
+}
+
+/// What the user wrote to the central agent of `server` that has not arrived yet.
+pub(crate) fn said_to(mtm: MainThreadMarker, server: &str) -> Vec<Entry> {
+    read(mtm, |outbox| outbox.said_to(server)).unwrap_or_default()
+}
+
+/// Drops what was said to the central agents of the servers whose prefix is `gone`, as this iPhone is no longer paired
+/// with them.
+pub(crate) fn forget_said(mtm: MainThreadMarker, gone: impl Fn(&str) -> bool + 'static) {
+    then(mtm, move |mtm, _| {
+        change(mtm, |outbox| outbox.forget_said(gone));
+    });
+}
+
+/// Whether `prompt` is on its way now.
+pub(crate) fn is_sending(mtm: MainThreadMarker, prompt: &str) -> bool {
+    with_outbox(mtm, |store| store.deliveries.deliverer.borrow().is_sending(prompt)) == Some(true)
 }
 
 /// The prompts that go again under their ids now, by thread in order, without those whose write has not landed, and

@@ -390,6 +390,7 @@ impl<S: Store> Bridge<S> {
                     key: Some(&command.id),
                     actor: ide_thread::actor::Actor::of(ide_thread::actor::PHONE),
                     sent: Some(command.sent),
+                    spoken: command.spoken,
                 };
                 let noted = (command.id.as_str(), &command.action, sent.as_slice());
                 super::prompt_lines::noting(hub, &self.ids, agents, noted, || {
@@ -562,6 +563,7 @@ impl<S: Store> Bridge<S> {
         self.renew_watched(hub, want);
         let mut staged = Staged::default();
         let mut asking = HashSet::new();
+        let is_quiet = hub.keeps_quiet();
         for agent in agents {
             let session = names::of_agent(hub, &self.ids, agent, None);
             let waits = !agent.thread.pending_requests().is_empty();
@@ -577,7 +579,10 @@ impl<S: Store> Bridge<S> {
             // A question still streaming in has no answers yet, and its notice would stay without its text.
             for request in shown.requests.iter().filter(|request| !request.choices.is_empty()) {
                 let name = wait_record(&session, &request.token);
-                if !self.waits.contains(&name) && !staged.waits.iter().any(|(_, staged, _)| *staged == name) {
+                if !is_quiet
+                    && !self.waits.contains(&name)
+                    && !staged.waits.iter().any(|(_, staged, _)| *staged == name)
+                {
                     let title = format!("{} · {}", self.identity.name, shown.title);
                     staged.waits.push(wait_save(name, title, &session, request));
                 }

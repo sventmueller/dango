@@ -1,0 +1,33 @@
+[package]
+name = "ide-ui-connectors"
+version.workspace = true
+description = "The settings' page of connectors: the services a server uses for its agents, connecting them and what agents may do with them"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+ide-acp.workspace = true
+ide-agent.workspace = true
+ide-connectors.workspace = true
+ide-core.workspace = true
+ide-oauth.workspace = true
+ide-product.workspace = true
+ide-ui-common.workspace = true
+ide-ui-settings.workspace = true
+serde_json.workspace = true
+splat-i18n.workspace = true
+toml.workspace = true
+dispatch2.workspace = true
+objc2 = { workspace = true, features = ["catch-all"] }
+objc2-app-kit.workspace = true
+objc2-foundation.workspace = true
+ide-workspace-hack.workspace = true
+
+[features]
+# What the self-test reads of the page and does with it.
+selftest = []

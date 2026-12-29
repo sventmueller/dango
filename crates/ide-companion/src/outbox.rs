@@ -111,6 +111,7 @@ impl Entry {
         match &self.command.action {
             Action::Prompt { text, .. } => text,
             Action::NewThread { prompt, .. } => prompt.as_deref().unwrap_or_default(),
+            Action::Say { text, .. } => text,
             _ => "",
         }
     }
@@ -139,7 +140,9 @@ impl Entry {
 
     /// Why the prompt can no longer go under its id at `now`, if it cannot.
     pub fn hold(&self, now: f64) -> Option<Hold> {
-        if self.command.expired(now) {
+        // What is said to the central agent is no command its server would find too old.
+        let expires = !matches!(self.command.action, Action::Say { .. });
+        if expires && self.command.expired(now) {
             Some(Hold::Expired)
         } else if !self.images.iter().all(|path| path.exists()) {
             Some(Hold::ImageGone)
@@ -407,6 +410,24 @@ impl Outbox {
             })
             .cloned()
             .collect()
+    }
+
+    /// What was said to the central agent of the server that `server` names and waits here, also what was refused.
+    pub fn said_to(&self, server: &str) -> Vec<Entry> {
+        (self.entries.iter())
+            .filter(|kept| matches!(&kept.command.action, Action::Say { server: to, .. } if to == server))
+            .cloned()
+            .collect()
+    }
+
+    /// Drops what was said to the central agents of the servers whose prefix is `gone`; says whether there was any.
+    pub fn forget_said(&mut self, gone: impl Fn(&str) -> bool) -> bool {
+        let before = self.entries.len();
+        self.entries.retain(|kept| {
+            let action = &kept.command.action;
+            !matches!(action, Action::Say { .. }) || !gone(mac_prefix(action.target()))
+        });
+        self.entries.len() != before
     }
 
     /// The image files the prompts here still need.

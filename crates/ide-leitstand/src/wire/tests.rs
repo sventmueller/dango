@@ -311,6 +311,7 @@ fn an_order_on_its_way_to_its_factory_counts_as_open_and_working() {
     let host = Unbound(leitstand);
     let states = host
         .0
+        .outside_orders()
         .order_states(&root, &[id.clone(), OrderId("o-2".into())])
         .unwrap();
     assert_eq!(states.len(), 1, "one nobody made is left out");

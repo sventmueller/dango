@@ -1,8 +1,8 @@
-- Agenci potrafią teraz znacznie więcej w swojej przeglądarce: wypełniają formularze, przeciągają elementy, przesyłają i pobierają pliki, odpowiadają na okna dialogowe, czytają żądania sieciowe i oglądają strony w innych rozmiarach. W zdalnym obszarze roboczym otwierają `localhost` tamtego komputera.
-- Agenci uruchamiają Twoje testy i korzystają z debuggera, w panelach, w których możesz ich obserwować. Dango pyta raz dla każdego projektu.
-- Dzięki serwerom języka agenci wyszukują typy, implementacje i dokumentację, formatują pliki i przenoszą je razem z importami.
-- Agenci mogą wysyłać Ci powiadomienia, pisać w terminalach, sterować zleceniami i konfigurować automatyzacje na serwerach bez Maca.
-- Dango pyta ponownie, jeśli plik zmieni się między Twoją zgodą a commitem agenta, i pokazuje, dokąd naprawdę trafia push agenta.
-- Agent na obciążonym Macu nie traci już kontroli nad agentami, których uruchomił.
-- Agenci znów mogą wyszukiwać definicje i użycia oraz zmieniać nazwy symboli; dotąd Dango informowało ich, że nie ma serwera języka.
-- Gdy przeciągasz kartę, która była w tle, znów przenosi się z nią jej własna zawartość, a nie zawartość sąsiedniej karty.
+- Nowość w ustawieniach: łączniki. Połącz raz usługi takie jak GitLab, Linear czy Sentry, swoją skrzynkę pocztową lub bazę danych, a Twoi agenci będą mogli z nich korzystać. Dla każdej czynności decydujesz, czy agenci mogą ją wykonać, muszą zapytać, czy nie mogą. Łącznik, którego nie sprawdzono jeszcze z prawdziwym kontem, informuje o tym.
+- Centrum, nowy wiersz na górze paska bocznego, to jedna rozmowa o wszystkich Twoich projektach. Pokazuje, co na Ciebie czeka, i uruchamia agentów, gdy to potwierdzisz. Pisze wersje robocze, ale wysyłasz je tylko Ty.
+- Jeśli na to pozwolisz, centrum czyta Twój kalendarz i przypomnienia. Pyta przed każdą zmianą.
+- Automatyzacje mają własny panel z historią. Tworzy się je z szablonów i mogą się uruchamiać, gdy coś się wydarzy w połączonej usłudze.
+- Zlecenie może trafić do jednego agenta, bez planisty i recenzenta.
+- Serwery można łączyć ze sobą, a centrum można przenieść z jednego serwera na inny.
+- Na serwerach agenci mogą korzystać z serwerów języka także wtedy, gdy Dango nie jest otwarte.
+- Aplikacja na iPhone’a pokazuje centrum oraz tabele i linki w wiadomościach agentów.

@@ -30,6 +30,12 @@ impl ModelInfo {
     }
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct ModelChoice {
+    pub endpoint: String,
+    pub model: String,
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -43,10 +49,4 @@ mod tests {
             (None, None, None, None)
         );
     }
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
-pub struct ModelChoice {
-    pub endpoint: String,
-    pub model: String,
 }

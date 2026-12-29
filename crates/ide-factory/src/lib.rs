@@ -47,7 +47,7 @@
 //! them, those of a failed step from its [`fault::Fault`] in the log (E519).
 //!
 //! The layers, each naming only those before it: roles, ids, stations and the other plain values; [`routing`],
-//! [`evidence`] and the user's choices for an order; [`event`] and [`prompt`]; [`workflow`], then [`options`],
+//! [`evidence`], [`services`] and the user's choices for an order; [`event`] and [`prompt`]; [`workflow`], then [`options`],
 //! [`intake`] and [`effect`]; [`log`], [`order`] and [`metrics`]; the factory that handles inputs, and [`panel`].
 //!
 //! ```
@@ -96,6 +96,8 @@ pub mod relevance;
 pub mod reports;
 mod role;
 pub mod routing;
+pub mod services;
+mod services_check;
 pub mod spec;
 pub mod split;
 pub mod station;

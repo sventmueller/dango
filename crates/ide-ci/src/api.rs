@@ -163,18 +163,7 @@ fn same_origin(a: &str, b: &str) -> bool {
     origin(a).is_some_and(|origin_a| origin(b) == Some(origin_a))
 }
 
-/// `text` with every character but the unreserved ones percent-encoded, for a path segment or query value.
-pub(crate) fn encode(text: &str) -> String {
-    let mut out = String::with_capacity(text.len());
-    for byte in text.bytes() {
-        if byte.is_ascii_alphanumeric() || b"-._~".contains(&byte) {
-            out.push(char::from(byte));
-        } else {
-            out.push_str(&format!("%{byte:02X}"));
-        }
-    }
-    out
-}
+pub(crate) use ide_oauth::encode;
 
 #[cfg(test)]
 mod tests {

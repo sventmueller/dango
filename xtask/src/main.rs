@@ -7,6 +7,7 @@
 mod affected;
 mod app_build;
 mod baseline;
+mod block_list;
 mod bundle;
 mod cask;
 mod ceilings;
@@ -162,6 +163,8 @@ fn task(args: &[String]) -> Result<(), String> {
         "seal" => seal::seal(rest),
         "deploy" => deploy::deploy(rest),
         "compat" => compat::compat(rest),
+        "block-list" => block_list::block_list(rest),
+        "connectors-check" => connectors_check(rest),
         "tap" => homebrew_tap::main(),
         "release" => {
             let [notarize, layout, deltas] = flags(rest, ["--notarize", "--layout", "--deltas"])?;
@@ -207,6 +210,22 @@ fn task(args: &[String]) -> Result<(), String> {
         "remote-testbed" => remote_testbed::remote_testbed(rest),
         _ => Err(USAGE.into()),
     }
+}
+
+/// Whether the services of the recipes are still what they were, as an example of their crate sees it.
+fn connectors_check(args: &[String]) -> Result<(), String> {
+    flags(args, ["--accept"])?;
+    let mut check = Command::new("cargo");
+    check.args([
+        "run",
+        "--quiet",
+        "--package",
+        "ide-connectors",
+        "--example",
+        "check",
+        "--",
+    ]);
+    run(check.args(args).current_dir(root()))
 }
 
 /// The checks of the sources, and what two of them do instead when asked.

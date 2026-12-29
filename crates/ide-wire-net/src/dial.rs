@@ -9,7 +9,9 @@ use rustls::pki_types::ServerName;
 use rustls::{ClientConnection, StreamOwned};
 
 use crate::keys::{KeyPair, PublicKey, Secret};
-use crate::opening::{Answer, NO_CODE, Next, Opening, PAIRING_LABEL, PROOF_LABEL, Pairing, UNPAIRED, proof};
+use crate::opening::{
+    Answer, NO_CODE, NO_OPENING, Next, Opening, PAIRING_LABEL, PROOF_LABEL, Pairing, UNPAIRED, proof,
+};
 use crate::tls::Shows;
 use crate::{Credentials, Fingerprint, Key, Pin, read_frame, write_frame};
 
@@ -140,13 +142,24 @@ pub trait Keyring {
     fn replace(&self, before: &Credentials, after: &Credentials) -> io::Result<bool>;
 }
 
+/// What a key pair proves its holder to be, which each has a list of its own at the server.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum As {
+    Device,
+    Server,
+}
+
 /// Opens a conversation with the server at `address` as the paired device of `credentials`: the end of a socket pair
 /// that carries `ide-wire` frames from now on, as the local socket does. The key stays what it is.
 pub fn open(address: &str, credentials: &Credentials, timeout: Duration) -> io::Result<UnixStream> {
+    open_as(As::Device, address, credentials, timeout)
+}
+
+fn open_as(who: As, address: &str, credentials: &Credentials, timeout: Duration) -> io::Result<UnixStream> {
     let pin = Pin::Exactly(credentials.fingerprint);
     match &credentials.key {
         Secret::Shared(key) => Ok(prove(dial(address, pin, None, timeout)?, &credentials.device, key)?.0),
-        Secret::Pair(pair) => connect_by(dial(address, pin, Some(pair), timeout)?, None),
+        Secret::Pair(pair) => connect_by(who, dial(address, pin, Some(pair), timeout)?, None),
     }
 }
 
@@ -158,19 +171,29 @@ pub fn open(address: &str, credentials: &Credentials, timeout: Duration) -> io::
 /// gives way in the next one, which shows the new one. The server keeps the new key before it says so, and either side
 /// lets go of the old key only once the new one was proven, so whatever ends in between, one of the two gets in.
 pub fn open_kept(address: &str, kept: &dyn Keyring, now: u64, timeout: Duration) -> io::Result<UnixStream> {
+    open_kept_as(As::Device, address, kept, now, timeout)
+}
+
+/// [`open_kept`] as another server, which the one at `address` looks up among the servers it knows and never among its
+/// devices.
+pub fn open_server_kept(address: &str, kept: &dyn Keyring, now: u64, timeout: Duration) -> io::Result<UnixStream> {
+    open_kept_as(As::Server, address, kept, now, timeout)
+}
+
+fn open_kept_as(who: As, address: &str, kept: &dyn Keyring, now: u64, timeout: Duration) -> io::Result<UnixStream> {
     let held = read(kept)?;
     let (credentials, fresh) = if held.is_due(now) {
         with_next(kept, held, now)?
     } else {
         (held, false)
     };
-    match open_moving(address, kept, &credentials, fresh, timeout) {
+    match open_moving(who, address, kept, (&credentials, fresh), timeout) {
         Err(refused) if is_unpaired(&refused) => {
             let again = read(kept)?;
             if again == credentials && !fresh {
                 return Err(refused);
             }
-            open_moving(address, kept, &again, false, timeout)
+            open_moving(who, address, kept, (&again, false), timeout)
         }
         done => done,
     }
@@ -179,14 +202,14 @@ pub fn open_kept(address: &str, kept: &dyn Keyring, now: u64, timeout: Duration)
 /// [`open`] with `credentials`, taking the next step to their next key if there is one; the server cannot know one that
 /// is `fresh`.
 fn open_moving(
+    who: As,
     address: &str,
     kept: &dyn Keyring,
-    credentials: &Credentials,
-    fresh: bool,
+    (credentials, fresh): (&Credentials, bool),
     timeout: Duration,
 ) -> io::Result<UnixStream> {
     let (Some(next), Some(moved)) = (&credentials.next, credentials.moved()) else {
-        return open(address, credentials, timeout);
+        return open_as(who, address, credentials, timeout);
     };
     let pin = Pin::Exactly(credentials.fingerprint);
     match &credentials.key {
@@ -200,7 +223,7 @@ fn open_moving(
         }
         Secret::Pair(pair) => {
             if !fresh {
-                match open(address, &moved, timeout) {
+                match open_as(who, address, &moved, timeout) {
                     Ok(stream) => {
                         settle(kept, credentials, &moved);
                         return Ok(stream);
@@ -209,7 +232,7 @@ fn open_moving(
                     Err(error) => return Err(error),
                 }
             }
-            connect_by(dial(address, pin, Some(pair), timeout)?, Some(next.key.public()))
+            connect_by(who, dial(address, pin, Some(pair), timeout)?, Some(next.key.public()))
         }
     }
 }
@@ -256,13 +279,17 @@ fn prove(mut dialed: Dialed, device: &str, key: &Key) -> io::Result<(UnixStream,
     }
 }
 
-/// Opens the conversation of a device that showed its certificate to the server of `dialed`, which is to take `next` in
+/// Opens the conversation of `who` that showed its certificate to the server of `dialed`, which is to take `next` in
 /// its place once it is shown that.
-fn connect_by(mut dialed: Dialed, next: Option<PublicKey>) -> io::Result<UnixStream> {
+fn connect_by(who: As, mut dialed: Dialed, next: Option<PublicKey>) -> io::Result<UnixStream> {
     if !dialed.takes_keys {
         return Err(too_old());
     }
-    match dialed.ask(&Opening::Connect { next })? {
+    let opening = match who {
+        As::Device => Opening::Connect { next },
+        As::Server => Opening::Server { next },
+    };
+    match dialed.ask(&opening)? {
         Answer::Admitted => joined(dialed.stream),
         other => Err(unexpected(other)),
     }
@@ -329,6 +356,7 @@ fn unexpected(answer: Answer) -> io::Error {
         Answer::Refused { reason } if reason == NO_CODE => {
             io::Error::new(io::ErrorKind::PermissionDenied, Refusal::NoCode)
         }
+        Answer::Refused { reason } if reason == NO_OPENING => too_old(),
         Answer::Refused { reason } => io::Error::new(io::ErrorKind::PermissionDenied, reason),
         _ => invalid("an unexpected answer"),
     }

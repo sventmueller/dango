@@ -8,6 +8,7 @@ use ide_thread::actor::Actor;
 use ide_thread::{Answer, Capabilities, Thread, Update, UserMessage};
 use serde::{Deserialize, Serialize};
 
+use crate::driver::at_once;
 use crate::{
     AnswerError, Batch, Delivery, Driver, FeedAsk, FeedsRead, HandleCall, HandleReply, Offer, OpenedFeed, PathKind,
     PermissionReply, PickedModel, Prompt, SendError, SessionState, SubscriberId, TurnId,
@@ -147,6 +148,18 @@ pub enum Reply {
 }
 
 impl Command {
+    /// Whether the prompt of this command would go to the agent of `driver` as the command runs, rather than wait for
+    /// the end of a turn, a checkpoint or the agent's start; a guess for who prepares it, as only the command itself
+    /// finds out.
+    pub fn goes_at_once(&self, driver: &Driver) -> bool {
+        match self {
+            Command::Send(_) => at_once::sends(driver),
+            Command::Join(prompt) => at_once::joins(driver, prompt) || at_once::sends(driver),
+            Command::Steer(_) => at_once::steers(driver),
+            _ => false,
+        }
+    }
+
     /// Names `actor` as who sent the message it carries, whatever the message says of itself.
     pub fn sent_by(&mut self, actor: &Actor) {
         match self {

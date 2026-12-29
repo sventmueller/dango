@@ -44,6 +44,7 @@ impl Hub {
         running.add(heard.recv_timeout(left.min(self.agents().patience())).ok());
         running.add(Some(self.terminals().agents_in_front()));
         running.add(Some(self.automations.scripts()));
+        running.add(Some(self.central().talking.working()));
         running
     }
 
@@ -55,6 +56,16 @@ impl Hub {
         let mut running = self.all_until(Instant::now() + GLANCE);
         running.unknown |= !quiet;
         running
+    }
+
+    /// The orders by name that run or hold a session of Codex open, none if the factory does not say in time. Never on a
+    /// thread the factory runs on.
+    pub(crate) fn running_or_open_orders(&self) -> Option<Vec<String>> {
+        let orders = self.factory.ask_running_or_open();
+        orders.map_or_else(
+            || Some(Vec::new()),
+            |orders| factory::orders_until(&orders, Instant::now() + LOOK),
+        )
     }
 
     fn all_until(&self, until: Instant) -> Running {

@@ -23,6 +23,7 @@ ide-keymap.workspace = true
 ide-lsp.workspace = true
 ide-mcp.workspace = true
 ide-net.workspace = true
+ide-peering.workspace = true
 ide-predict.workspace = true
 ide-product.workspace = true
 ide-session.workspace = true

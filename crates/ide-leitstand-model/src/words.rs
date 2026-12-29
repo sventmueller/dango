@@ -491,6 +491,7 @@ pub fn problem(problem: &OptionProblem) -> String {
             "Der Anhang „{}“ enthält etwas, das wie ein Geheimnis aussieht.",
             &[path],
         ),
+        OptionProblem::Services { why } => super::services::refusal(*why).into(),
         OptionProblem::MissingAttachment { path } => tf("Der Anhang „{}“ lässt sich nicht lesen.", &[path]),
         OptionProblem::UncheckedAttachment { path } => tf(
             "Der Anhang „{}“ lässt sich nicht auf Geheimnisse prüfen: gitleaks fehlt oder scheitert.",
@@ -855,6 +856,9 @@ mod tests {
             OptionProblem::SkipNotAllowed,
             OptionProblem::SkipNotForIssues,
             OptionProblem::InvalidWorkflow,
+            OptionProblem::Services {
+                why: ide_factory::services::NoServices::ForeignText,
+            },
         ];
         let words: Vec<String> = problems.iter().map(problem).collect();
         distinct(&words);

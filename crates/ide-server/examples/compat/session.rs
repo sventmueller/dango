@@ -194,6 +194,7 @@ fn phone_answers(script: &Script, session: &str, view: &ThreadView, thread: &Thr
             answers: Vec::new(),
             token: request.token.clone(),
         },
+        spoken: false,
     });
     again(script, &answer)?;
     Ok(answer)

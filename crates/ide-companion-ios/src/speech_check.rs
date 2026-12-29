@@ -159,6 +159,23 @@ impl Heard {
         Some(Sound::Words)
     }
 
+    /// The number of the newest sound.
+    pub(crate) fn latest(&self) -> u64 {
+        self.sound
+    }
+
+    /// The number of the sound that became `item`, while its transcript has not come.
+    pub(crate) fn number(&self, item: &str) -> Option<u64> {
+        let sound = self.undecided.iter().find(|sound| sound.item == item);
+        sound.map(|sound| sound.order)
+    }
+
+    /// Whether `transcript` of `item` is the user speaking.
+    pub(crate) fn is_speech(&self, item: &str, transcript: &str) -> bool {
+        let sound = self.undecided.iter().find(|sound| sound.item == item);
+        sound.is_some_and(|sound| spoken(transcript, sound.over_answer))
+    }
+
     /// Whether the newest sound still lasts and is number `sound`.
     pub(crate) fn lasts(&self, sound: u64) -> bool {
         self.since.is_some() && self.sound == sound

@@ -1,0 +1,5 @@
+[
+{"state":{"sources":[{"source":"calendar","standing":"open"},{"source":"whatsapp","standing":"open","released":{"all":true,"count":2}}],"keeps":true},"automations":{"calendar":true,"messages":false},"drafts":[{"id":"d","app":"whatsapp","to":"text","address":"text","text":"text"},{"id":"e","app":"imessage","to":"text","text":"text"}]},
+{"problem":"text","automations":{"calendar":false,"messages":false},"drafts":[]},
+{"state":{"sources":[{"source":"reminders","standing":"unasked"},{"source":"contacts","standing":"denied"},{"source":"imessage","standing":"missing"},{"source":"whatsapp","standing":"changed"},{"source":"unknown","standing":"unknown"}],"keeps":false},"automations":{"calendar":false,"messages":false},"drafts":[]}
+]

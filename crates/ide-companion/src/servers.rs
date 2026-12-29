@@ -137,6 +137,7 @@ mod tests {
                 id: "c1".into(),
                 sent: 1.0,
                 action,
+                spoken: false,
             };
             assert_eq!(from_json::<Command>(&to_json(&command)).as_ref(), Some(&command));
             assert!(command.is_for("srv1"));

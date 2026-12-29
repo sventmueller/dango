@@ -17,6 +17,9 @@ const KEPT: ide_core::settings::StateKey<Vec<Kept>> = ide_core::settings::StateK
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Kept {
     pub target: Target,
+    /// The id by which other servers know it, once it told.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub server: Option<String>,
 }
 
 /// Where the connection to an added server stands.
@@ -52,6 +55,8 @@ impl From<Explained> for Lost {
 /// An added server with its connection and the list it gave last.
 struct Attached {
     target: Target,
+    /// As [`Kept::server`].
+    server: Option<String>,
     reach: Reach,
     list: WorkspaceList,
     client: Option<Arc<Client>>,
@@ -124,9 +129,30 @@ impl Servers {
         }
     }
 
-    pub fn attach(&self, target: Target) {
+    /// Notes the id by which other servers know server `key`; whether that is new.
+    pub fn know(&self, key: &str, id: &str) -> bool {
+        let is_new = self.find(key, |server| server.server.as_deref() != Some(id));
+        self.update(key, |server| server.server = Some(id.to_owned()));
+        is_new.unwrap_or_default()
+    }
+
+    /// The key of the server that others know by `id`.
+    pub fn known_as(&self, id: &str) -> Option<String> {
+        let attached = self.attached.borrow();
+        let known = attached.iter().find(|server| server.server.as_deref() == Some(id));
+        known.map(Attached::key)
+    }
+
+    /// Whether `client` gave way to another connection to server `key`.
+    pub fn is_replaced(&self, key: &str, client: &std::sync::Weak<Client>) -> bool {
+        let now = self.client(key);
+        now.is_some_and(|now| !std::ptr::eq(Arc::as_ptr(&now), client.as_ptr()))
+    }
+
+    pub fn attach(&self, kept: Kept) {
         self.attached.borrow_mut().push(Attached {
-            target,
+            target: kept.target,
+            server: kept.server,
             reach: Reach::Connecting,
             list: WorkspaceList::default(),
             client: None,
@@ -141,6 +167,7 @@ impl Servers {
         (self.attached.borrow().iter())
             .map(|server| Kept {
                 target: server.target.clone(),
+                server: server.server.clone(),
             })
             .collect()
     }

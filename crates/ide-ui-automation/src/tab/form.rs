@@ -2,7 +2,8 @@
 //! the settings.
 
 use ide_automations::wire::PromptAgent;
-use ide_automations::{LONGEST_RUN, MOST_ISSUES, Moment, Weekday};
+use ide_automations::{LONGEST_RUN, MOST_ISSUES};
+use ide_core::explain::Explained;
 use ide_ui_common::build;
 use ide_ui_common::style::{self, space};
 use ide_ui_common::util::{ns, set_label};
@@ -11,16 +12,17 @@ use objc2::rc::Retained;
 use objc2::runtime::AnyObject;
 use objc2::{MainThreadMarker, MainThreadOnly, Message, sel};
 use objc2_app_kit::{
-    NSAccessibility, NSAutoresizingMaskOptions, NSButton, NSControlSize, NSDatePicker, NSDatePickerElementFlags,
-    NSDatePickerStyle, NSPopUpButton, NSProgressIndicator, NSScrollView, NSSegmentSwitchTracking, NSSegmentedControl,
-    NSSwitch, NSTextField, NSTextView, NSView,
+    NSAccessibility, NSAutoresizingMaskOptions, NSButton, NSControlSize, NSPopUpButton, NSProgressIndicator,
+    NSScrollView, NSSwitch, NSTextField, NSTextView, NSView,
 };
-use objc2_foundation::{NSArray, NSDate, NSPoint, NSRect, NSSize, NSString, NSTimeZone};
-use splat_i18n::{t, tf};
+use objc2_foundation::{NSPoint, NSRect, NSSize};
+use splat_i18n::t;
 
 use super::AutomationTab;
-use crate::model::{Draft, Every, Field, Kind, modes, zone};
-use crate::when::weekdays;
+use super::distant::TargetForm;
+use super::schedule::ScheduleForm;
+use super::services::{Consent, ServicesForm};
+use crate::draft::{Draft, Field, Kind, last_mode, modes};
 
 const TEXT_HEIGHT: f64 = 150.0;
 const CRITERIA_HEIGHT: f64 = 60.0;
@@ -35,6 +37,8 @@ pub(super) struct About {
     /// The server has a Software Factory.
     pub(super) orders: bool,
     pub(super) on_this_mac: bool,
+    /// Why the server connects no services; none where it does.
+    pub(super) no_services: Option<String>,
 }
 
 pub(super) struct Form {
@@ -56,12 +60,10 @@ pub(super) struct Form {
     criteria: Retained<NSTextView>,
     criteria_note: Retained<NSTextField>,
     criteria_scroll: Retained<NSScrollView>,
-    every: Retained<NSPopUpButton>,
-    minutes: Retained<NSTextField>,
-    days: Retained<NSSegmentedControl>,
-    day: Retained<NSPopUpButton>,
-    at: Retained<NSDatePicker>,
-    time: Retained<NSDatePicker>,
+    pub(super) target: TargetForm,
+    pub(super) services: ServicesForm,
+    pub(super) consent: Consent,
+    pub(super) schedule: ScheduleForm,
     most: Retained<NSTextField>,
     invalid: Retained<NSTextField>,
     text_error: Retained<NSTextField>,
@@ -71,7 +73,7 @@ pub(super) struct Form {
     save: Retained<NSButton>,
 }
 
-fn field(tab: &AutomationTab, text: &str, width: f64) -> Retained<NSTextField> {
+pub(super) fn field(tab: &AutomationTab, text: &str, width: f64) -> Retained<NSTextField> {
     let field = NSTextField::textFieldWithString(&ns(text), tab.mtm());
     let size = field.widthAnchor().constraintEqualToConstant(width);
     size.setPriority(850.0);
@@ -112,93 +114,32 @@ fn text_view(tab: &AutomationTab, text: &str, height: f64) -> (Retained<NSTextVi
     (view, scroll)
 }
 
-/// A stack detaches hidden editors, removing their width constraints along with them.
-fn show_editor(editor: &NSScrollView, shown: bool) {
-    let returning = shown && editor.isHidden();
-    page::show(editor, shown);
+/// Shows or hides `view`, which is as wide as the tab's stack.
+pub(super) fn show_full(view: &NSView, shown: bool) {
+    let returning = shown && view.isHidden();
+    page::show(view, shown);
     if returning {
-        // SAFETY: The editor and its enclosing stack live on the main thread.
-        if let Some(stack) = unsafe { editor.superview() } {
-            editor
-                .widthAnchor()
-                .constraintEqualToAnchor(&stack.widthAnchor())
-                .setActive(true);
-        }
+        widen(view);
     }
 }
 
-fn date_field(tab: &AutomationTab, elements: NSDatePickerElementFlags) -> Retained<NSDatePicker> {
-    let field = NSDatePicker::new(tab.mtm());
-    field.setDatePickerStyle(NSDatePickerStyle::TextFieldAndStepper);
-    field.setDatePickerElements(elements);
-    ide_ui_common::util::set_action(&field, tab, sel!(ideAutomationChoice:));
-    field
-}
-
-/// A field for a time of day, `at`, which knows no time zone.
-fn clock_field(tab: &AutomationTab, at: Moment) -> Retained<NSDatePicker> {
-    let field = date_field(tab, NSDatePickerElementFlags::HourMinute);
-    field.setTimeZone(Some(&NSTimeZone::timeZoneForSecondsFromGMT(0)));
-    field.setDateValue(&NSDate::dateWithTimeIntervalSince1970(f64::from(at.0) * 60.0));
-    field
-}
-
-/// A field for a day and time of this Mac, `seconds` since 1970.
-fn time_field(tab: &AutomationTab, seconds: u64) -> Retained<NSDatePicker> {
-    let elements = NSDatePickerElementFlags::HourMinute | NSDatePickerElementFlags::YearMonthDay;
-    let field = date_field(tab, elements);
-    #[expect(
-        clippy::cast_precision_loss,
-        reason = "seconds since 1970 stay far below f64's exact range"
-    )]
-    field.setDateValue(&NSDate::dateWithTimeIntervalSince1970(seconds as f64));
-    field
-}
-
-#[expect(
-    clippy::cast_possible_truncation,
-    clippy::cast_sign_loss,
-    reason = "the minutes of a day and the seconds since 1970, cut to whole ones"
-)]
-fn clock_of(field: &NSDatePicker) -> Moment {
-    Moment((field.dateValue().timeIntervalSince1970() / 60.0).rem_euclid(24.0 * 60.0) as u16)
-}
-
-#[expect(
-    clippy::cast_possible_truncation,
-    clippy::cast_sign_loss,
-    reason = "seconds since 1970, cut to a whole minute"
-)]
-fn time_of(field: &NSDatePicker) -> u64 {
-    (field.dateValue().timeIntervalSince1970() / 60.0).max(0.0) as u64 * 60
-}
-
-fn days_field(tab: &AutomationTab, chosen: &[Weekday]) -> Retained<NSSegmentedControl> {
-    let names: Vec<Retained<NSString>> = weekdays().iter().map(|day| ns(day)).collect();
-    // SAFETY: Without a target and an action the control sends nothing; both are set below.
-    let days = unsafe {
-        NSSegmentedControl::segmentedControlWithLabels_trackingMode_target_action(
-            &NSArray::from_retained_slice(&names),
-            NSSegmentSwitchTracking::SelectAny,
-            None,
-            None,
-            tab.mtm(),
-        )
-    };
-    ide_ui_common::util::set_action(&days, tab, sel!(ideAutomationChoice:));
-    days.setAccessibilityLabel(Some(&ns(t("Wochentage"))));
-    for (at, day) in (0..).zip(Weekday::ALL) {
-        days.setSelected_forSegment(chosen.contains(&day), at);
+/// Makes a view that came back as wide as its stack: a stack detaches hidden views, which removes their width
+/// constraints.
+pub(super) fn widen(view: &NSView) {
+    // SAFETY: The view and its enclosing stack live on the main thread.
+    if let Some(stack) = unsafe { view.superview() } {
+        view.widthAnchor()
+            .constraintEqualToAnchor(&stack.widthAnchor())
+            .setActive(true);
     }
-    days
 }
 
-fn place_in<T>(list: &[T], is: impl Fn(&T) -> bool) -> usize {
+pub(super) fn place_in<T>(list: &[T], is: impl Fn(&T) -> bool) -> usize {
     list.iter().position(is).unwrap_or(0)
 }
 
 /// The entry of `list` that `popup` has picked.
-fn picked<'a, T>(popup: &NSPopUpButton, list: &'a [T]) -> Option<&'a T> {
+pub(super) fn picked<'a, T>(popup: &NSPopUpButton, list: &'a [T]) -> Option<&'a T> {
     list.get(usize::try_from(popup.indexOfSelectedItem()).ok()?)
 }
 
@@ -209,9 +150,20 @@ fn with_kept(known: &[PromptAgent], kept: &str) -> Vec<PromptAgent> {
         agents.push(PromptAgent {
             id: kept.to_owned(),
             name: kept.to_owned(),
+            mode: None,
         });
     }
     agents
+}
+
+/// The menu of the modes an agent can work in, whose first entry leaves it to the agent.
+fn mode_menu(tab: &AutomationTab, draft: &Draft, agents: &[PromptAgent]) -> Retained<NSPopUpButton> {
+    let modes = modes();
+    let mode = (draft.mode.as_ref()).and_then(|mode| modes.iter().position(|(id, _)| id == mode));
+    let names = modes.into_iter().map(|(_, name)| name);
+    let names = std::iter::once(last_mode(agents)).chain(names);
+    let choice = (tab as &AnyObject, sel!(ideAutomationChoice:));
+    page::popup(tab.mtm(), choice, names, mode.map_or(0, |mode| mode + 1))
 }
 
 impl Form {
@@ -223,15 +175,12 @@ impl Form {
             kinds.push(draft.kind);
         }
         let agents = with_kept(&about.agents, &draft.agent);
-        let mut mode_names = vec![t("Zuletzt gewählter").to_owned()];
-        let modes = modes();
-        mode_names.extend(modes.iter().map(|(_, name)| name.clone()));
-        let mode = (draft.mode.as_ref()).and_then(|mode| modes.iter().position(|(id, _)| id == mode));
         let flows = [t("Einzelauftrag, ein Agent"), t("Voller Ablauf mit Planer und Prüfer")];
         let (text, text_scroll) = text_view(tab, &draft.text, TEXT_HEIGHT);
         let (criteria, criteria_scroll) = text_view(tab, &draft.criteria, CRITERIA_HEIGHT);
         criteria.setAccessibilityLabel(Some(&ns(t("Kriterien"))));
         let first = |index: usize| index.saturating_sub(1);
+        let (services, limited) = ServicesForm::new(tab, draft);
         let mut form = Form {
             views: Vec::new(),
             title: build::wrapping(
@@ -255,7 +204,7 @@ impl Form {
                 agents.iter().map(|agent| &agent.name),
                 place_in(&agents, |agent| agent.id == draft.agent),
             ),
-            mode: page::popup(mtm, choice, mode_names, mode.map_or(0, |mode| mode + 1)),
+            mode: mode_menu(tab, draft, &about.agents),
             flow: page::popup(mtm, choice, flows, usize::from(draft.full)),
             issues: page::popup(
                 mtm,
@@ -277,22 +226,10 @@ impl Form {
                 page::WIDTH,
             ),
             criteria_scroll,
-            every: page::popup(
-                mtm,
-                choice,
-                Every::ALL.map(Every::words),
-                place_in(&Every::ALL, |every| *every == draft.every),
-            ),
-            minutes: field(tab, &draft.minutes, 80.0),
-            days: days_field(tab, &draft.days),
-            day: page::popup(
-                mtm,
-                choice,
-                (1..=31).map(|day: u8| day.to_string()),
-                first(usize::from(draft.day)),
-            ),
-            at: clock_field(tab, draft.at),
-            time: time_field(tab, draft.time),
+            target: TargetForm::new(tab, draft),
+            services,
+            consent: Consent::new(tab),
+            schedule: ScheduleForm::new(tab, draft),
             most: field(tab, &draft.most, 80.0),
             invalid: page::problem(mtm),
             text_error: page::problem(mtm),
@@ -310,8 +247,21 @@ impl Form {
         };
         form.again.setControlSize(NSControlSize::Mini);
         form.most.setPlaceholderString(Some(&ns(&LONGEST_RUN.to_string())));
-        form.views = form.lay_out(tab, about);
+        form.views = form.lay_out(tab, about, limited);
+        if let Some(why) = &about.no_services {
+            form.refuse_services(why);
+        }
         form
+    }
+
+    fn refuse_services(&self, why: &str) {
+        let place = self.kinds.iter().position(|kind| *kind == Kind::Connected);
+        let place = place.and_then(|place| isize::try_from(place).ok());
+        if let Some(entry) = place.and_then(|place| self.kind.itemAtIndex(place)) {
+            self.kind.setAutoenablesItems(false);
+            entry.setEnabled(false);
+            entry.setToolTip(Some(&ns(why)));
+        }
     }
 
     #[cfg(feature = "selftest")]
@@ -324,7 +274,7 @@ impl Form {
         self.views.clone()
     }
 
-    fn lay_out(&self, tab: &AutomationTab, about: &About) -> Vec<Retained<NSView>> {
+    fn lay_out(&self, tab: &AutomationTab, about: &About, limited: [Row; 3]) -> Vec<Retained<NSView>> {
         let mtm = tab.mtm();
         let title = page::heading_of(&self.title);
         set_label(&self.save, Some(t("Sichern")));
@@ -337,25 +287,37 @@ impl Form {
         vec![
             buttons.into_super(),
             self.problem.retain().into_super().into_super(),
-            self.work(mtm),
+            self.consent.frame.clone(),
+            self.work(mtm, about, limited),
             page::heading_of(&self.text_title),
             self.text_scroll.retain().into_super(),
             self.text_error.retain().into_super().into_super(),
             self.note.retain().into_super().into_super(),
             self.criteria_note.retain().into_super().into_super(),
             self.criteria_scroll.retain().into_super(),
+            self.services.column.retain().into_super(),
+            self.services.error.retain().into_super().into_super(),
             page::heading(mtm, t("Zeitplan")),
-            self.schedule(mtm, about),
+            self.schedule.group(mtm, about),
             page::note(mtm, sleeps(about)),
         ]
     }
 
-    fn work(&self, mtm: MainThreadMarker) -> Retained<NSView> {
+    fn work(&self, mtm: MainThreadMarker, about: &About, [limited, model, goes_to]: [Row; 3]) -> Retained<NSView> {
+        let kind = Row::new(mtm, t("Was läuft"), &self.kind);
+        let kind = match &about.no_services {
+            Some(why) => kind.detail(mtm, &format!("{}: {why}", Kind::Connected.words())),
+            None => kind,
+        };
         page::flexible_grid(
             mtm,
             &[
                 Row::new(mtm, t("Name"), &self.name),
-                Row::new(mtm, t("Was läuft"), &self.kind),
+                kind,
+                limited,
+                model,
+                goes_to,
+                self.target.row(mtm),
                 Row::new(mtm, t("Agent"), &self.agent),
                 Row::new(mtm, t("Modus"), &self.mode).detail(
                     mtm,
@@ -378,32 +340,6 @@ impl Form {
         )
     }
 
-    fn schedule(&self, mtm: MainThreadMarker, about: &About) -> Retained<NSView> {
-        let server_time = if about.on_this_mac {
-            None
-        } else {
-            Some(tf("In der Zeit des Servers, {}", &[&zone(about.offset)]))
-        };
-        let at = Row::new(mtm, t("Uhrzeit"), &self.at);
-        page::flexible_grid(
-            mtm,
-            &[
-                Row::new(mtm, t("Wiederholung"), &self.every),
-                Row::new(mtm, t("Minuten zwischen zwei Läufen"), &self.minutes),
-                Row::new(mtm, t("Wochentage"), &self.days),
-                Row::new(mtm, t("Tag des Monats"), &self.day).detail(mtm, t("In kürzeren Monaten am letzten Tag.")),
-                match &server_time {
-                    Some(words) => at.detail(mtm, words),
-                    None => at,
-                },
-                Row::new(mtm, t("Zeitpunkt"), &self.time).detail(
-                    mtm,
-                    t("In der Zeit dieses Macs. Danach schaltet sich die Automation aus."),
-                ),
-            ],
-        )
-    }
-
     /// Takes the values of the form into `draft`.
     pub(super) fn take_in(&self, draft: &mut Draft) {
         draft.name = self.name.stringValue().to_string();
@@ -420,22 +356,11 @@ impl Form {
         draft.full = self.flow.indexOfSelectedItem() == 1;
         draft.issues = u32::try_from(self.issues.indexOfSelectedItem() + 1).unwrap_or(1);
         draft.text = self.text.string().to_string();
+        self.target.take_in(draft);
+        self.services.take_in(draft);
         draft.criteria = self.criteria.string().to_string();
         draft.again_at_limit = self.again.state() != 0;
-        if let Some(every) = picked(&self.every, &Every::ALL) {
-            draft.every = *every;
-        }
-        draft.minutes = self.minutes.stringValue().to_string();
-        draft.days = (0..)
-            .zip(Weekday::ALL)
-            .filter(|(at, _)| self.days.isSelectedForSegment(*at))
-            .map(|(_, day)| day)
-            .collect();
-        draft.day = u8::try_from(self.day.indexOfSelectedItem() + 1).unwrap_or(1);
-        draft.at = clock_of(&self.at);
-        if draft.every == Every::Once {
-            draft.time = time_of(&self.time);
-        }
+        self.schedule.take_in(draft);
         draft.most = self.most.stringValue().to_string();
     }
 
@@ -445,19 +370,19 @@ impl Form {
         page::show(&self.agent, kind == Kind::Prompt);
         page::show(&self.mode, draft.has_modes());
         page::show(&self.flow, kind == Kind::Order);
+        page::show(&self.target.menu, kind == Kind::Distant);
         page::show(&self.issues, kind == Kind::Issues);
         page::show(&self.again, kind == Kind::Script);
         // The Software Factory has limits of its own.
-        page::show(&self.most, matches!(kind, Kind::Prompt | Kind::Script));
+        page::show(
+            &self.most,
+            matches!(kind, Kind::Prompt | Kind::Connected | Kind::Script),
+        );
         page::show(&self.text_title, kind.has_text());
-        show_editor(&self.text_scroll, kind.has_text());
+        show_full(&self.text_scroll, kind.has_text());
         page::show(&self.criteria_note, kind == Kind::Order);
-        show_editor(&self.criteria_scroll, kind == Kind::Order);
-        page::show(&self.minutes, draft.every == Every::Minutes);
-        page::show(&self.days, draft.every == Every::Day);
-        page::show(&self.day, draft.every == Every::Month);
-        page::show(&self.at, matches!(draft.every, Every::Day | Every::Month));
-        page::show(&self.time, draft.every == Every::Once);
+        show_full(&self.criteria_scroll, kind == Kind::Order);
+        self.schedule.arrange(draft);
         let font = if kind == Kind::Script {
             style::mono(style::CODE)
         } else {
@@ -465,9 +390,9 @@ impl Form {
         };
         ide_ui_common::ui_size::set_text_font(&self.text, &font);
         let title = match kind {
-            Kind::Prompt => t("Anweisungen"),
+            Kind::Prompt | Kind::Connected => t("Anweisungen"),
             Kind::Script => t("Skript"),
-            Kind::Order => t("Ziel"),
+            Kind::Order | Kind::Distant => t("Ziel"),
             Kind::Issues => "",
         };
         self.text_title.setStringValue(&ns(title));
@@ -484,21 +409,24 @@ impl Form {
         self.revert.setTitle(&ns(t("Zurücksetzen")));
     }
 
-    pub(super) fn invalid(&self, field: Field, why: &str) {
+    pub(super) fn invalid(&self, field: Field, Explained(why): &Explained) {
         self.say(None);
         let control: &NSView = match field {
             Field::Name => &self.name,
+            Field::Target => &self.target.menu,
+            Field::Model => &self.services.model,
             Field::Text => &self.text,
-            Field::Days => &self.days,
-            Field::Minutes => &self.minutes,
-            Field::Time => &self.time,
+            Field::Uses => &self.services.column,
+            Field::Every | Field::Days | Field::Minutes | Field::Time => self.schedule.control(field),
             Field::Duration => &self.most,
         };
-        let message = if field == Field::Text {
-            &self.text_error
-        } else {
-            page::place_under(control, &self.invalid);
-            &self.invalid
+        let message = match field {
+            Field::Text => &self.text_error,
+            Field::Uses => &self.services.error,
+            _ => {
+                page::place_under(control, &self.invalid);
+                &self.invalid
+            }
         };
         if let Some(window) = control.window() {
             window.makeFirstResponder(Some(control));
@@ -507,7 +435,7 @@ impl Form {
     }
 
     pub(super) fn say(&self, problem: Option<&str>) {
-        for field in [&self.invalid, &self.text_error, &self.problem] {
+        for field in [&self.invalid, &self.text_error, &self.services.error, &self.problem] {
             if !field.isHidden() {
                 page::show(field, false);
             }

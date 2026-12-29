@@ -171,7 +171,7 @@ define_class!(
                 if let Some((id, name)) = agent
                     && let Some(state) = self.state()
                 {
-                    removal::remove(&state, self, &id, &name);
+                    removal::ask(&state, self, sender, (&id, &name));
                 }
             });
         }
@@ -184,7 +184,7 @@ define_class!(
                 let id = build::place_of(sender).and_then(|n| shown.borrow().get(n).cloned());
                 if let Some(id) = id {
                     let name = removal::name_of(&id);
-                    removal::remove(&state, self, &id, &name);
+                    removal::ask(&state, self, sender, (&id, &name));
                 }
             });
         }

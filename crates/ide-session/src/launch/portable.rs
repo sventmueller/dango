@@ -150,6 +150,8 @@ impl Launch {
                 config: Box::new(config.portable()),
                 stored: Some(stored.clone()),
             },
+            #[cfg(feature = "orders")]
+            AgentPath::Turns(_) => return None,
             #[cfg(any(test, feature = "selftest"))]
             AgentPath::Scripted(_) | AgentPath::Replay(_) => return None,
         };

@@ -1,0 +1,40 @@
+id = "firecrawl"
+name = "Firecrawl"
+address = "https://mcp.firecrawl.dev/v2/mcp"
+topic = "research"
+purpose = "web search and the content of web pages"
+sign_in = "key"
+cost = "call"
+
+[actions]
+alexandria_library_read = { class = "write", private = true, foreign = true }
+alexandria_library_search = { class = "read", foreign = true }
+firecrawl_check_crawl_status = { class = "read", foreign = true, fields = { id = "plain" } }
+firecrawl_crawl = { class = "write", private = true, foreign = true }
+firecrawl_credit_usage = { class = "read", private = true }
+firecrawl_developer_search = { class = "read", foreign = true }
+firecrawl_feedback = { class = "write" }
+firecrawl_gov_search = { class = "read", foreign = true }
+firecrawl_interact = { class = "write", private = true, foreign = true }
+firecrawl_interact_stop = { class = "write", private = true, foreign = true }
+firecrawl_job_cancel = { class = "write", private = true, foreign = true }
+firecrawl_job_create = { class = "write", private = true, foreign = true }
+firecrawl_job_export = { class = "write", private = true, foreign = true }
+firecrawl_job_run = { class = "write", private = true, foreign = true }
+firecrawl_job_status = { class = "read", private = true, foreign = true }
+firecrawl_map = { class = "read", foreign = true, fields = { search = "others", url = "address" } }
+firecrawl_monitor_delete = { class = "delete", private = true, foreign = true }
+firecrawl_parse = { class = "write", private = true, foreign = true }
+firecrawl_research_inspect_paper = { class = "read", foreign = true }
+firecrawl_research_lookup_protein = { class = "read", foreign = true }
+firecrawl_research_read_paper = { class = "read", foreign = true }
+firecrawl_research_related_papers = { class = "read", foreign = true }
+firecrawl_research_search_papers = { class = "read", foreign = true }
+firecrawl_save_skill = { class = "write", private = true, foreign = true }
+firecrawl_scrape = { class = "read", foreign = true, fields = { url = "address" } }
+firecrawl_search = { class = "read", foreign = true, fields = { query = "others" } }
+firecrawl_search_feedback = { class = "write" }
+jobs_search = { class = "write", private = true, foreign = true }
+people_company_enrich = { class = "write", private = true, foreign = true }
+people_company_search = { class = "write", private = true, foreign = true }
+shopping_search = { class = "write", private = true, foreign = true }

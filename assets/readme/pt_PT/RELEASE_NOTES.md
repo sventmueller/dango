@@ -1,8 +1,8 @@
-- Os agentes tiram muito mais partido do seu navegador: preenchem formulários, arrastam, carregam e descarregam ficheiros, respondem a diálogos, leem pedidos de rede e veem páginas noutros tamanhos. Num espaço de trabalho remoto, abrem o `localhost` dessa máquina.
-- Os agentes executam os seus testes e usam o depurador, em painéis onde os pode acompanhar. O Dango pergunta-lhe uma vez por projeto.
-- Com os servidores de linguagem, os agentes consultam tipos, implementações e documentação, formatam ficheiros e movem-nos juntamente com as importações.
-- Os agentes podem enviar-lhe uma notificação, escrever em terminais, conduzir ordens de trabalho e configurar automatizações em servidores sem um Mac.
-- O Dango volta a perguntar se um ficheiro mudar entre a sua aprovação e o commit de um agente, e mostra para onde vai realmente o push de um agente.
-- Um agente num Mac sobrecarregado já não perde o controlo dos agentes que iniciou.
-- Os agentes voltam a poder consultar definições e utilizações e mudar o nome de símbolos; antes o Dango dizia-lhes que não havia servidor de linguagem.
-- Ao arrastar um separador que estava em segundo plano, volta a acompanhá-lo o seu próprio conteúdo e não o do separador ao lado.
+- Novidade nas definições: conectores. Ligue uma vez serviços como GitLab, Linear ou Sentry, a sua caixa de correio ou uma base de dados, e os seus agentes poderão usá-los. Para cada ação, decide se os agentes a podem executar, têm de perguntar ou não podem. Um conector ainda não verificado com uma conta real indica-o.
+- A central, uma nova linha no topo da barra lateral, é uma única conversa para todos os seus projetos. Mostra o que está à sua espera e inicia agentes assim que confirma. Escreve rascunhos, mas só o utilizador os envia.
+- Se o permitir, a central lê o seu calendário e os seus lembretes. Pergunta antes de cada alteração.
+- As automatizações têm um painel próprio com histórico. São criadas a partir de templates e podem ser executadas quando algo acontece num serviço ligado.
+- Uma ordem de trabalho pode ir para um único agente, sem planeador e revisor.
+- Os servidores podem ser ligados entre si, e a central pode mudar de um servidor para outro.
+- Nos servidores, os agentes podem usar os servidores de linguagem mesmo quando o Dango não está aberto.
+- A app para iPhone mostra a central, bem como as tabelas e as ligações nas mensagens dos agentes.

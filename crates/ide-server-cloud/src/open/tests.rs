@@ -29,6 +29,7 @@ fn agent(
             key: None,
             actor: Actor::of(actor::PHONE),
             sent: None,
+            spoken: false,
         },
     };
     agent_with(hub, identity, agents, new)
@@ -45,6 +46,7 @@ fn terminal(
         key: None,
         actor: Actor::of(actor::PHONE),
         sent: None,
+        spoken: false,
     };
     super::terminal(hub, identity, agents, workspace, (command, &by))
 }

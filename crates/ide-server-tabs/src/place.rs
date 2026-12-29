@@ -67,6 +67,9 @@ pub fn settle(tabs: &Tabs, launch: &mut PortableLaunch, here: bool) -> Result<()
 
 /// Whether an agent that starts in `folder` now is trusted, or why none does.
 pub fn trusted(tabs: &Tabs, folder: &Path, here: bool) -> Result<bool, &'static str> {
+    if tabs.is_apart(folder) {
+        return Err(crate::set_apart());
+    }
     let trusts = tabs.trusts(folder);
     let (trusted, runs) = match listed(tabs, folder) {
         Some(workspace) => {
@@ -83,9 +86,10 @@ pub fn is_unknown(tabs: &Tabs, folder: &Path) -> bool {
     listed(tabs, folder).is_none() && !tabs.trusts(folder)
 }
 
-/// Whether a program may start in `folder`: nowhere the server lists as not trusted and not allowed to run so either.
+/// Whether a program may start in `folder`: nowhere the server lists as not trusted and not allowed to run so either,
+/// and never in the folder set apart.
 pub fn may_run_in(tabs: &Tabs, folder: &Path) -> bool {
-    listed(tabs, folder).is_none_or(|workspace| workspace.runs() || tabs.trusts(folder))
+    !tabs.is_apart(folder) && listed(tabs, folder).is_none_or(|workspace| workspace.runs() || tabs.trusts(folder))
 }
 
 /// The workspace `folder` is in, the innermost where several hold it.

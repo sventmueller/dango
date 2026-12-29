@@ -24,7 +24,7 @@ fn slot_of(language: Language, state: State) -> Slot {
         #[cfg(feature = "selftest")]
         progress_at: std::cell::Cell::new(None),
         message: RefCell::new(None),
-        hold: std::cell::Cell::new(crate::lease::Hold::default()),
+        hold: std::cell::Cell::new(ide_lsp::agent::Hold::default()),
         timer: std::cell::Cell::new(false),
     }
 }

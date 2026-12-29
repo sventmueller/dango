@@ -25,8 +25,7 @@ pub fn asking(prompt: &str) -> String {
 
 /// What `words`, an agent's last message, report.
 pub fn report(words: &str) -> Report {
-    let decoration = |c: char| c.is_whitespace() || matches!(c, '*' | '`' | '_' | '>');
-    let last = words.lines().rev().map(|line| line.trim_matches(decoration));
+    let last = words.lines().rev().map(|line| line.trim_matches(is_decoration));
     let last = last.into_iter().find(|line| !line.is_empty()).unwrap_or_default();
     let Some(said) = (last.get(..MARK.len()))
         .filter(|mark| mark.eq_ignore_ascii_case(MARK))
@@ -34,7 +33,7 @@ pub fn report(words: &str) -> Report {
     else {
         return Report::Missing;
     };
-    let said = said.trim_matches(decoration);
+    let said = said.trim_matches(is_decoration);
     if said.is_empty() {
         Report::Missing
     } else if said.trim_end_matches('.').eq_ignore_ascii_case(NOTHING) {
@@ -44,9 +43,48 @@ pub fn report(words: &str) -> Report {
     }
 }
 
+/// `words` as the user reads them, without the last line, which is for the server; what that line says where nothing
+/// stands above it.
+pub fn readable(words: &str) -> String {
+    let said = match report(words) {
+        Report::Missing => return words.to_owned(),
+        Report::Nothing => String::new(),
+        Report::Finding(said) => said,
+    };
+    let marked = |line: &str| {
+        line.trim_matches(is_decoration)
+            .get(..MARK.len())
+            .is_some_and(|mark| mark.eq_ignore_ascii_case(MARK))
+    };
+    let lines: Vec<&str> = words.lines().collect();
+    let above = lines
+        .iter()
+        .rposition(|line| marked(line))
+        .and_then(|at| lines.get(..at));
+    let above = above.unwrap_or_default().join("\n");
+    if above.trim().is_empty() {
+        said
+    } else {
+        above.trim().to_owned()
+    }
+}
+
+fn is_decoration(c: char) -> bool {
+    c.is_whitespace() || matches!(c, '*' | '`' | '_' | '>')
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_line_for_the_server_is_not_shown() {
+        assert_eq!(readable("## Mail\nTwo.\n\nRESULT: Two mails\n"), "## Mail\nTwo.");
+        assert_eq!(readable("RESULT: Two mails"), "Two mails");
+        assert_eq!(readable("All green.\n**RESULT: nothing**\n"), "All green.");
+        assert_eq!(readable("RESULT: nothing"), "");
+        assert_eq!(readable(" no such line\n"), " no such line\n");
+    }
 
     #[test]
     fn the_last_line_tells_a_finding_from_nothing_and_from_silence() {

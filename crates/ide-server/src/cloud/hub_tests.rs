@@ -40,6 +40,7 @@ fn phone() -> By<'static> {
         key: None,
         actor: Actor::of(actor::PHONE),
         sent: None,
+        spoken: false,
     }
 }
 
@@ -232,6 +233,7 @@ fn a_new_thread_or_terminal_repeated_under_its_command_opens_one_tab() {
         key: Some("c-1"),
         actor: Actor::of(actor::PHONE),
         sent: None,
+        spoken: false,
     };
     let open = || terminal(&hub, &linux, &[], &shown, (None, &by));
     assert!(matches!(open(), Handled::Detail(_)));

@@ -1,8 +1,8 @@
-- Agenter får mye mer ut av nettleseren sin: De fyller ut skjemaer, drar, laster opp og ned filer, svarer på dialoger, leser nettverksforespørsler og ser på sider i andre størrelser. I et eksternt arbeidsområde åpner de `localhost` på den maskinen.
-- Agenter kjører testene dine og bruker feilsøkeren, i paneler der du kan følge med. Dango spør deg én gang per prosjekt.
-- Med språktjenerne slår agenter opp typer, implementasjoner og dokumentasjon, formaterer filer og flytter dem sammen med importene deres.
-- Agenter kan sende deg et varsel, skrive i terminaler, styre arbeidsordrer og sette opp automatiseringer på tjenere uten en Mac.
-- Dango spør på nytt hvis en fil endres mellom godkjenningen din og agentens commit, og viser hvor agentens push egentlig går.
-- En agent på en travel Mac mister ikke lenger kontrollen over agentene den har startet.
-- Agenter kan igjen slå opp definisjoner og bruk og gi symboler nytt navn; tidligere sa Dango til dem at det ikke fantes noen språktjener.
-- Når du drar en fane som lå i bakgrunnen, følger dens eget innhold med igjen, og ikke nabofanens.
+- Nytt i innstillingene: koblinger. Koble til tjenester som GitLab, Linear eller Sentry, postkassen din eller en database én gang, så kan agentene dine bruke dem. For hver handling bestemmer du om agenter kan utføre den, må spørre eller ikke får lov. En kobling som ennå ikke er kontrollert med en ekte konto, opplyser om det.
+- Sentralen, en ny rad øverst i sidepanelet, er én samtale på tvers av alle prosjektene dine. Den viser hva som venter på deg, og starter agenter når du bekrefter. Den skriver utkast, men bare du sender dem.
+- Hvis du tillater det, leser sentralen kalenderen og påminnelsene dine. Den spør før hver endring.
+- Automatiseringer har et eget panel med historikk. De lages fra maler og kan kjøre når noe skjer i en tilkoblet tjeneste.
+- En arbeidsordre kan gå til én enkelt agent, uten planlegger og kontrollør.
+- Tjenere kan kobles til hverandre, og sentralen kan flytte fra én tjener til en annen.
+- På tjenere kan agenter bruke språktjenerne også når Dango ikke er åpen.
+- iPhone-appen viser sentralen og tabellene og lenkene i agentenes meldinger.

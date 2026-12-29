@@ -10,8 +10,11 @@ use std::sync::Arc;
 
 use ide_agent_host::notify::Notice;
 use ide_companion::{Detail, OrderAct, Session};
+use ide_core::explain::Explained;
+use ide_leitstand::LimitedOrder;
 use ide_leitstand::wire::AccountLimit;
 use ide_session::accounts::{Chosen, Harness};
+use ide_session::turns::Turns;
 use ide_session::{Command, HandleCall};
 use ide_thread::actor::Actor;
 use ide_wire::Content;
@@ -95,6 +98,10 @@ pub trait Factory: Send + Sync {
     fn running(&self, answer: Box<dyn FnOnce(Vec<String>) + Send>) {
         answer(Vec::new());
     }
+    /// As [`Factory::running`], with the orders whose Codex session only waits for its next prompt.
+    fn running_or_open(&self, answer: Box<dyn FnOnce(Vec<String>) + Send>) {
+        self.running(answer);
+    }
     /// Calls `answer` once with the names of the running orders of the folder `root`.
     fn running_in(&self, root: PathBuf, answer: Box<dyn FnOnce(Vec<String>) + Send>) {
         let _ = root;
@@ -130,6 +137,16 @@ pub trait Host: Send + Sync + 'static {
     fn agent_account(&self, harness: Harness) -> Option<Chosen> {
         let _ = harness;
         None
+    }
+    /// Whether orders run without Codex for now, as it could read the secrets this machine keeps in files. Asked right
+    /// before one starts, which then counts as running.
+    fn keeps_codex_out(&self) -> bool {
+        false
+    }
+    /// The turns of an agent that works on `order` in bounds this machine draws.
+    fn limited_turns(self: Arc<Self>, order: LimitedOrder) -> Result<Arc<dyn Turns>, Explained> {
+        drop(order);
+        Err(ide_leitstand::nowhere())
     }
     /// An account of this machine reached `limit`; the name of the one that takes over, if any.
     fn limit_reached(&self, limit: &AccountLimit) -> Option<String> {

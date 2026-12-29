@@ -7,6 +7,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
 use ide_core::{LockRepairing, atomic_write, diag};
+use ide_server_common::latest::Latest;
 use serde::{Deserialize, Serialize};
 
 /// The threads remembered, the newest last.
@@ -19,6 +20,7 @@ pub(crate) struct Proofs {
     kept: Mutex<Option<Vec<Proof>>>,
     /// The file they are in, if not the usual one.
     file: Option<PathBuf>,
+    writer: Latest,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -44,7 +46,7 @@ impl Proofs {
                 secret: secret.clone(),
                 shown: false,
             });
-            write(path, proofs);
+            self.write(path, proofs);
             Some(secret)
         })
     }
@@ -59,7 +61,7 @@ impl Proofs {
             let right = shown.map(|shown| shown == known.secret);
             if right == Some(true) && !known.shown {
                 known.shown = true;
-                write(path, proofs);
+                self.write(path, proofs);
                 return true;
             }
             right.unwrap_or(!known.shown)
@@ -75,6 +77,21 @@ impl Proofs {
         });
         run(proofs, &path)
     }
+
+    /// Keeps `proofs` soon: the agents' thread issues them, which every session waits for.
+    fn write(&self, path: &Path, proofs: &[Proof]) {
+        let (path, proofs) = (path.to_path_buf(), proofs.to_vec());
+        self.writer.soon(move || {
+            if let Err(error) = atomic_write::write_json(&path, &proofs) {
+                diag::report("keeping the secrets of the threads", error);
+            }
+        });
+    }
+
+    /// Returns once they are on the disk, as before the server ends.
+    pub(crate) fn flush(&self) {
+        self.writer.flush();
+    }
 }
 
 /// In the folder no sandboxed agent reads.
@@ -82,13 +99,8 @@ fn path() -> PathBuf {
     ide_core::data_dir().join(ide_mcp::FOLDER).join("proofs.json")
 }
 
-fn write(path: &Path, proofs: &[Proof]) {
-    if let Err(error) = atomic_write::write_json(path, &proofs) {
-        diag::report("keeping the secrets of the threads", error);
-    }
-}
-
-fn random() -> io::Result<String> {
+/// 32 random hexadecimal digits.
+pub(crate) fn random() -> io::Result<String> {
     let mut bytes = [0_u8; 16];
     File::open("/dev/urandom")?.read_exact(&mut bytes)?;
     Ok(format!("{:032x}", u128::from_ne_bytes(bytes)))
@@ -106,6 +118,7 @@ mod tests {
         Proofs {
             kept: Mutex::new(kept),
             file: Some(path().with_file_name(name)),
+            writer: Latest::default(),
         }
     }
 
@@ -121,6 +134,7 @@ mod tests {
         assert!(!proofs.holds("one", None), "its program knows the secret");
         assert!(proofs.holds("begun before", None));
 
+        proofs.flush();
         let restarted = kept_as("restarted.json", None);
         assert!(restarted.holds("one", Some(&one)));
         assert!(!restarted.holds("one", None) && !restarted.holds("one", Some(&other)));

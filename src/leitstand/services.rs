@@ -84,6 +84,9 @@ impl ide_leitstand::ForgeHost for LeitstandServices {
     }
 }
 
+/// Only the server draws the bounds such an order runs in.
+impl ide_leitstand::LimitedHost for LeitstandServices {}
+
 impl ide_leitstand::OwnAgentHost for LeitstandServices {
     fn own_choice(&self) -> Option<(ModelChoice, Endpoint)> {
         let choice = own_agent::default_choice()?;

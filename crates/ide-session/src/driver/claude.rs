@@ -1,11 +1,11 @@
 //! What a session the user drives in an agent tab needs: messages into the turn that runs, permission answers with
 //! an edited input and rules to keep, and the played recordings of the self-test.
 
-use ide_thread::{EntryKind, PermissionOption, PermissionRequest, Status, UserMessage};
+use ide_thread::{EntryKind, PermissionOption, PermissionRequest, UserMessage};
 use serde_json::Value;
 
 use super::requests::pending;
-use super::{AnswerError, Driver, Prompt, SendError, compacting, told};
+use super::{AnswerError, Driver, Prompt, SendError, at_once, told};
 use crate::id::TurnId;
 use ide_agent_core::{Joined, PermissionAnswer};
 
@@ -67,8 +67,7 @@ impl Driver {
             driver.outgoing.set_steered(Some(turn));
             Ok(None)
         };
-        let closed = !self.agent.is_replay() && (self.restart.holds() || self.unheeded() || !self.agent.is_ready());
-        if closed || !self.for_user() || !self.next_may_go() {
+        if at_once::queues_messages(self) || !self.for_user() || !self.next_may_go() {
             return queued(self, message);
         }
         match self.agent.join(message.clone()) {
@@ -89,7 +88,7 @@ impl Driver {
     /// Hands `prompt` to the turn that runs where the agent takes it there, at once and without a checkpoint; else as
     /// [`Driver::send`]. The turn it is answered with then counts as delivered and begins none of its own.
     pub fn join(&mut self, prompt: Prompt) -> Result<TurnId, SendError> {
-        if !joins(self, &prompt) || !self.next_may_go() {
+        if !at_once::joins(self, &prompt) || !self.next_may_go() {
             return self.send(prompt);
         }
         match self.agent.join(prompt.message.clone()) {
@@ -102,7 +101,7 @@ impl Driver {
     /// Whether the gate lets the next prompt go to the agent now.
     fn next_may_go(&mut self) -> bool {
         let turn = self.outgoing.upcoming();
-        self.outgoing.may_go(turn, &self.agent)
+        self.outgoing.may_go(turn, &self.agent).is_ok()
     }
 
     /// Answers the permission request `request` as the user does in an AI tab, with the input they edited and the
@@ -121,22 +120,6 @@ impl Driver {
         }
         self.agent.answer_permission(&asked, answer).map_err(AnswerError::Path)
     }
-}
-
-/// Whether `prompt` goes into the turn that runs: not past prompts that wait already, nor into one the user stopped,
-/// which an agent that does not react would take with it as it is ended, nor while a request waits
-/// for its answer or the agent compacts outside a turn.
-fn joins(driver: &Driver, prompt: &Prompt) -> bool {
-    let thread = driver.agent.snapshot();
-    driver.agent.joining().is_some()
-        && driver.for_user()
-        && driver.is_ready()
-        && !driver.unheeded()
-        && prompt.schema.is_none()
-        && driver.outgoing.is_empty()
-        && !driver.running.waits()
-        && thread.status() == Status::Running
-        && (!driver.running.is_idle() || !compacting(&thread))
 }
 
 #[cfg(any(test, feature = "selftest"))]

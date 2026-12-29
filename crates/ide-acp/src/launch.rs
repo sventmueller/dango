@@ -184,6 +184,18 @@ impl Launch {
         self
     }
 
+    /// The same with `text` for its agent to read before the first prompt, where the agent has a way for that beside
+    /// the prompt.
+    #[must_use]
+    pub fn told(mut self, text: &str) -> Launch {
+        // Antigravity passes nothing on of what a tool server says of itself, measured with 1.6.4.
+        if self.agent == "antigravity-acp" {
+            let extra = serde_json::json!({"antigravity": {"systemPrompt": {"append": text}}});
+            self.session_meta = Some(merge(self.session_meta.take(), extra));
+        }
+        self
+    }
+
     /// The command that starts the agent with its pipes open.
     pub(crate) fn command(&self) -> Command {
         let mut command = Command::new(&self.program);
@@ -241,6 +253,20 @@ mod tests {
             launch.session_meta.unwrap()["claudeCode"]["options"]["sandbox"]["enabled"],
             true
         );
+    }
+
+    #[test]
+    fn only_antigravity_is_told_in_the_opening_of_its_session() {
+        let told = |agent: &str| {
+            let launch = Launch::new(agent, "A", "/bin/a", Vec::new(), Vec::new(), "/w");
+            let kept = Sandbox::SessionMeta(r#"{"kept":true}"#);
+            launch.sandboxed(&kept).told("Sentry is connected.").session_meta
+        };
+        assert_eq!(
+            told("antigravity-acp"),
+            Some(json!({"kept": true, "antigravity": {"systemPrompt": {"append": "Sentry is connected."}}}))
+        );
+        assert_eq!(told("other"), Some(json!({"kept": true})));
     }
 
     #[test]

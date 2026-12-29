@@ -13,6 +13,26 @@ use crate::window::beyond::DocumentsHost;
 
 pub(super) struct Documents;
 
+/// A tab of the central workspace, by its key.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+struct KeptCentral {
+    key: String,
+}
+
+impl ide_layout::Kind for KeptCentral {
+    const NAME: &'static str = "central";
+}
+
+fn kept_central(key: &str) -> Option<Tab> {
+    let kept = KeptCentral { key: key.to_owned() };
+    Tab::new(&kept).filter(|_| ide_ui_central::is_kept(key))
+}
+
+fn reopen_central(controller: &WindowController, tab: &Tab) -> Option<bool> {
+    let KeptCentral { key } = tab.read()?;
+    Some(controller.workspace().is_central() && ide_ui_central::reopen(controller.handle().id(), &key))
+}
+
 impl DocumentsHost for Documents {
     fn kept(&self, controller: &WindowController, id: TabId, kind: TabKind, key: Option<&str>) -> Option<Tab> {
         match kind {
@@ -22,7 +42,10 @@ impl DocumentsHost for Documents {
                 .and_then(|(title, history)| Tab::new(&crate::debug::KeptConsole { title, history })),
             TabKind::Leitstand => Tab::new(&ide_ui_factory::KeptLeitstand {}),
             TabKind::Order => key.and_then(kept_order),
-            TabKind::Automation => key.and_then(|key| crate::automation::kept(controller, key)),
+            TabKind::Draft | TabKind::Tasks => key.and_then(kept_central),
+            TabKind::Automation => {
+                key.and_then(|key| kept_central(key).or_else(|| crate::automation::kept(controller, key)))
+            }
             TabKind::Preview => key.and_then(crate::preview::kept),
             TabKind::Editor
             | TabKind::Welcome
@@ -30,6 +53,7 @@ impl DocumentsHost for Documents {
             | TabKind::Diff
             | TabKind::Log
             | TabKind::Plan
+            | TabKind::Overview
             | TabKind::File => None,
         }
     }
@@ -52,6 +76,7 @@ impl DocumentsHost for Documents {
             return Some(true);
         }
         crate::preview::reopen(controller, tab)
+            .or_else(|| reopen_central(controller, tab))
             .or_else(|| reopen_order(controller, tab))
             .or_else(|| crate::automation::reopen(controller, tab))
             .or_else(|| reopen_console(controller, tab))

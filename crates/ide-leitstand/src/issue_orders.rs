@@ -8,15 +8,17 @@ use std::path::{Path, PathBuf};
 use ide_ci::{Client, Issue};
 use ide_core::explain::{Explain, Explained};
 use ide_factory::OrderId;
+use ide_factory::options::Elsewhere;
 use ide_factory::options::{Flow, NewOrder, OptionProblem, check_new_order};
 use ide_factory::release::IssueRelease;
 use ide_factory::workflow::IssueIntake;
 use ide_factory::workflow::rules::Loosening;
 
-use super::intake::{kept_releases, load_taken, released_order};
+use super::intake::{kept_releases, released_order};
 use super::not_run::NotRun;
 use super::releases::{self, Judged, Look};
 use super::reply::Reply;
+use super::state::Arriving;
 use super::{Leitstand, forge, rules};
 use crate::Host;
 use crate::model::automation::{
@@ -28,11 +30,9 @@ use crate::model::faults;
 /// How many waiting issues are listed.
 const LISTED: usize = 50;
 
-/// An automation's order on its way to the factory of `root`.
-pub(super) struct Arriving {
-    root: PathBuf,
-    title: String,
-    automation: String,
+/// Whether `known` names the same order of the same server as `asked`.
+fn is_same(known: Option<&Elsewhere>, asked: &Elsewhere) -> bool {
+    known.is_some_and(|known| known.server == asked.server && known.id == asked.id)
 }
 
 fn failed(error: &ide_ci::Error) -> String {
@@ -60,7 +60,7 @@ fn find_released(
     known: &BTreeSet<String>,
     judged: Judged,
 ) -> Result<Found, Explained> {
-    let taken = load_taken(project).map_err(|error| Explained::of(&error))?;
+    let taken = super::store::load_taken(project).map_err(|error| Explained::of(&error))?;
     let kept = kept_releases(project);
     let new = |url: &str| !taken.contains(url) && !known.contains(url);
     let mut released = Vec::new();
@@ -122,7 +122,7 @@ fn find_waiting(
         None => client.open_issues()?,
     };
     // Showing an issue that was taken before does no harm, so an unreadable record only hides nothing.
-    let taken = load_taken(project)
+    let taken = super::store::load_taken(project)
         .inspect_err(|error| ide_core::diag::report("reading the issues taken in", error))
         .unwrap_or_default();
     let kept = kept_releases(project);
@@ -183,16 +183,29 @@ struct Asking {
 
 impl Leitstand {
     pub(super) fn note_arriving(&self, root: &Path, id: &OrderId, order: &NewOrder) {
-        if let Some(automation) = &order.automation {
+        if order.automation.is_some() || order.elsewhere.is_some() {
             let arriving = Arriving {
                 root: root.to_path_buf(),
                 title: order.title.clone(),
-                automation: automation.clone(),
+                automation: order.automation.clone(),
+                elsewhere: order.elsewhere.clone(),
             };
             self.arriving.borrow_mut().insert(id.clone(), arriving);
         }
     }
 
+    /// What automations and other servers ask of the factories.
+    pub fn outside_orders(&self) -> OutsideOrders<'_> {
+        OutsideOrders { leitstand: self }
+    }
+}
+
+/// The orders automations and other servers have the factories make, and the issues released for them.
+pub struct OutsideOrders<'a> {
+    leitstand: &'a Leitstand,
+}
+
+impl OutsideOrders<'_> {
     /// Makes the orders `work` asks for in `root`, which remember `automation`; `done` hears which, or why none.
     pub fn automation_work(
         &self,
@@ -228,7 +241,7 @@ impl Leitstand {
 
     /// Whether `automation` may have a new order in `root` now.
     fn may_make(&self, root: &Path, automation: &str) -> Result<(), NoOrder> {
-        let folders = self.folders.borrow();
+        let folders = self.leitstand.folders.borrow();
         let folder = folders.get(root).ok_or(NoOrder::NoFactory)?;
         let open = folder
             .factory
@@ -240,10 +253,10 @@ impl Leitstand {
                 title: order.title().to_string(),
             });
         }
-        let arriving = self.arriving.borrow();
+        let arriving = self.leitstand.arriving.borrow();
         let coming = arriving
             .iter()
-            .find(|(_, a)| a.root == root && a.automation == automation);
+            .find(|(_, a)| a.root == root && a.automation.as_deref() == Some(automation));
         if let Some((id, order)) = coming {
             return Err(NoOrder::StillOpen {
                 order: id.clone(),
@@ -259,8 +272,42 @@ impl Leitstand {
         }
     }
 
+    /// Makes `order`, which another server asks for, or gives the one that it made for the same id of that server.
+    pub fn order_from(&self, cx: &dyn Host, root: &Path, order: NewOrder) -> Made {
+        let nothing = |why| Made::Nothing { why };
+        let Some(asked) = order.elsewhere.as_deref() else {
+            return nothing(NoOrder::NothingReleased);
+        };
+        let known = {
+            let folders = self.leitstand.folders.borrow();
+            let Some(folder) = folders.get(root) else {
+                return nothing(NoOrder::NoFactory);
+            };
+            let mut orders = folder.factory.orders();
+            let made = orders.find(|o| is_same(o.options().elsewhere.as_deref(), asked));
+            made.map(|order| MadeOrder {
+                id: order.id().clone(),
+                title: order.title().to_string(),
+            })
+        };
+        let known = known.or_else(|| {
+            let arriving = self.leitstand.arriving.borrow();
+            let mut coming = arriving.iter();
+            let coming = coming.find(|(_, a)| a.root == root && is_same(a.elsewhere.as_deref(), asked));
+            coming.map(|(id, order)| MadeOrder {
+                id: id.clone(),
+                title: order.title.clone(),
+            })
+        });
+        let made = known.map_or_else(|| self.make_one(cx, root, order), Ok);
+        match made {
+            Ok(order) => Made::Orders { orders: vec![order] },
+            Err(why) => nothing(why),
+        }
+    }
+
     fn may_start(&self, root: &Path, order: &NewOrder) -> Result<(), NoOrder> {
-        let folders = self.folders.borrow();
+        let folders = self.leitstand.folders.borrow();
         let folder = folders.get(root).ok_or(NoOrder::NoFactory)?;
         let stage = rules::stage(&folder.factory);
         let check = check_new_order(order, folder.factory.rules(), stage, false, &folder.agents);
@@ -276,24 +323,38 @@ impl Leitstand {
     fn make_one(&self, cx: &dyn Host, root: &Path, order: NewOrder) -> Result<MadeOrder, NoOrder> {
         self.may_start(root, &order)?;
         let title = order.title.trim().to_string();
-        let id = self.command(cx, root, crate::Command::New(order));
+        let id = self.leitstand.command(cx, root, crate::Command::New(order));
         id.map(|id| MadeOrder { id, title }).ok_or(NoOrder::NoFactory)
     }
 
     /// The folder of what is kept for `root`, while the user trusts it.
     fn trusted_project(&self, root: &Path) -> Option<PathBuf> {
-        let project = self.folders.borrow().get(root)?.project.clone();
-        self.bridge.services().is_trusted(root).then_some(project)
+        let project = self.leitstand.folders.borrow().get(root)?.project.clone();
+        self.leitstand.bridge.services().is_trusted(root).then_some(project)
     }
 
     fn asking(&self, root: &Path) -> Option<Asking> {
         let project = self.trusted_project(root)?;
-        let intake = self.folders.borrow().get(root)?.factory.rules().intake().cloned();
-        let state = self.intake.borrow().folders.get(root).map(|s| s.judged.clone());
+        let intake = self
+            .leitstand
+            .folders
+            .borrow()
+            .get(root)?
+            .factory
+            .rules()
+            .intake()
+            .cloned();
+        let state = self
+            .leitstand
+            .intake
+            .borrow()
+            .folders
+            .get(root)
+            .map(|s| s.judged.clone());
         Some(Asking {
             project,
             intake,
-            known: self.known_issues(root),
+            known: self.leitstand.known_issues(root),
             judged: state.unwrap_or_default(),
         })
     }
@@ -301,6 +362,7 @@ impl Leitstand {
     /// Whether the issues of `root` may be asked for now, or why not in words.
     fn may_ask(&self, root: &Path) -> Result<(), Explained> {
         let held = self
+            .leitstand
             .intake
             .borrow()
             .folders
@@ -314,7 +376,7 @@ impl Leitstand {
 
     /// Keeps what a look at the issues of `root` learned: why labels do not count, and a rate limit.
     fn looked(&self, root: &Path, judged: Judged, error: Option<&ide_ci::Error>) {
-        let mut intake = self.intake.borrow_mut();
+        let mut intake = self.leitstand.intake.borrow_mut();
         let state = intake.folders.entry(root.to_path_buf()).or_default();
         state.judged.absorb(judged);
         state.hold_back(error, ide_ci::now());
@@ -328,8 +390,8 @@ impl Leitstand {
         if let Err(Explained(message)) = self.may_ask(root) {
             return done.give(nothing(NoOrder::Failed { message }));
         }
-        let services = self.bridge.services();
-        let back = self.back();
+        let services = self.leitstand.bridge.services();
+        let back = self.leitstand.back();
         let (root, automation, service) = (root.to_path_buf(), automation.to_string(), services.clone());
         let folder = root.clone();
         forge::on_lane(
@@ -345,7 +407,11 @@ impl Leitstand {
                 find_released(&client, intake.as_ref(), &project, &known, judged).map_err(|why| (why.0, None))
             },
             move |found: Option<Result<Found, (String, Option<ide_ci::Error>)>>| {
-                back.with(|cx| cx.leitstand().issues_found(&root, &automation, most, found, done));
+                back.with(|cx| {
+                    cx.leitstand()
+                        .outside_orders()
+                        .issues_found(&root, &automation, most, found, done)
+                });
             },
         );
     }
@@ -377,7 +443,7 @@ impl Leitstand {
         if let Err(why) = self.may_make(root, automation) {
             return done.give(nothing(why));
         }
-        let known = self.known_issues(root);
+        let known = self.leitstand.known_issues(root);
         let orders: Vec<NewOrder> = found
             .released
             .into_iter()
@@ -401,7 +467,7 @@ impl Leitstand {
             .into_iter()
             .map(|order| MadeOrder {
                 title: order.title.trim().to_owned(),
-                id: self.start_issue(root, order),
+                id: self.leitstand.start_issue(root, order),
             })
             .collect();
         done.give(Made::Orders { orders });
@@ -410,10 +476,10 @@ impl Leitstand {
     /// Where the orders `ids` of `root` stand; deleted orders are left out. `None`
     /// while the folder has no factory.
     pub fn order_states(&self, root: &Path, ids: &[OrderId]) -> Option<Vec<OrderState>> {
-        let folders = self.folders.borrow();
+        let folders = self.leitstand.folders.borrow();
         let factory = &folders.get(root)?.factory;
-        let arriving = self.arriving.borrow();
-        let intake = self.intake.borrow();
+        let arriving = self.leitstand.arriving.borrow();
+        let intake = self.leitstand.intake.borrow();
         let state = |id: &OrderId| {
             if let Some(url) = intake.folders.get(root).and_then(|state| state.refused.get(id)) {
                 return Some(OrderState {
@@ -446,8 +512,8 @@ impl Leitstand {
         if let Err(Explained(why)) = self.may_ask(root) {
             return done.give(failed_with(why));
         }
-        let services = self.bridge.services();
-        let back = self.back();
+        let services = self.leitstand.bridge.services();
+        let back = self.leitstand.back();
         let (root, service) = (root.to_path_buf(), services.clone());
         let folder = root.clone();
         forge::on_lane(
@@ -466,14 +532,16 @@ impl Leitstand {
                 let Some(found) = found else { return };
                 back.with(|cx| match found {
                     Ok((issues, judged, stopped)) => {
-                        cx.leitstand().looked(&root, judged, stopped.as_ref());
+                        cx.leitstand().outside_orders().looked(&root, judged, stopped.as_ref());
                         done.give(WaitingIssues {
                             issues,
                             failure: String::new(),
                         });
                     }
                     Err(error) => {
-                        cx.leitstand().looked(&root, Judged::default(), Some(&error));
+                        cx.leitstand()
+                            .outside_orders()
+                            .looked(&root, Judged::default(), Some(&error));
                         done.give(failed_with(failed(&error)));
                     }
                 });
@@ -489,8 +557,8 @@ impl Leitstand {
         let Some(project) = self.trusted_project(root) else {
             return done.give(refused(ReleaseRefusal::NoFactory));
         };
-        let services = self.bridge.services();
-        let (back, wall) = (self.back(), self.clock.now().wall);
+        let services = self.leitstand.bridge.services();
+        let (back, wall) = (self.leitstand.back(), self.leitstand.clock.now().wall);
         let (root, url, hash, service) = (root.to_path_buf(), url.to_string(), hash.to_string(), services.clone());
         let (folder, page) = (root.clone(), url.clone());
         forge::on_lane(
@@ -521,7 +589,7 @@ impl Leitstand {
 
     /// The recurring orders of the workflow file of `root`, confirmed or not.
     pub fn recurring_lines(&self, root: &Path) -> Vec<RecurringLine> {
-        let folders = self.folders.borrow();
+        let folders = self.leitstand.folders.borrow();
         let Some(folder) = folders.get(root) else {
             return Vec::new();
         };

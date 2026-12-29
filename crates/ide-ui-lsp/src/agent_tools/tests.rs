@@ -163,6 +163,10 @@ impl crate::host::Host for Trusting {
         None
     }
 
+    fn tell_server(&self, _: &Path, _: bool) -> Box<dyn FnOnce() + Send> {
+        Box::new(|| {})
+    }
+
     fn show_tools_page(&self) {}
 
     fn tools_changed(&self) {}

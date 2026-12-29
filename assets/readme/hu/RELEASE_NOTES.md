@@ -1,8 +1,8 @@
-- Az ügynökök sokkal többet hoznak ki a böngészőjükből: űrlapokat töltenek ki, húzással mozgatnak elemeket, fájlokat töltenek fel és le, válaszolnak a párbeszédablakokra, olvassák a hálózati kéréseket, és más méretekben is megnézik az oldalakat. Távoli munkaterületen az adott gép `localhost` címét nyitják meg.
-- Az ügynökök futtatják a tesztjeidet és használják a hibakeresőt, olyan panelekben, ahol követheted őket. A Dango projektenként egyszer kérdez meg.
-- A nyelvi szerverekkel az ügynökök típusokat, implementációkat és dokumentációt keresnek ki, fájlokat formáznak, és az importjaikkal együtt helyezik át őket.
-- Az ügynökök értesítést küldhetnek neked, gépelhetnek a terminálokba, irányíthatják a munkarendeléseket, és automatizálásokat állíthatnak be Mac nélküli szervereken.
-- A Dango újra megkérdez, ha egy fájl a jóváhagyásod és az ügynök commitja között megváltozik, és megmutatja, hová megy valójában az ügynök pusha.
-- A leterhelt Macen futó ügynök már nem veszíti el az irányítást az általa indított ügynökök felett.
-- Az ügynökök újra ki tudják keresni a definíciókat és a használati helyeket, és át tudják nevezni a szimbólumokat; a Dango eddig azt jelezte nekik, hogy nincs nyelvi szerver.
-- Ha egy háttérben lévő lapot húz el, ismét a saját tartalma megy vele, nem a szomszédos lapé.
+- Újdonság a beállításokban: csatlakozók. Kapcsolj össze egyszer olyan szolgáltatásokat, mint a GitLab, a Linear vagy a Sentry, a postafiókodat vagy egy adatbázist, és az ügynökeid használhatják őket. Minden műveletnél te döntöd el, hogy az ügynökök elvégezhetik-e, kérdezniük kell-e, vagy nem tehetik meg. Ha egy csatlakozót még nem ellenőriztek valódi fiókkal, azt jelzi.
+- A központ, egy új sor az oldalsáv tetején, egyetlen beszélgetés az összes projektedről. Megmutatja, mi vár rád, és elindítja az ügynököket, amint jóváhagyod. Piszkozatokat ír, de elküldeni csak te tudod őket.
+- Ha engedélyezed, a központ olvassa a naptáradat és az emlékeztetőidet. Minden módosítás előtt megkérdez.
+- Az automatizálásoknak saját paneljük van előzményekkel. Sablonokból hozhatók létre, és akkor is lefuthatnak, amikor egy csatlakoztatott szolgáltatásban történik valami.
+- Egy munkarendelés egyetlen ügynökhöz is kerülhet, tervező és ellenőr nélkül.
+- A szerverek összekapcsolhatók egymással, és a központ átköltözhet egyik szerverről a másikra.
+- A szervereken az ügynökök akkor is használhatják a nyelvi szervereket, ha a Dango nincs megnyitva.
+- Az iPhone-app megjeleníti a központot, valamint az ügynökök üzeneteiben lévő táblázatokat és linkeket.

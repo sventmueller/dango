@@ -16,7 +16,7 @@ pub(crate) fn dispatch(tab: &AgentTab, message: UserMessage) {
     if is_handed_over(tab) {
         ide_session::handover::remember(tab.thread_id().as_str(), None);
     }
-    if tab.launcher.yields.get() {
+    if tab.launcher.holds_back() {
         if makes_room(tab, &message) {
             tab.state.borrow_mut().enqueue(message);
             tab.refresh_queue();
@@ -49,7 +49,7 @@ fn is_handed_over(tab: &AgentTab) -> bool {
 /// Sends the first queued message once the session rests, unless another agent takes or took the thread over: two must
 /// not work in one folder at once.
 pub(crate) fn send_queued(tab: &AgentTab) {
-    if tab.launcher.yields.get() || is_handed_over(tab) {
+    if tab.launcher.holds_back() || is_handed_over(tab) {
         return;
     }
     let Some(next) = tab.state.borrow_mut().next_queued() else {

@@ -164,7 +164,7 @@ fn serve(connection: TcpStream, seen: &Mutex<Vec<Seen>>, script: &Script) {
     };
     let answer = script(&request);
     seen.lock_ignoring_poison().push(request);
-    let _ = write_answer(writer, &answer);
+    let _ = answer.write(writer);
 }
 
 fn read_request(reader: &mut impl BufRead) -> Option<Seen> {
@@ -200,18 +200,20 @@ fn read_request(reader: &mut impl BufRead) -> Option<Seen> {
     })
 }
 
-fn write_answer(mut writer: TcpStream, answer: &Answer) -> std::io::Result<()> {
-    let mut head = format!("HTTP/1.1 {} Stub\r\nconnection: close\r\n", answer.status);
-    for (name, value) in &answer.headers {
-        head.push_str(&format!("{name}: {value}\r\n"));
-    }
-    head.push_str("\r\n");
-    writer.write_all(head.as_bytes())?;
-    writer.flush()?;
-    for (pause, part) in &answer.parts {
-        std::thread::sleep(*pause);
-        writer.write_all(part.as_bytes())?;
+impl Answer {
+    fn write(&self, mut writer: TcpStream) -> std::io::Result<()> {
+        let mut head = format!("HTTP/1.1 {} Stub\r\nconnection: close\r\n", self.status);
+        for (name, value) in &self.headers {
+            head.push_str(&format!("{name}: {value}\r\n"));
+        }
+        head.push_str("\r\n");
+        writer.write_all(head.as_bytes())?;
         writer.flush()?;
+        for (pause, part) in &self.parts {
+            std::thread::sleep(*pause);
+            writer.write_all(part.as_bytes())?;
+            writer.flush()?;
+        }
+        writer.shutdown(std::net::Shutdown::Both)
     }
-    writer.shutdown(std::net::Shutdown::Both)
 }

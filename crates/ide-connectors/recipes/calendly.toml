@@ -1,0 +1,63 @@
+id = "calendly"
+name = "Calendly"
+address = "https://mcp.calendly.com"
+topic = "mail"
+purpose = "bookings, event types and free times"
+sign_in = "oauth"
+scopes = ["mcp:scheduling:read", "mcp:scheduling:write"]
+cost = "account"
+
+[actions]
+availability-get_user_availability_schedule = { class = "read", private = true }
+availability-list_user_availability_schedules = { class = "read", private = true }
+availability-list_user_busy_times = { class = "read", private = true }
+contact_lists-add_contacts_to_list = { class = "write", private = true, foreign = true }
+contact_lists-create_contact_list = { class = "write", private = true, foreign = true }
+contact_lists-get_contact_lists = { class = "read", private = true }
+contact_lists-remove_contacts_from_list = { class = "write", private = true, foreign = true }
+contact_lists-update_contact_list = { class = "write", private = true, foreign = true }
+contacts-create_contact = { class = "write", private = true, foreign = true }
+contacts-create_custom_field = { class = "write", private = true, foreign = true }
+contacts-delete_contact = { class = "delete", private = true, foreign = true }
+contacts-get_contact = { class = "read", private = true, foreign = true }
+contacts-list_contacts = { class = "read", private = true, foreign = true }
+contacts-list_custom_fields = { class = "read", private = true }
+contacts-update_contact = { class = "write", private = true, foreign = true }
+event_types-create_event_type = { class = "write", private = true, foreign = true }
+event_types-get_event_type = { class = "read", private = true }
+event_types-list_event_type_availability_schedule = { class = "read", private = true }
+event_types-list_event_type_available_times = { class = "read", private = true }
+event_types-list_event_types = { class = "read", private = true }
+event_types-update_event_type = { class = "write", private = true, foreign = true }
+event_types-update_event_type_availability_schedule = { class = "write", private = true, foreign = true }
+list_calendly_skills = { class = "read" }
+load_calendly_skill = { class = "read" }
+locations-list_user_meeting_locations = { class = "read", private = true }
+meetings-cancel_event = { class = "delete", private = true, foreign = true }
+meetings-create_invitee = { class = "write", private = true, foreign = true }
+meetings-create_invitee_no_show = { class = "write", private = true, foreign = true }
+meetings-delete_invitee_no_show = { class = "delete", private = true, foreign = true }
+meetings-get_event = { class = "read", private = true, foreign = true }
+meetings-get_event_invitee = { class = "read", private = true, foreign = true }
+meetings-get_invitee_no_show = { class = "read", private = true, foreign = true }
+meetings-list_event_invitees = { class = "read", private = true, foreign = true }
+meetings-list_events = { class = "read", private = true, foreign = true }
+notes-create_note = { class = "write", private = true, foreign = true }
+notes-get_notes = { class = "read", private = true, foreign = true }
+notetaker-get_recap = { class = "read", private = true, foreign = true }
+notetaker-get_recap_transcript = { class = "read", private = true, foreign = true }
+notetaker-list_recaps = { class = "read", private = true, foreign = true }
+organizations-create_organization_invitation = { class = "delete", private = true, foreign = true }
+organizations-get_organization = { class = "read", private = true }
+organizations-get_organization_membership = { class = "read", private = true }
+organizations-list_organization_invitations = { class = "read", private = true }
+organizations-list_organization_memberships = { class = "read", private = true }
+organizations-revoke_organization_invitation = { class = "delete", private = true, foreign = true }
+routing_forms-get_routing_form = { class = "read", private = true }
+routing_forms-get_routing_form_submission = { class = "read", private = true, foreign = true }
+routing_forms-list_routing_form_submissions = { class = "read", private = true, foreign = true }
+routing_forms-list_routing_forms = { class = "read", private = true }
+scheduling_links-create_single_use_scheduling_link = { class = "write", private = true, foreign = true }
+shares-create_share = { class = "write", private = true, foreign = true }
+users-get_current_user = { class = "read", private = true }
+users-get_user = { class = "read", private = true }

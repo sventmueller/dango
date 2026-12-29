@@ -16,6 +16,13 @@ pub(crate) const MAC_PUSHED: &str = "IDECompanionMacPushed";
 /// A push about a thread record, whose name is the notification's object.
 pub(crate) const THREAD_PUSHED: &str = "IDECompanionThreadPushed";
 
+/// The central workspace the app holds may read differently now.
+pub(crate) const HUB_CHANGED: &str = "IDECompanionHubChanged";
+
+pub(crate) fn hub_changed() {
+    post(HUB_CHANGED);
+}
+
 /// Tells the screens to reload.
 pub(crate) fn announce() {
     post(CHANGED);

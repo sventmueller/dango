@@ -1,6 +1,7 @@
 //! A thread as the voice reads it: the conversation without tool output, a page at a time.
 
-use ide_companion::{Choice, Role, ThreadView};
+use ide_companion::spoken::takes_answer;
+use ide_companion::{Choice, Request, Role, ThreadView};
 use serde_json::{Value, json};
 
 /// How many messages one read returns.
@@ -19,8 +20,8 @@ pub(crate) struct Page {
     pub(crate) message: Option<usize>,
 }
 
-/// The thread as the voice needs it: prompts and answers without tool output, and what waits, without "always"
-/// choices.
+/// The thread as the voice needs it: prompts and answers without tool output, and what waits, with the
+/// choices speech may give.
 pub(crate) fn digest(view: Option<ThreadView>, page: Page) -> Value {
     let Some(view) = view else {
         return json!({"error": "no such thread, or iCloud could not be read"});
@@ -70,8 +71,9 @@ pub(crate) fn digest(view: Option<ThreadView>, page: Page) -> Value {
             let choices: Vec<Value> = r
                 .choices
                 .iter()
-                .filter(|c| speakable(c))
+                .filter(|c| takes_answer(r, &c.id, &[]))
                 .map(|c| json!({"id": c.id, "label": c.label, "allows": c.allows}))
+                .chain(options(r).map(|label| json!({"id": label, "label": label, "allows": true})))
                 .collect();
             json!({
                 "entry": r.entry,
@@ -79,6 +81,7 @@ pub(crate) fn digest(view: Option<ThreadView>, page: Page) -> Value {
                 "title": r.title,
                 "detail": short(&r.detail, 400),
                 "choices": choices,
+                "screen_only": screen_only(r).then_some("Allowing this happens on the screen, not by voice."),
             })
         })
         .collect();
@@ -96,9 +99,20 @@ pub(crate) fn digest(view: Option<ThreadView>, page: Page) -> Value {
     })
 }
 
-/// A choice voice may give: anything but allowing for good.
-pub(crate) fn speakable(choice: &Choice) -> bool {
-    !choice.always
+/// The options of a request that asks one question with one answer and offers them nowhere else, which are given by
+/// their words.
+pub(crate) fn options(request: &Request) -> impl Iterator<Item = &str> {
+    let alone = match request.questions.as_slice() {
+        [asked] if !asked.multi && request.choices.is_empty() => asked.options.as_slice(),
+        _ => &[],
+    };
+    alone.iter().map(|option| option.label.as_str())
+}
+
+/// Whether the request offers something that speech may not give.
+fn screen_only(request: &Request) -> bool {
+    let barred = |choice: &Choice| choice.allows && !takes_answer(request, &choice.id, &[]);
+    request.choices.iter().any(barred)
 }
 
 pub(crate) fn short(text: &str, chars: usize) -> String {

@@ -151,6 +151,11 @@ fn run_taken(cx: &Rc<State>, prefix: &str, record: String, command: Command, now
         delete(cx, &record);
         return;
     }
+    if command.spoken && !super::reply::takes_spoken(cx, prefix, &command.action) {
+        Answer::new(cx, &command.id).refuse(t("Das geht nur am Bildschirm."));
+        delete(cx, &record);
+        return;
+    }
     match &command.action {
         action if !action.images().is_empty() => images::with_images(cx, record, command),
         action => {

@@ -195,6 +195,7 @@ mod tests {
                     text: id.into(),
                     images: Vec::new(),
                 },
+                spoken: false,
             },
             images: Vec::new(),
             known: None,

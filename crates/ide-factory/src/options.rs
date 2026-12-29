@@ -14,7 +14,7 @@ use crate::routing::{AgentStatus, Capabilities, RankEntry, ReviewerRule, vendors
 use crate::station::{RiskClass, Role, Stage, Station};
 use crate::workflow::rules::Rules;
 
-pub use crate::choices::{Attachment, Flow, NewOrder, OptionChange, RiskChoice};
+pub use crate::choices::{Attachment, Elsewhere, Flow, NewOrder, OptionChange, RiskChoice};
 
 /// Why the sheet does not let an order start.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -48,6 +48,10 @@ pub enum OptionProblem {
     /// An attachment is gone or cannot be read.
     MissingAttachment {
         path: String,
+    },
+    /// It cannot have the connected services it names.
+    Services {
+        why: crate::services::NoServices,
     },
     /// A text attachment could not be checked for secrets, since gitleaks is missing or failed.
     UncheckedAttachment {
@@ -117,6 +121,7 @@ pub fn check_new_order(
             problems.push(OptionProblem::SkipNotForIssues);
         }
     }
+    problems.extend(order.no_services().map(|why| OptionProblem::Services { why }));
     if stage >= Stage::Two {
         check_casting(order, rules, agents, &mut check);
     }

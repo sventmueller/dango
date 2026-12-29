@@ -2,7 +2,7 @@
 //! stopping and ending keep room of their own, the server's own jobs are always taken, and a request leaves it either
 //! run or refused with a reason that says whether it ran.
 
-use std::collections::VecDeque;
+use std::collections::{HashSet, VecDeque};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, Weak};
 
 use ide_core::LockRepairing;
@@ -160,10 +160,19 @@ struct State {
     jobs: VecDeque<Queued>,
     requests: usize,
     held: usize,
+    /// The sessions whose jobs wait until the disk has what the job before them needs there.
+    paused: HashSet<SessionId>,
     closed: bool,
 }
 
 impl State {
+    /// Takes out the oldest job whose session is not paused.
+    fn next(&mut self) -> Option<Queued> {
+        let paused = &self.paused;
+        let at = (self.jobs.iter()).position(|job| job.session.is_none_or(|session| !paused.contains(&session)))?;
+        self.jobs.remove(at)
+    }
+
     /// Counts the waiting requests and their bytes again from the jobs.
     fn repair(&mut self) {
         self.requests = 0;
@@ -223,14 +232,14 @@ impl Queue {
         Ok(())
     }
 
-    /// The oldest job, once there is one; `None` once the queue is closed.
+    /// The oldest job of no paused session, once there is one; `None` once the queue is closed.
     pub(super) fn pop(&self) -> Option<Queued> {
         let mut state = self.lock();
         loop {
             if state.closed {
                 return None;
             }
-            if let Some(job) = state.jobs.pop_front() {
+            if let Some(job) = state.next() {
                 match job.kind {
                     Kind::Request(bytes) => {
                         state.requests -= 1;
@@ -249,6 +258,28 @@ impl Queue {
                 }
             };
         }
+    }
+
+    /// Lets the jobs of `session` wait until [`Queue::go_on`], while those of the others run.
+    pub(super) fn pause(&self, session: SessionId) {
+        self.lock().paused.insert(session);
+    }
+
+    pub(super) fn is_paused(&self, session: SessionId) -> bool {
+        self.lock().paused.contains(&session)
+    }
+
+    /// Lets the jobs of `session` run again, `job` before all others; gives it back where the queue is closed.
+    pub(super) fn go_on(&self, session: SessionId, job: Queued) -> Result<(), Queued> {
+        let mut state = self.lock();
+        state.paused.remove(&session);
+        if state.closed {
+            return Err(job);
+        }
+        state.jobs.push_front(job);
+        drop(state);
+        self.ready.notify_one();
+        Ok(())
     }
 
     /// Takes no more jobs and hands back those that wait.
@@ -288,6 +319,35 @@ impl Poster {
         if let Some(queue) = self.0.upgrade() {
             let _ = queue.push(Queued::plain(Kind::Internal, job));
         }
+    }
+
+    /// Runs `write`, which waits for the disk, on a thread of its own and then the job `then` makes of what it gave,
+    /// before any other job of `session`; the jobs of the other sessions run meanwhile.
+    pub(super) fn write_first<T: Send + 'static>(
+        &self,
+        session: SessionId,
+        write: impl FnOnce() -> T + Send + 'static,
+        then: impl FnOnce(T) -> Queued + Send + 'static,
+    ) {
+        if let Some(queue) = self.0.upgrade() {
+            queue.pause(session);
+        }
+        let queue = Weak::clone(&self.0);
+        ide_core::thread::detach_or_run("server-prompt", move || {
+            let job = then(write()).of(session);
+            let refused = match queue.upgrade() {
+                Some(queue) => queue.go_on(session, job).err(),
+                None => Some(job),
+            };
+            if let Some(job) = refused {
+                job.refuse(refusal::NOT_RUN);
+            }
+        });
+    }
+
+    /// Whether a job of `session` waits for the disk.
+    pub(super) fn is_paused(&self, session: SessionId) -> bool {
+        self.0.upgrade().is_some_and(|queue| queue.is_paused(session))
     }
 
     /// [`Poster::send`] for a job that works on `session` alone.

@@ -360,7 +360,7 @@ impl Command {
             (b'T' | b'p', b'C' | b'U') => value == "1",
             (b'T' | b'p', b'P' | b'Q' | b'H' | b'V') => true,
             (b'd', b'd') => "aAiInNcCpPqQrRxXyYzZ".contains(value),
-            (b'd', b'x' | b'y' | b'z') => true,
+            (b'd', b'x'..=b'z') => true,
             (b'f', b'f') => matches!(value, "8" | "16" | "24" | "32" | "100"),
             (b'f', b't') => matches!(value, "d" | "f" | "t" | "s"),
             (b'f', b'o') => value == "z",

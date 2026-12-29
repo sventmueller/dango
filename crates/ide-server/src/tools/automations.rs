@@ -62,8 +62,13 @@ fn run_of(run: &Run) -> Value {
 }
 
 pub(super) fn list(hub: &Hub, project: &Project) -> Result<String, Reason> {
-    let listed: Vec<Value> = of_project(hub, project)?
-        .into_iter()
+    let listed = shown(of_project(hub, project)?);
+    Ok(foreign("the automations", &pretty(&Value::Array(listed))))
+}
+
+/// `listed` as an agent reads them.
+pub(super) fn shown(listed: Vec<ListedAutomation>) -> Vec<Value> {
+    (listed.into_iter())
         .map(
             |ListedAutomation {
                  automation,
@@ -71,6 +76,8 @@ pub(super) fn list(hub: &Hub, project: &Project) -> Result<String, Reason> {
                  last,
                  gave_up,
                  needs,
+                 waits,
+                 mark: _,
              }| {
                 let needs: Vec<Value> = needs.iter().map(run_of).collect();
                 let last = last.as_ref().map(run_of);
@@ -78,12 +85,11 @@ pub(super) fn list(hub: &Hub, project: &Project) -> Result<String, Reason> {
                     "id": automation.id, "name": automation.name, "on": automation.on, "work": automation.work,
                     "schedule": automation.schedule, "next": next.map(moment_of), "last": last,
                     "most_minutes": automation.most_minutes, "switched_off_for_failing": gave_up,
-                    "waiting_for_the_user": needs,
+                    "waiting_for_the_user": needs, "waits_for_the_users_agreement": waits,
                 })
             },
         )
-        .collect();
-    Ok(foreign("the automations", &pretty(&Value::Array(listed))))
+        .collect()
 }
 
 fn find(hub: &Hub, project: &Project, id: &str) -> Result<Automation, Reason> {
@@ -93,14 +99,14 @@ fn find(hub: &Hub, project: &Project, id: &str) -> Result<Automation, Reason> {
         .ok_or_else(|| "This project has no automation with this id; list them with `automations`.".into())
 }
 
-fn clock(at: &str) -> Option<Moment> {
+pub(super) fn clock(at: &str) -> Option<Moment> {
     let (hour, minute) = at.trim().split_once(':')?;
     let (hour, minute) = (hour.parse().ok()?, minute.parse().ok()?);
     (hour < 24 && minute < 60).then(|| Moment::of(hour, minute))
 }
 
 /// The single time `date`, such as 2026-12-31, and `at` name, in the server's time.
-fn once(date: &str, at: Option<Moment>) -> Result<Schedule, Reason> {
+pub(super) fn once(date: &str, at: Option<Moment>) -> Result<Schedule, Reason> {
     let wrong = "`date` is a day such as 2026-12-31 and needs `at`.";
     let at = at.ok_or(wrong)?;
     let parts: Vec<i32> = date.trim().split('-').filter_map(|part| part.parse().ok()).collect();
@@ -113,7 +119,7 @@ fn once(date: &str, at: Option<Moment>) -> Result<Schedule, Reason> {
 }
 
 /// The schedule `arguments` name; none where they name nothing of one.
-fn schedule(arguments: &Value) -> Result<Option<Schedule>, Reason> {
+pub(super) fn schedule(arguments: &Value) -> Result<Option<Schedule>, Reason> {
     let number = |name: &str| arguments[name].as_u64();
     let (minutes, day, days) = (number("every_minutes"), number("day_of_month"), &arguments["days"]);
     let at = match arguments["at"].as_str() {
@@ -337,19 +343,31 @@ pub(super) fn agree(hub: &Hub, call: &Call, who: &Who, project: &Project) -> Res
     };
     let work = match &automation.work {
         Work::Script { .. } => t("Ein Skript, mit deinen Rechten auf dem Server.").to_owned(),
-        Work::Prompt { agent, mode, .. } => tf(
-            "Ein Prompt an {} im Modus „{}“.",
-            &[
-                &catalogue::name(agent),
-                mode.as_deref().unwrap_or(t("Zuletzt gewählter")),
-            ],
-        ),
+        Work::Prompt { agent, mode, .. } => {
+            let last = || {
+                let title = t("Zuletzt gewählter");
+                let now = crate::launching::mode_of(hub.work().tabs(), agent);
+                now.map_or_else(|| title.to_owned(), |now| format!("{title} ({now})"))
+            };
+            let mode = mode.clone().unwrap_or_else(last);
+            tf("Ein Prompt an {} im Modus „{}“.", &[&catalogue::name(agent), &mode])
+        }
         Work::Order { full: false, .. } => t("Ein Einzelauftrag, den die Software Factory umsetzt.").to_owned(),
         Work::Order { full: true, .. } => t("Ein Auftrag mit Planer und Prüfer in der Software Factory.").to_owned(),
         Work::Issues { most } => tf(
             "Bis zu {} von einem Maintainer freigegebene Issues je Lauf, je eines als Einzelauftrag.",
             &[&most.to_string()],
         ),
+        Work::Distant(work) => tf(
+            "Ein Einzelauftrag im Projekt „{}“ auf {}, der ihn erlauben muss.",
+            &[&work.project_name, &work.server_name],
+        ),
+        Work::Connected(_) => {
+            t("Nutzt verbundene Dienste und wartet nach jeder Änderung auf deine Bestätigung.").to_owned()
+        }
+        Work::Reminder { .. } | Work::Brief(_) => {
+            return Err("Only the central workspace has work of this kind.".into());
+        }
         Work::Unknown => return Err("A newer version made this automation; only the user can change it.".into()),
     };
     let when = if automation.on {
@@ -392,6 +410,7 @@ pub(super) fn run(hub: &Arc<Hub>, call: &Call, project: &Project, change: &Chang
             Asked::Run {
                 id,
                 once: ThreadId::new().to_string(),
+                dry: false,
             },
             "It runs; `automations` shows how it ended.".to_owned(),
         ),
@@ -404,7 +423,8 @@ pub(super) fn run(hub: &Arc<Hub>, call: &Call, project: &Project, change: &Chang
         ),
     };
     call.go_on()?;
-    automations::answer(hub, asked).map_err(|why| Reason::from(foreign("the error", &why.reason)))?;
+    automations::answer(hub, asked, automations::By::Agent)
+        .map_err(|why| Reason::from(foreign("the error", &why.reason)))?;
     Ok(done)
 }
 

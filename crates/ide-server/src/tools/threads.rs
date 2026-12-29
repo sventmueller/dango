@@ -18,7 +18,8 @@ use ide_wire::{Content, Opening};
 use splat_i18n::{t, tf};
 
 use super::calls::{Call, Found, Project, Who, running, thread};
-use super::{asking, effects, words};
+use super::for_central::LEADER;
+use super::{asking, connectors, effects, order_services, servers, words};
 use crate::hub::Hub;
 use crate::sessions::{self, Agent, Asked};
 use crate::tabs::place::Place;
@@ -75,7 +76,7 @@ pub(super) fn can_start(agent: &str) -> bool {
     catalogue::agent(agent).is_some()
 }
 
-fn session_state(hub: &Hub, session: u64) -> Option<State> {
+pub(super) fn session_state(hub: &Hub, session: u64) -> Option<State> {
     let agent = sessions::agent(hub.agents(), session)?;
     // A prompt that was just sent has not reached the thread yet.
     let works = sessions::works(hub.agents(), session).unwrap_or(true);
@@ -103,6 +104,8 @@ pub(super) fn run(hub: &Arc<Hub>, call: &Call, who: &Who, project: &Project) -> 
     match call.tool.name {
         "start_thread" => start(hub, call, who, project),
         "hand_over" => hand_over(hub, call, who),
+        "work_on_server" => servers::work(hub, call, who),
+        "new_order" if order_services::asks(call) => order_services::make(hub, call, (who, project)),
         "new_order" => {
             let order = Action::NewOrder {
                 workspace: project.id.clone(),
@@ -123,6 +126,7 @@ pub(super) fn run(hub: &Arc<Hub>, call: &Call, who: &Who, project: &Project) -> 
                 has_place(hub)?;
             }
             call.go_on()?;
+            connectors::pass(hub, &who.key, call.text("thread"));
             send(hub, session, call.text("text"), who)?;
             Ok("Sent.".to_owned())
         }
@@ -182,24 +186,30 @@ fn may_begin(hub: &Hub, session: u64, who: &Who) -> Result<(), Reason> {
 }
 
 fn send(hub: &Hub, session: u64, text: &str, who: &Who) -> Result<(), Reason> {
-    let by = Actor::agent(&who.name, None);
-    match sessions::ask_send(hub.agents(), session, Prompt::new(text.to_owned()), (None, &by)) {
+    send_by(hub, session, text, &Actor::agent(&who.name, None)).map_err(|(why, _)| why)
+}
+
+/// Gives the thread of `session` the message `text`; the error says as well whether nobody knows if it arrived.
+pub(super) fn send_by(hub: &Hub, session: u64, text: &str, by: &Actor) -> Result<(), (Reason, bool)> {
+    let not = |why: Reason| Err((why, false));
+    match sessions::ask_send(hub.agents(), session, Prompt::new(text.to_owned()), (None, by)) {
         Asked::Reply(reply) => match *reply {
             Reply::Sent(Ok(_)) => Ok(()),
-            Reply::Sent(Err(why)) => Err(Reason::from(format!("The agent did not take the message: {why}"))),
-            _ => Err("The agent did not take the message.".into()),
+            Reply::Sent(Err(why)) => not(format!("The agent did not take the message: {why}").into()),
+            _ => not("The agent did not take the message.".into()),
         },
-        Asked::Unknown => Err(
+        Asked::Unknown => Err((
             "The server did not answer in time, so the message may or may not have arrived; read the thread before you send it again."
                 .into(),
-        ),
-        Asked::Gone => Err("The thread has ended.".into()),
-        Asked::NotRun(why) => Err(why.reason.into()),
+            true,
+        )),
+        Asked::Gone => not("The thread has ended.".into()),
+        Asked::NotRun(why) => not(why.reason.into()),
     }
 }
 
 /// Held while an agent takes one of the places for agents that agents lead.
-fn alone(hub: &Hub) -> std::sync::MutexGuard<'_, ()> {
+pub(super) fn alone(hub: &Hub) -> std::sync::MutexGuard<'_, ()> {
     (hub.tool_server().starting).lock_repairing("agents that start agents", |()| {})
 }
 
@@ -217,7 +227,11 @@ fn led_working(hub: &Hub) -> usize {
     let kept = hub.tabs().kept();
     let led = (kept.workspaces.iter().flat_map(|workspace| &workspace.tabs))
         .filter(|tab| tab.kind == Kind::Agent && !tab.stopped)
-        .filter(|tab| tab.opened_by.as_ref().is_some_and(|by| by.leader().is_some()))
+        .filter(|tab| {
+            let leader = tab.opened_by.as_ref().and_then(Actor::leader);
+            // Those of the central workspace have places of their own.
+            leader.is_some_and(|leader| leader != LEADER)
+        })
         .filter_map(|tab| tab.session);
     led.filter(|session| matches!(session_state(hub, *session), Some(State::Running | State::Waits)))
         .count()
@@ -292,23 +306,24 @@ impl Bounds {
 }
 
 /// What a new tab of an agent begins as.
-struct New<'a> {
-    agent: &'a str,
+pub(super) struct New<'a> {
+    pub(super) agent: &'a str,
     /// The folder of the workspace the tab stands in, and the one its agent works in.
-    workspace: &'a std::path::Path,
-    cwd: &'a std::path::Path,
-    title: Option<String>,
-    bounds: Bounds,
-    by: Actor,
+    pub(super) workspace: &'a std::path::Path,
+    pub(super) cwd: &'a std::path::Path,
+    pub(super) title: Option<String>,
+    /// None for one that works as the user set it.
+    pub(super) bounds: Option<Bounds>,
+    pub(super) by: Actor,
 }
 
 const HOLDING: &str = "the sessions on hold";
 
 /// A session that began in a tab of its own.
-struct Begun<'a> {
+pub(super) struct Begun<'a> {
     hub: &'a Hub,
-    session: u64,
-    tab: String,
+    pub(super) session: u64,
+    pub(super) tab: String,
     /// The most its agent may do unasked, where only its open conversation tells whether it has such a mode. Until this
     /// is dropped no agent gives it a prompt.
     unsure: Option<Freedom>,
@@ -387,16 +402,19 @@ impl Begun<'_> {
 }
 
 /// Opens a tab and starts its session within the bounds, while the caller holds [`alone`].
-fn open<'a>(hub: &'a Hub, new: New<'_>) -> Result<Begun<'a>, Reason> {
+pub(super) fn open<'a>(hub: &'a Hub, new: New<'_>) -> Result<Begun<'a>, Reason> {
     let place = Place::unlisted(new.workspace.to_path_buf(), true);
     let mut launch = launching::launch(hub.work(), new.agent, &place)
         .ok_or_else(|| format!("The agent `{}` is not installed here.", new.agent))?;
     launch.folder = new.cwd.to_path_buf();
     launch.there = Some((new.cwd.to_path_buf(), new.cwd.to_path_buf()));
-    new.bounds.lay_on(&mut launch, new.agent);
+    if let Some(bounds) = new.bounds {
+        bounds.lay_on(&mut launch, new.agent);
+    }
     let lists_settings = !matches!(launch.path, PortablePath::Claude { .. });
     let over_acp = matches!(launch.path, PortablePath::Acp(_));
-    let unsure = (new.bounds.most(false)).filter(|most| over_acp && *most < Freedom::Full);
+    let most = new.bounds.and_then(|bounds| bounds.most(false));
+    let unsure = most.filter(|most| over_acp && *most < Freedom::Full);
     let opening = Opening::Agent {
         agent: new.agent.to_owned(),
         launch: Some(Content::of(&launch).map_err(|error| error.to_string())?),
@@ -454,7 +472,7 @@ fn start(hub: &Hub, call: &Call, who: &Who, project: &Project) -> Result<String,
             workspace: &project.folder,
             cwd: if own { &who.cwd } else { &project.folder },
             title: None,
-            bounds,
+            bounds: Some(bounds),
             by: Actor::agent(&who.name, Some(&who.leader)),
         },
     )?;
@@ -469,6 +487,7 @@ fn start(hub: &Hub, call: &Call, who: &Who, project: &Project) -> Result<String,
     let thread = sessions::agent(hub.agents(), session)
         .map(|agent| agent.thread.id().to_string())
         .ok_or("The agent did not start.")?;
+    connectors::pass(hub, &who.key, &thread);
     send(hub, session, call.text("prompt"), who)
         .map_err(|why| Reason::from(format!("Thread {thread} is open, but has no task yet. {why}")))?;
     drop(place);
@@ -576,7 +595,7 @@ impl Handing {
                 workspace: &self.project.folder,
                 cwd: &self.who.cwd,
                 title: Some(self.tab.title.clone()).filter(|title| !title.is_empty() && *title != from),
-                bounds: self.bounds,
+                bounds: Some(self.bounds),
                 by: Actor::agent(&self.who.name, leader),
             },
         )?;
@@ -590,6 +609,9 @@ impl Handing {
                 t("Dieser Agent hat keinen ebenso vorsichtigen Modus, und du hast ihn nicht zugelassen.")
             }
         })?;
+        if let Some(next) = sessions::agent(hub.agents(), begun.session) {
+            connectors::pass(hub, &self.who.key, next.thread.id().as_str());
+        }
         send(hub, begun.session, &prompt, &self.who)
     }
 }

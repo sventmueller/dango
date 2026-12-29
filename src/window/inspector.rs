@@ -20,12 +20,23 @@ pub(crate) mod selftest_probe;
 pub(crate) const MIN_WIDTH: f64 = 220.0;
 pub(crate) const MAX_WIDTH: f64 = 520.0;
 pub(crate) const DEFAULT_WIDTH: f64 = 280.0;
+/// The least the conversation of the central workspace keeps beside the overview, which folds away before that.
+const CONVERSATION: f64 = 460.0;
+
+/// Whether an inspector `width` wide leaves too little of the `room` it shares with the documents.
+fn is_narrow(room: f64, width: f64) -> bool {
+    room < width + CONVERSATION
+}
 
 /// The folder's inspector: what it shows, whether it shows and how wide.
 pub(crate) struct State {
     content: RefCell<Option<Retained<NSView>>>,
     shown: Cell<bool>,
     width: Cell<f64>,
+    /// The window is too narrow for it, as far as anyone looked.
+    narrow: Cell<bool>,
+    /// It folded away for that, and comes back with the room.
+    waits: Cell<bool>,
 }
 
 impl Default for State {
@@ -34,6 +45,8 @@ impl Default for State {
             content: RefCell::new(None),
             shown: Cell::new(false),
             width: Cell::new(DEFAULT_WIDTH),
+            narrow: Cell::new(false),
+            waits: Cell::new(false),
         }
     }
 }
@@ -54,6 +67,20 @@ impl State {
         if width > 0.0 {
             self.set_width(width);
         }
+    }
+
+    /// Takes how much room there is for it and the documents; whether it shows from now on, none where nothing changes.
+    /// It changes only as the window gets too narrow or wide enough, so what the user does in between counts.
+    fn follow_room(&self, room: f64) -> Option<bool> {
+        let narrow = is_narrow(room, self.width.get());
+        if self.narrow.replace(narrow) == narrow {
+            return None;
+        }
+        if narrow {
+            self.waits.set(self.shown.get());
+            return self.shown.get().then_some(false);
+        }
+        self.waits.take().then_some(true)
     }
 
     fn set_width(&self, width: f64) {
@@ -170,7 +197,46 @@ impl Inspector<'_> {
             .tabs()
             .current()
             .is_some_and(|tab| tab.inspector_shown());
+        self.state.waits.set(false);
         self.show(!shown);
+        if self.controller.workspace().is_central() {
+            super::frame::save_central_inspector((!shown, self.state.width.get()));
+        }
+    }
+
+    /// Fills the inspector of the central workspace with the overview, as shown as it was last, in the new `tab`.
+    pub(super) fn begin_central(&self, tab: &TabWindow) {
+        let state = self.state;
+        let (shown, width) = super::frame::central_inspector();
+        state.take_saved(shown, width);
+        // Not laid out yet, the tab says nothing about its columns.
+        let sidebar = super::sidebar::activity_width() + self.controller.sidebar().panel_width();
+        if let Some(shown) = state.follow_room(tab.window().frame().size.width - sidebar) {
+            state.shown.set(shown);
+        }
+        self.set_content(&self.controller.context().beyond().central.overview(self.controller));
+    }
+
+    /// Folds the overview beside the conversation of the central workspace away in a narrow window, and shows it again
+    /// in a wide one.
+    pub(super) fn make_room(&self) {
+        if !self.controller.workspace().is_central() || self.controller.workspace().is_away() {
+            return;
+        }
+        let Some(tab) = self.controller.tabs().current() else {
+            return;
+        };
+        if !tab.window().isVisible() {
+            return;
+        }
+        let beside = if tab.inspector_shown() {
+            tab.inspector_width()
+        } else {
+            0.0
+        };
+        if let Some(shown) = self.state.follow_room(tab.content_width() + beside) {
+            self.show(shown);
+        }
     }
 
     /// The width and whether it shows, as the tab `tab` had them, for the next tab and the next launch.
@@ -225,7 +291,7 @@ impl Inspector<'_> {
             self.remember(&tab);
         }
         let state = self.state;
-        (state.shown.get(), state.width.get())
+        (state.shown.get() || state.waits.get(), state.width.get())
     }
 }
 
@@ -247,6 +313,28 @@ mod tests {
         state.follow(true, 300.0, false);
         state.follow(true, 10.0, true);
         assert_eq!((state.shown.get(), state.width.get()), (true, DEFAULT_WIDTH));
+    }
+
+    #[test]
+    fn the_overview_folds_in_a_narrow_window_and_comes_back_in_a_wide_one() {
+        let state = State::default();
+        state.take_saved(true, 280.0);
+        assert_eq!(state.follow_room(900.0), None);
+        assert_eq!(state.follow_room(700.0), Some(false));
+        state.shown.set(false);
+        assert_eq!(state.follow_room(690.0), None);
+        assert_eq!(state.follow_room(900.0), Some(true));
+    }
+
+    #[test]
+    fn what_the_user_folded_stays_so_and_what_they_opened_in_a_narrow_window_too() {
+        let state = State::default();
+        state.take_saved(false, 280.0);
+        assert_eq!(state.follow_room(700.0), None);
+        assert_eq!(state.follow_room(900.0), None);
+        assert_eq!(state.follow_room(700.0), None);
+        state.shown.set(true);
+        assert_eq!(state.follow_room(680.0), None);
     }
 
     #[test]

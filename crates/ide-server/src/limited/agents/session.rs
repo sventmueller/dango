@@ -1,0 +1,431 @@
+//! The session itself: its folders, its exit, the look at its hull, the look at the agent's version and the run.
+
+use std::io;
+use std::net::{Ipv4Addr, TcpListener};
+use std::os::unix::net::UnixListener;
+use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
+use std::sync::mpsc::RecvTimeoutError;
+use std::time::{Duration, Instant};
+
+use ide_core::Cancel;
+use ide_process::complete::{Failure, Finished, Limits, Run, Started};
+use ide_process::private_dir::PrivateDir;
+use ide_process::sandbox::Hull;
+use ide_process::{Kind, Supervisor};
+
+use super::launch::{self, Launch, Place, Tools};
+use super::{Agent, Ended, Leak, NotDone, SignIn, Task, Works};
+use crate::limited::exit::{Door, Exit, Fault, Only};
+use crate::limited::inside::{self, Finding};
+use crate::limited::leftovers;
+use crate::limited::reader::plain;
+use crate::limited::toolbox::{self, ToolDoor};
+use crate::tool_proofs::random;
+
+/// The longest prompt in bytes; Linux takes no argument of 128 KiB.
+const PROMPT: usize = 100_000;
+/// The longest prompt that is not an argument.
+const TALK: usize = 4 * 1024 * 1024;
+/// The most of the agent's words in bytes.
+const WORDS: usize = 1024 * 1024;
+/// How long the look at the hull, and the agent's word on its version, may take.
+const LOOK: Duration = Duration::from_secs(10);
+const VERSION: Duration = Duration::from_secs(30);
+/// How long the agent gets to end by itself once it is asked to.
+const GRACE: Duration = Duration::from_millis(500);
+/// How often it is told what a session that works has asked of its model.
+const TOLD: Duration = Duration::from_secs(1);
+/// Where the exit answers inside a hull that has a network of its own.
+const INNER_PORT: u16 = 47_931;
+
+pub(super) struct Session<'a> {
+    agent: Agent,
+    cancel: &'a Cancel,
+    until: Instant,
+    project: PathBuf,
+    program: PathBuf,
+    launch: Launch,
+    /// Before the folder, whose socket it closes.
+    exit: Exit,
+    /// Before the folder as well, for the same reason.
+    _tools: Option<ToolDoor>,
+    folder: PrivateDir,
+    hull: Hull,
+    /// The port of the exit as the agent sees it, and its secret.
+    port: u16,
+    secret: String,
+    /// The program that joins the port to the exit's socket, where the hull has a network of its own.
+    joiner: Option<PathBuf>,
+    works: Option<Works>,
+    /// The prompt where it is no argument.
+    talk: Option<Vec<u8>>,
+    /// Whose this session's processes are, by which the tools know them.
+    owner: String,
+}
+
+fn setup(error: impl std::fmt::Display) -> NotDone {
+    NotDone::Setup(error.to_string())
+}
+
+impl<'a> Session<'a> {
+    pub(super) fn open(task: Task<'_>, cancel: &'a Cancel) -> Result<Session<'a>, NotDone> {
+        let until = Instant::now() + task.time;
+        let dialect = task.agent.dialect(&task.sign_in)?;
+        let SignIn::Model(access) = task.sign_in else {
+            return Err(NotDone::Subscription);
+        };
+        let bare = task.works.as_ref().is_some_and(|works| works.bare);
+        let most = if bare { TALK } else { PROMPT };
+        if task.prompt.len() > most || task.prompt.contains('\0') {
+            return Err(NotDone::PromptTooLong);
+        }
+        // An update that moves a link must not change the program between the look at its version and its start.
+        let program = launch::native(&task.program).map_err(setup)?;
+        let project = task.project.canonicalize().map_err(setup)?;
+        // Sockets below it have to stay within 104 bytes on macOS.
+        let folder = leftovers::folder().map_err(setup)?;
+        let [home, temp] = ["home", "temp"].map(|name| folder.path().join(name));
+        for inner in [&home, &temp] {
+            std::fs::create_dir(inner).map_err(setup)?;
+        }
+        let joiner = joiner()?;
+        let model = access.model.clone();
+        let secret = random().map_err(setup)?;
+        let socket = joiner.is_some().then(|| folder.path().join("m.sock"));
+        let names = task.works.as_ref().map(|works| works.tools.names()).unwrap_or_default();
+        let only = bare.then(|| Only::new(launch::TOOLS, &names));
+        let way = (dialect, only);
+        let exit = Exit::open(access, way, task.allowance, secret.clone(), socket.as_deref()).map_err(setup)?;
+        let port = match exit.door() {
+            Door::Port(port) => *port,
+            Door::Socket(_) => INNER_PORT,
+        };
+        let password = random().map_err(setup)?;
+        let serves = task.agent == Agent::OpenCode && joiner.is_none();
+        let own = serves.then(free_port).transpose().map_err(setup)?;
+        let owner = random().map_err(setup)?;
+        let tools = folder.path().join("t.sock");
+        let door = (task.works.as_ref())
+            .map(|works| toolbox::open(&tools, owner.clone(), works.tools.clone()))
+            .transpose()
+            .map_err(setup)?;
+        let bridge = bridge(joiner.as_deref(), &tools).map_err(setup)?;
+        let place = Place {
+            program: &program,
+            home: &home,
+            temp: &temp,
+            project: &project,
+            prompt: (!bare).then_some(task.prompt),
+            model: &model,
+            port,
+            secret: &secret,
+            own: own.map(|port| (port, password.as_str())),
+            tools: door.as_ref().map(|_| Tools {
+                bridge: &bridge,
+                names: &names,
+                bare,
+            }),
+        };
+        let launch = launch::prepare(task.agent, &place).map_err(setup)?;
+        let mut parts = launch::parts(&program).map_err(setup)?;
+        parts.extend(joiner.clone());
+        let ports: Vec<u16> = [port].into_iter().chain(own).collect();
+        let own = std::slice::from_ref(&project);
+        let hull = match &task.works {
+            None => Hull::new(&parts, &home, &temp).reads(own),
+            Some(works) => {
+                parts.extend(works.reads.iter().cloned());
+                let hull = Hull::new(&parts, &home, &temp);
+                let hull = if bare { hull.reads(own) } else { hull.writes(own) };
+                hull.writes(&works.writes).sockets(std::slice::from_ref(&tools))
+            }
+        };
+        let hull = hull
+            .hides(&task.hides)
+            .fixed(&launch.fixed)
+            .sockets(socket.as_slice())
+            .ports(&ports);
+        Ok(Session {
+            agent: task.agent,
+            cancel,
+            until,
+            project,
+            program,
+            launch,
+            exit,
+            folder,
+            hull,
+            port,
+            secret,
+            joiner,
+            works: task.works,
+            talk: bare.then(|| task.prompt.as_bytes().to_vec()),
+            owner,
+            _tools: door,
+        })
+    }
+
+    pub(super) fn run(self) -> Ended {
+        let words = self
+            .look()
+            .and_then(|()| self.known_version())
+            .and_then(|()| self.answer());
+        Ended {
+            words,
+            spent: self.exit.spent(),
+        }
+    }
+
+    /// `program` with `args` in the hull, with the exit's port open where the hull has to open it itself.
+    fn command(&self, program: &Path, args: &[String]) -> io::Result<Command> {
+        let (Some(joiner), Door::Socket(socket)) = (&self.joiner, self.exit.door()) else {
+            let mut command = self.hull.command(program, &self.project)?;
+            command.args(args);
+            return Ok(command);
+        };
+        let mut command = self.hull.command(joiner, &self.project)?;
+        command
+            .arg(inside::JOIN)
+            .arg(self.port.to_string())
+            .arg(socket)
+            .arg(program)
+            .args(args);
+        Ok(command)
+    }
+
+    /// Runs `command` to its end, which is also that of everything it started.
+    fn finished(&self, command: Command, time: Duration, label: &str) -> Result<Finished, Failure> {
+        self.finished_with(command, None, time, label)
+    }
+
+    /// [`Self::finished`] of a program that reads `input`.
+    fn finished_with(
+        &self,
+        mut command: Command,
+        input: Option<Vec<u8>>,
+        time: Duration,
+        label: &str,
+    ) -> Result<Finished, Failure> {
+        command
+            .stdin(if input.is_some() { Stdio::piped() } else { Stdio::null() })
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .env(ide_process::OWNER, &self.owner);
+        let supervisor = Supervisor::global();
+        let spawned = supervisor
+            .spawn_awaited(command, Kind::Agent, label)
+            .map_err(Failure::Start)?;
+        let run = Run {
+            supervisor,
+            limits: Limits {
+                deadline: time.min(self.until.saturating_duration_since(Instant::now())),
+                stdout: WORDS,
+                stderr: 16 * 1024,
+            },
+            cancel: Some(self.cancel),
+        };
+        let finished = run.serve(
+            Started {
+                id: spawned.id,
+                group: Some(spawned.pid),
+                stdin: spawned.stdin,
+                stdout: spawned.stdout,
+                stderr: spawned.stderr,
+            },
+            input,
+        );
+        if let Ok(group) = i32::try_from(spawned.pid)
+            && ide_core::system::group_exists(group)
+        {
+            ide_core::system::signal_group(group, libc::SIGKILL);
+        }
+        // What left the group is known to the supervisor alone.
+        supervisor.stop(spawned.id, GRACE);
+        finished
+    }
+
+    /// Has a small program look at the hull from inside, in place of the agent.
+    fn look(&self) -> Result<(), NotDone> {
+        let secret = self.folder.path().join("outside");
+        std::fs::File::create_new(&secret).map_err(setup)?;
+        let socket = self.folder.path().join("o.sock");
+        let _socket = UnixListener::bind(&socket).map_err(setup)?;
+        let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).map_err(setup)?;
+        let port = listener.local_addr().map_err(setup)?.port();
+        let mut args = if self.joiner.is_some() {
+            vec![inside::LOOK.to_owned()]
+        } else {
+            ["-c", inside::LOOK_SCRIPT, "look"].map(str::to_owned).to_vec()
+        };
+        for path in [&self.project, &secret] {
+            args.push(
+                path.to_str()
+                    .ok_or_else(|| setup("a folder has no readable name"))?
+                    .to_owned(),
+            );
+        }
+        args.push(port.to_string());
+        args.push(socket.to_string_lossy().into_owned());
+        args.push(self.port.to_string());
+        let program = self.joiner.as_deref().unwrap_or(Path::new("/bin/sh"));
+        let mut command = self
+            .command(program, &args)
+            .map_err(|_| NotDone::Hull(Leak::NotStarted))?;
+        command.env(inside::SECRET, &self.secret);
+        let finished = self.finished(command, LOOK, "hull");
+        let code = match finished {
+            Ok(finished) => match finished.ending {
+                ide_process::Ending::Code(code) => Finding::of(code),
+                _ => None,
+            },
+            Err(Failure::Cancelled) => return Err(NotDone::Cancelled),
+            Err(_) if Instant::now() >= self.until => return Err(NotDone::TimeOver),
+            Err(_) => None,
+        };
+        Err(NotDone::Hull(match code {
+            Some(Finding::Holds) => return Ok(()),
+            Some(Finding::ProjectUnreadable) => Leak::ProjectUnreadable,
+            Some(Finding::FilesOpen) => Leak::FilesOpen,
+            Some(Finding::NetworkOpen) => Leak::NetworkOpen,
+            Some(Finding::ExitSilent) => Leak::ExitSilent,
+            None => Leak::NotStarted,
+        }))
+    }
+
+    /// Asks the agent, in its hull, for its version and refuses any that was not measured.
+    fn known_version(&self) -> Result<(), NotDone> {
+        let mut command = self.command(&self.program, &["--version".to_owned()]).map_err(setup)?;
+        command.envs(self.launch.env.iter().map(|(name, value)| (name, value)));
+        let finished = match self.finished(command, VERSION, self.agent.name()) {
+            Ok(finished) => finished,
+            Err(Failure::Cancelled) => return Err(NotDone::Cancelled),
+            Err(Failure::Start(error)) => return Err(setup(error)),
+            Err(_) if Instant::now() >= self.until => return Err(NotDone::TimeOver),
+            Err(_) => return Err(self.unknown(String::new())),
+        };
+        if !finished.succeeded() {
+            return Err(self.unknown(String::new()));
+        }
+        self.agent.measured(&String::from_utf8_lossy(&finished.stdout))
+    }
+
+    fn unknown(&self, found: String) -> NotDone {
+        NotDone::Version {
+            agent: self.agent,
+            found,
+        }
+    }
+
+    /// Runs `work` while what the session asks of its model is told as it grows.
+    fn watched<T>(&self, work: impl FnOnce() -> T) -> T {
+        let Some(works) = &self.works else {
+            return work();
+        };
+        let exit = &self.exit;
+        std::thread::scope(|scope| {
+            let (over, ends) = std::sync::mpsc::channel::<()>();
+            scope.spawn(move || {
+                let mut told = exit.spent();
+                loop {
+                    let goes_on = ends.recv_timeout(TOLD) == Err(RecvTimeoutError::Timeout);
+                    let spent = exit.spent();
+                    if spent != told {
+                        (works.spent)(spent);
+                        told = spent;
+                    }
+                    if !goes_on {
+                        return;
+                    }
+                }
+            });
+            let done = work();
+            drop(over);
+            done
+        })
+    }
+
+    fn answer(&self) -> Result<String, NotDone> {
+        let mut command = self.command(&self.launch.program, &self.launch.args).map_err(setup)?;
+        let given = self.works.iter().flat_map(|works| &works.env);
+        command
+            .envs(given.map(|(name, value)| (name, value)))
+            .envs(self.launch.env.iter().map(|(name, value)| (name, value)))
+            .env("NO_COLOR", "1");
+        let run = || self.finished_with(command, self.talk.clone(), Duration::MAX, self.agent.name());
+        let finished = match self.watched(run) {
+            Ok(finished) => finished,
+            Err(Failure::Cancelled) => return Err(NotDone::Cancelled),
+            Err(Failure::Timeout) => return Err(NotDone::TimeOver),
+            Err(Failure::Start(error)) => return Err(setup(error)),
+            Err(error) => return Err(NotDone::Agent(error.to_string())),
+        };
+        let shown = |c: &char| !c.is_control() || matches!(c, '\n' | '\t');
+        let words: String = String::from_utf8_lossy(&finished.stdout)
+            .chars()
+            .filter(shown)
+            .collect();
+        let words = words.trim();
+        let fault = self.exit.fault();
+        if fault != Some(Fault::Allowance) && finished.succeeded() && !words.is_empty() {
+            return Ok(words.to_owned());
+        }
+        if let Some(fault) = fault {
+            return Err(NotDone::Model(fault));
+        }
+        let said = if finished.stderr.text.trim().is_empty() {
+            words
+        } else {
+            &finished.stderr.text
+        };
+        // The end says what went wrong.
+        let skipped = said.chars().count().saturating_sub(400);
+        Err(NotDone::Agent(plain(
+            &said.chars().skip(skipped).collect::<String>(),
+            400,
+        )))
+    }
+}
+
+/// The first word of `said` that is a version in three numbers.
+pub(super) fn version(said: &str) -> Option<String> {
+    let is_number = |part: &str| !part.is_empty() && part.len() <= 9 && part.bytes().all(|b| b.is_ascii_digit());
+    let is_version = |word: &&str| word.split('.').count() == 3 && word.split('.').all(is_number);
+    let words = said
+        .split_whitespace()
+        .map(|word| word.strip_prefix('v').unwrap_or(word));
+    words.into_iter().find(is_version).map(str::to_owned)
+}
+
+/// What the agent starts in its hull to reach its tools at `socket`: a program of the system where there is one.
+fn bridge(joiner: Option<&Path>, socket: &Path) -> io::Result<Vec<String>> {
+    let text = |path: &Path| {
+        let text = path.to_str().map(str::to_owned);
+        text.ok_or_else(|| io::Error::other("a folder has no readable name"))
+    };
+    let (program, command) = joiner.map_or((Path::new("/usr/bin/nc"), "-U"), |joiner| (joiner, inside::TOOLS));
+    Ok(vec![text(program)?, command.to_owned(), text(socket)?])
+}
+
+/// A port nobody listens at.
+fn free_port() -> io::Result<u16> {
+    Ok(TcpListener::bind((Ipv4Addr::LOCALHOST, 0))?.local_addr()?.port())
+}
+
+/// The program that has the commands of [`inside`], which only a hull under Linux needs.
+fn joiner() -> Result<Option<PathBuf>, NotDone> {
+    if !cfg!(target_os = "linux") {
+        return Ok(None);
+    }
+    let own = std::env::current_exe().map_err(setup)?;
+    // A test runs from target/<profile>/deps, beside which the program lies.
+    let built = own.ancestors().nth(2).map(|folder| folder.join("ide-server"));
+    let candidates = [Some(own), built.filter(|_| cfg!(test))];
+    let found = candidates
+        .into_iter()
+        .flatten()
+        .find(|program| inside::has_commands(program));
+    found
+        .map(Some)
+        .ok_or_else(|| setup("this server's own program is gone"))
+}

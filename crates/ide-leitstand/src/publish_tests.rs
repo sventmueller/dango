@@ -72,6 +72,8 @@ impl crate::ForgeHost for Untrusting {
     }
 }
 
+impl crate::LimitedHost for Untrusting {}
+
 impl crate::OwnAgentHost for Untrusting {
     fn own_choice(&self) -> Option<(ide_agent::ModelChoice, ide_agent::Endpoint)> {
         None

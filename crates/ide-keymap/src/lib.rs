@@ -52,6 +52,7 @@ pub const DEFAULTS: &[Binding] = &[
     bind("file.new", "cmd+n"),
     bind("file.save", "cmd+s"),
     bind("file.saveAs", "shift+cmd+s"),
+    bind("central.sendDraft", "shift+cmd+d"),
     bind("edit.toggleComment", "cmd+/"),
     bind("edit.goToLine", "ctrl+g"),
     bind("edit.moveLinesUp", "alt+up"),

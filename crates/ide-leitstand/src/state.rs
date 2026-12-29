@@ -16,7 +16,6 @@ use ide_factory::{Factory, OrderId, Refusal, RestoreProblem};
 
 use super::clock::Clock;
 use super::delivery::Delivery;
-use super::desk::Desk;
 use super::diffs::Diffs;
 use super::forge::Forge;
 use super::inbox::Inbox;
@@ -24,6 +23,7 @@ use super::issue_reads::Intake;
 use super::lanes::Lanes;
 use super::learned::Learned;
 use super::listeners::Listeners;
+use super::open_desk::Desk;
 use super::session_links::Sessions;
 use super::shared::Shared;
 use crate::{MainBound, MainThread, Services, SleepHost, ViewsHost, WindowsHost};
@@ -118,11 +118,19 @@ pub struct Leitstand {
     pub(super) intake: RefCell<Intake>,
     pub(super) last_order: Cell<u64>,
     /// Automations' orders on their way to their factory through the git lane.
-    pub(super) arriving: RefCell<BTreeMap<OrderId, super::issue_orders::Arriving>>,
+    pub(super) arriving: RefCell<BTreeMap<OrderId, Arriving>>,
     /// The user's defaults as a client sent them, in place of the settings file.
     pub(super) sent_defaults: RefCell<Option<UserDefaults>>,
     #[cfg(feature = "selftest")]
     pub(super) probe: super::selftest_probe::Probe,
+}
+
+/// An order of an automation or another server on its way to the factory of `root`.
+pub(super) struct Arriving {
+    pub(super) root: PathBuf,
+    pub(super) title: String,
+    pub(super) automation: Option<String>,
+    pub(super) elsewhere: Option<Box<ide_factory::options::Elsewhere>>,
 }
 
 /// Every folder's factory with what the app keeps beside it, by the folder's root.

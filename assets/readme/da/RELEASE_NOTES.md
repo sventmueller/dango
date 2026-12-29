@@ -1,8 +1,8 @@
-- Agenter får meget mere ud af deres browser: De udfylder formularer, trækker, overfører og henter filer, svarer på dialoger, læser netværksforespørgsler og ser sider i andre størrelser. I et eksternt arbejdsområde åbner de `localhost` på den maskine.
-- Agenter kører dine test og bruger fejlfinderen i paneler, hvor du kan følge med. Dango spørger dig én gang pr. projekt.
-- Med sprogserverne slår agenter typer, implementeringer og dokumentation op, formaterer filer og flytter dem sammen med deres importer.
-- Agenter kan sende dig en notifikation, skrive i terminaler, styre arbejdsordrer og sætte automatiseringer op på servere uden en Mac.
-- Dango spørger igen, hvis en fil ændres mellem din godkendelse og en agents commit, og viser, hvor en agents push i virkeligheden går hen.
-- En agent på en travl Mac mister ikke længere kontrollen over de agenter, den har startet.
-- Agenter kan igen slå definitioner og anvendelser op og omdøbe symboler; før fortalte Dango dem, at der ikke var nogen sprogserver.
-- Når du trækker en fane, der lå i baggrunden, følger dens eget indhold igen med og ikke nabofanens.
+- Nyt i indstillingerne: integrationer. Forbind tjenester som GitLab, Linear eller Sentry, din mailboks eller en database én gang, så kan dine agenter bruge dem. For hver handling bestemmer du, om agenter må udføre den, skal spørge eller ikke må. En integration, der endnu ikke er kontrolleret med en rigtig konto, oplyser det.
+- Centralen, en ny række øverst i sidepanelet, er én samtale på tværs af alle dine projekter. Den viser, hvad der venter på dig, og starter agenter, når du bekræfter. Den skriver kladder, men kun du sender dem.
+- Hvis du tillader det, læser centralen din kalender og dine påmindelser. Den spørger før hver ændring.
+- Automatiseringer har deres eget panel med historik. De oprettes ud fra skabeloner og kan køre, når der sker noget i en forbundet tjeneste.
+- En arbejdsordre kan gå til en enkelt agent uden planlægger og kontrollant.
+- Servere kan forbindes med hinanden, og centralen kan flytte fra én server til en anden.
+- På servere kan agenter bruge sprogserverne, også når Dango ikke er åben.
+- iPhone-appen viser centralen samt tabeller og links i agenternes beskeder.

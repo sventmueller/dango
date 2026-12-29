@@ -5,7 +5,7 @@ use std::rc::Rc;
 use std::sync::{Arc, OnceLock};
 use std::time::{Duration, Instant};
 
-use ide_companion::{ANSWERS_CHOICE, CANCEL_CHOICE, TEXT_CHOICE};
+use ide_companion::{ANSWERS_CHOICE, Action, CANCEL_CHOICE, TEXT_CHOICE};
 use ide_core::explain::Explained;
 use ide_core::main_thread::main_after;
 use ide_thread::{EntryKind, Thread};
@@ -64,6 +64,36 @@ pub(super) fn answer(cx: &Rc<State>, prefix: &str, asked: &Asked<'_>, answer: An
             watch.look(cx, answer);
         }
     }
+}
+
+/// Whether `action`, which came by speech, may be carried out; an answer only for what its request asks now.
+pub(super) fn takes_spoken(cx: &State, prefix: &str, action: &Action) -> bool {
+    let Action::Answer {
+        session,
+        entry,
+        choice,
+        answers,
+        ..
+    } = action
+    else {
+        return ide_companion::spoken::takes(action);
+    };
+    let found = find_tab(cx, prefix, session);
+    // Without its thread the answer is refused with the reason that fits.
+    found.is_none_or(|(_, tab)| may_speak(&tab.view_snapshot(), *entry, (choice, answers)))
+}
+
+fn may_speak(thread: &Thread, entry: u64, (choice, answers): (&str, &[String])) -> bool {
+    let waiting = thread
+        .pending_requests()
+        .into_iter()
+        .find(|found| found.id.get() == entry);
+    waiting.is_none_or(|found| {
+        crate::view::request(entry, &found.kind).is_some_and(|mut asked| {
+            asked.reads = ide_agent_host::spoken::only_reads(thread, &found.kind);
+            ide_companion::spoken::takes_answer(&asked, choice, answers)
+        })
+    })
 }
 
 fn give(tab: &AgentTab, asked: &Asked<'_>) -> Result<(), Refused> {
@@ -178,7 +208,7 @@ impl Watch {
 mod tests {
     use std::time::UNIX_EPOCH;
 
-    use ide_thread::{Lane, PermissionRequest, RequestState, ThreadId, Update};
+    use ide_thread::{Lane, PermissionOption, PermissionRequest, RequestState, ThreadId, Update};
 
     use super::*;
 
@@ -213,6 +243,19 @@ mod tests {
     fn token_of(thread: &Thread) -> String {
         let entry = thread.pending_requests()[0];
         token(&thread.id().to_string(), entry).expect("a token")
+    }
+
+    #[test]
+    fn speech_refuses_what_an_agent_wants_and_allows_none_of_it() {
+        let mut kind = asked("r1", RequestState::Pending);
+        if let EntryKind::PermissionRequest(asked) = &mut kind {
+            asked.options = vec![PermissionOption::AllowOnce, PermissionOption::Deny];
+        }
+        let waiting = thread("t1", kind);
+        let entry = waiting.pending_requests()[0].id.get();
+        assert!(!may_speak(&waiting, entry, ("p0", &[])));
+        assert!(may_speak(&waiting, entry, ("p1", &[])));
+        assert!(!may_speak(&waiting, entry, (TEXT_CHOICE, &[])));
     }
 
     #[test]

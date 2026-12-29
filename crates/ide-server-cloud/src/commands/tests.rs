@@ -10,6 +10,7 @@ use ide_server_terminals::testing::open_terminal;
 use super::*;
 use crate::testing::{Server, agent, identity, report, tab};
 
+mod spoken;
 mod terminals;
 
 fn gone_text() -> Handled {
@@ -480,6 +481,7 @@ fn sent_at(hub: &Server, (id, sent): (&str, f64), action: Action) -> Outcome {
         id: id.into(),
         sent,
         action,
+        spoken: false,
     };
     crate::direct::carry_out_now(hub, &command, Actor::of(ide_thread::actor::PHONE)).outcome
 }

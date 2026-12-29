@@ -49,6 +49,15 @@ pub const AUTOMATIONS: &str = "automations";
 /// The add-on of the tools a server gives its agents: what of them only a desktop client can carry out, and what it asks
 /// the user for them.
 pub const TOOLS: &str = "tools";
+/// The add-on of the services a server connects for its agents.
+pub const CONNECTORS: &str = "connectors";
+/// The add-on of the workspace above all others, which only the user's own app hears of.
+pub const CENTRAL: &str = "central";
+/// The add-on of the other servers a server knows: the user's own app connects two of them by it, and what one asks the
+/// other goes by it as well, over a connection that carries nothing else.
+pub const SERVERS: &str = "servers";
+/// The add-on of what the workspace above all others reads of the user's Mac, which only the user's own app hears of.
+pub const MAC_SOURCES: &str = "mac_sources";
 /// The server may reach the phone over the cloud as well.
 pub const CLOUD: &str = "cloud";
 
@@ -116,7 +125,21 @@ mod tests {
     #[test]
     fn the_names_of_the_core_have_no_dot_as_those_of_others_do() {
         let own = Capabilities::core()
-            .with(&[EVENTS, ORDERS, PHONE, WINDOW, CI, ACCOUNTS, AUTOMATIONS, TOOLS, CLOUD])
+            .with(&[
+                EVENTS,
+                ORDERS,
+                PHONE,
+                WINDOW,
+                CI,
+                ACCOUNTS,
+                AUTOMATIONS,
+                TOOLS,
+                CONNECTORS,
+                CENTRAL,
+                SERVERS,
+                MAC_SOURCES,
+                CLOUD,
+            ])
             .with(&ALWAYS);
         for name in own.names() {
             assert!(

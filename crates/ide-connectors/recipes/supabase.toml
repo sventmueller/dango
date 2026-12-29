@@ -1,0 +1,56 @@
+id = "supabase"
+name = "Supabase"
+address = "https://mcp.supabase.com/mcp"
+topic = "data"
+purpose = "projects, databases and their logs"
+sign_in = "oauth"
+cost = "account"
+
+[actions]
+app_get_issue = { class = "read", private = true, foreign = true }
+app_paginate_issues = { class = "read", private = true, foreign = true }
+app_run_query = { class = "read", private = true, foreign = true, fields = { project_id = "plain", sql = "statement" } }
+apply_migration = { class = "delete", private = true, foreign = true, fields = { name = "own", project_id = "plain", query = "statement" } }
+confirm_cost = { class = "delete", private = true, foreign = true }
+create_branch = { class = "delete", private = true, foreign = true }
+create_edge_function_secret = { class = "write", private = true, foreign = true }
+create_notebook = { class = "write", private = true, foreign = true }
+create_project = { class = "delete", private = true, foreign = true }
+delete_branch = { class = "delete", private = true, foreign = true }
+delete_feedback = { class = "write" }
+delete_notebook = { class = "delete", private = true, foreign = true }
+deploy_edge_function = { class = "write", private = true, foreign = true }
+execute_sql = { class = "delete", private = true, foreign = true, fields = { project_id = "plain", query = "statement" } }
+generate_typescript_types = { class = "read", private = true, fields = { project_id = "plain", schemas = "own" } }
+get_advisors = { class = "read", private = true, foreign = true, fields = { project_id = "plain", type = "plain" } }
+get_cost = { class = "read", private = true, fields = { organization_id = "plain", type = "plain" } }
+get_edge_function = { class = "read", private = true, foreign = true, fields = { function_slug = "plain", project_id = "plain" } }
+get_issues = { class = "read", private = true, foreign = true, fields = { issue_ids = "plain", project_id = "plain", severity = "plain", type = "plain" } }
+get_logs = { class = "read", private = true, foreign = true, fields = { iso_timestamp_end = "plain", iso_timestamp_start = "plain", project_id = "plain", service = "plain" } }
+get_notebook = { class = "read", private = true, foreign = true, fields = { notebook_id = "plain", project_id = "plain" } }
+get_organization = { class = "read", private = true, fields = { id = "plain" } }
+get_project = { class = "read", private = true, fields = { id = "plain" } }
+get_project_url = { class = "read", private = true, fields = { project_id = "plain" } }
+get_publishable_keys = { class = "read", private = true, fields = { project_id = "plain" } }
+get_storage_config = { class = "read", private = true, fields = { project_id = "plain" } }
+list_branches = { class = "read", private = true, fields = { project_id = "plain" } }
+list_edge_functions = { class = "read", private = true, fields = { project_id = "plain" } }
+list_extensions = { class = "read", private = true, fields = { project_id = "plain" } }
+list_migrations = { class = "read", private = true, fields = { project_id = "plain" } }
+list_notebooks = { class = "read", private = true, foreign = true, fields = { project_id = "plain" } }
+list_organizations = { class = "read", private = true }
+list_projects = { class = "read", private = true }
+list_storage_buckets = { class = "read", private = true, fields = { project_id = "plain" } }
+list_tables = { class = "read", private = true, fields = { project_id = "plain", schemas = "own", verbose = "plain" } }
+merge_branch = { class = "delete", private = true, foreign = true }
+pause_project = { class = "write", private = true, foreign = true }
+query_logs = { class = "read", private = true, foreign = true, fields = { project_id = "plain", sql = "statement" } }
+rebase_branch = { class = "delete", private = true, foreign = true }
+reset_branch = { class = "delete", private = true, foreign = true }
+restore_project = { class = "write", private = true, foreign = true }
+run_notebook = { class = "delete", private = true, foreign = true }
+search_docs = { class = "read", fields = { graphql_query = "others" } }
+show_issues = { class = "read", private = true, foreign = true }
+show_query = { class = "read", private = true, foreign = true, fields = { project_id = "plain", sql = "statement", title = "own" } }
+submit_feedback = { class = "write" }
+update_storage_config = { class = "write", private = true, foreign = true }

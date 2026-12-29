@@ -12,6 +12,7 @@ use objc2::{MainThreadMarker, MainThreadOnly};
 use objc2_app_kit::{NSMenuItem, NSToolbarItem};
 use splat_i18n::t;
 
+use super::central::Central;
 use super::documents::Documents;
 use super::folders::Folders;
 use super::parts::PARTS;
@@ -24,6 +25,7 @@ use crate::{server_workspaces, servers, terminal};
 /// Everything the windows ask.
 pub(crate) const BEYOND: Beyond = Beyond {
     documents: &Documents,
+    central: &Central,
     server_tabs: &ServerTabs,
     terminals: &Terminals,
     tools: &Tools,

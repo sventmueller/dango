@@ -3,6 +3,7 @@
 //! where the file lives and what a run holds of it; `prompts` reads and writes it, `deliver` sends it.
 
 pub(crate) mod damaged;
+pub(crate) mod files;
 pub(crate) mod going;
 #[cfg(target_os = "ios")]
 mod held;

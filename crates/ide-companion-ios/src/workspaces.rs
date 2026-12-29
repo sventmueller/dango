@@ -22,9 +22,9 @@ use objc2_foundation::{
 };
 use objc2_ui_kit::{
     NSIndexPathUIKitAdditions, NSObjectUIAccessibility, UIApplication, UIApplicationState, UIBarButtonItem,
-    UIBarButtonItemStyle, UIControlEvents, UIImage, UIRefreshControl, UIResponder, UIScrollViewDelegate, UITableView,
-    UITableViewCell, UITableViewController, UITableViewDataSource, UITableViewDelegate, UITableViewStyle,
-    UIViewController,
+    UIBarButtonItemStyle, UIControlEvents, UIImage, UINavigationController, UIRefreshControl, UIResponder,
+    UIScrollViewDelegate, UITableView, UITableViewCell, UITableViewController, UITableViewDataSource,
+    UITableViewDelegate, UITableViewStyle, UIViewController,
 };
 use splat_i18n::t;
 
@@ -447,7 +447,7 @@ impl WorkspacesController {
         if let Some(table) = self.tableView() {
             table.reloadData();
         }
-        if let Some(navigation) = self.navigationController() {
+        for navigation in self.navigations() {
             for shown in navigation.viewControllers() {
                 if let Some(sessions) = shown.downcast_ref::<SessionsController>() {
                     sessions.update(&*found);
@@ -462,6 +462,13 @@ impl WorkspacesController {
         if let Some(opening) = waiting {
             self.follow(opening);
         }
+    }
+
+    /// The stacks of all tabs, as each may show a session.
+    fn navigations(&self) -> Vec<Retained<UINavigationController>> {
+        let tabs = self.tabBarController().and_then(|tabs| tabs.viewControllers());
+        let tabs = tabs.map(|tabs| tabs.to_vec()).unwrap_or_default();
+        tabs.into_iter().filter_map(|tab| tab.downcast().ok()).collect()
     }
 
     /// Shows the sessions of workspace and, after a slash, session `path`, without animation.
@@ -554,9 +561,13 @@ impl WorkspacesController {
 
     /// Shows workspace `workspace`'s sessions and, with `session`, that session over them, sliding in from here.
     fn reveal(&self, workspace: &Workspace, session: Option<&str>) {
-        let Some(navigation) = self.navigationController() else {
-            return;
-        };
+        if let Some(navigation) = self.navigationController() {
+            self.reveal_on(&navigation, workspace, session);
+        }
+    }
+
+    /// [`Self::reveal`] on the stack `navigation`, whose first screen the way back leads to.
+    fn reveal_on(&self, navigation: &UINavigationController, workspace: &Workspace, session: Option<&str>) {
         navigation.popToRootViewControllerAnimated(false);
         let source = Rc::clone(&self.ivars().shown.borrow());
         let next = SessionsController::new(
@@ -575,7 +586,7 @@ impl WorkspacesController {
         let Some(root) = stack.firstObject() else {
             return;
         };
-        // Back from a session opened here leads to this list, so the workspace's screen leaves the stack once the
+        // Back from a session opened here leads to the first screen, so the workspace's screen leaves the stack once the
         // session lies on it; setting the stack again also animates the session in.
         let mut kept: Vec<Retained<UIViewController>> = stack.to_vec();
         if kept.len() > 2 {

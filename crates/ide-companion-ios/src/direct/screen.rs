@@ -23,17 +23,21 @@ use crate::ui_helpers;
 /// The name the server lists the iPhone under.
 const DEVICE: &str = "iPhone";
 
-/// The sheet of paired servers and what can be done with them, once the keychain told them.
-pub(crate) fn open(from: &UIViewController) {
-    in_background(from, super::pairings, |from, pairings| match pairings {
+/// Hears on the main thread that the server with the ids of a prefix was forgotten.
+type Forgotten = fn(MainThreadMarker, &str);
+
+/// The sheet of paired servers and what can be done with them, once the keychain told them; `forgotten` drops what the
+/// app has of a server the user forgets there.
+pub(crate) fn open(from: &UIViewController, forgotten: Forgotten) {
+    in_background(from, super::pairings, move |from, pairings| match pairings {
         Ok(Pairings { servers, lost }) => {
-            let shows = show(from, &servers, lost.then_some(Missing::Lost));
+            let shows = show(from, &servers, lost.then_some(Missing::Lost), forgotten);
             if lost && shows {
                 heard(from);
             }
         }
         Err(why) => {
-            show(from, &[], Some(Missing::Unread(&why)));
+            show(from, &[], Some(Missing::Unread(&why)), forgotten);
         }
     });
 }
@@ -52,7 +56,7 @@ fn heard(from: &UIViewController) {
 }
 
 /// Opens the sheet of `servers` with why others are `missing`; whether it shows.
-fn show(from: &UIViewController, servers: &[Server], missing: Option<Missing>) -> bool {
+fn show(from: &UIViewController, servers: &[Server], missing: Option<Missing>, forgotten: Forgotten) -> bool {
     let mtm = from.mtm();
     let sheet = UIAlertController::alertControllerWithTitle_message_preferredStyle(
         Some(&ns(t("Server direkt"))),
@@ -76,7 +80,7 @@ fn show(from: &UIViewController, servers: &[Server], missing: Option<Missing>) -
             from,
             &tf("„{}“ vergessen", &[&name]),
             UIAlertActionStyle::Destructive,
-            move |from| forget(from, name.clone(), fingerprint),
+            move |from| forget(from, name.clone(), fingerprint, forgotten),
         ));
     }
     sheet.addAction(&button(
@@ -194,12 +198,28 @@ fn check(from: &UIViewController, server: Server, name: String) {
     );
 }
 
-fn forget(from: &UIViewController, name: String, fingerprint: Fingerprint) {
+fn forget(from: &UIViewController, name: String, fingerprint: Fingerprint, forgotten: Forgotten) {
     in_background(
         from,
-        move || keychain::change(|servers| Some(without(servers, fingerprint))),
-        move |from, forgotten| {
-            if let Err(why) = forgotten {
+        move || {
+            let mut prefix = None;
+            keychain::change(|servers| {
+                let server = servers.iter().find(|server| server.fingerprint() == fingerprint);
+                prefix = server.and_then(|server| server.prefix.clone());
+                Some(without(servers, fingerprint))
+            })?;
+            // Not in the answer below, which only comes while `from` still shows.
+            if let Some(prefix) = prefix {
+                DispatchQueue::main().exec_async(move || {
+                    if let Some(mtm) = MainThreadMarker::new() {
+                        guarded((), || forgotten(mtm, &prefix));
+                    }
+                });
+            }
+            Ok::<_, std::io::Error>(())
+        },
+        move |from, done| {
+            if let Err(why) = done {
                 crate::diag::failed("forgetting a server", &why);
                 ui_helpers::alert(from, &tf("„{}“ nicht vergessen", &[&name]), &why.to_string());
             }

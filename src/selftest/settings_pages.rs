@@ -10,6 +10,7 @@
 //! adds, and the ranking of the Software Factory tab offers its edits only for an entry they act on.
 
 use std::path::{Path, PathBuf};
+use std::rc::Rc;
 
 use ide_agent::stub::{Answer, Stub};
 use ide_agent::{Endpoint, ProviderKind, Rule};
@@ -24,7 +25,7 @@ use objc2_app_kit::{
 use serde_json::json;
 
 use super::agent_stand_in::StandIn;
-use super::helpers::{self, answer_alert, answer_alert_saying, editors, wait_until, when_alert_shows};
+use super::helpers::{self, answer_alert, answer_alert_saying, editors, no_alert, wait_until, when_alert_shows};
 use super::{check, finish, give_up};
 use crate::editor::predict::model::{self as predict, Choice, Local};
 use crate::util::ns;
@@ -652,14 +653,24 @@ fn uninstalled(f: Fixture) {
     );
     let kept = answer_alert_saying("Codex über ACP deinstallieren?".to_string(), NSAlertSecondButtonReturn);
     let pressed = control(sel!(ideAgentsRemove:), Some(0)).is_some_and(|c| act(&c));
-    check(
-        "uninstalling asks first, and Abbrechen keeps the agent",
-        pressed && kept.get() && agents_line_of("Codex über ACP").contains("Version 2.4.0"),
-        agents_line_of("Codex über ACP"),
+    let answered = Rc::clone(&kept);
+    wait_until(
+        move || answered.get() && no_alert(),
+        move |_| {
+            check(
+                "uninstalling asks first, and Abbrechen keeps the agent",
+                pressed && kept.get() && agents_line_of("Codex über ACP").contains("Version 2.4.0"),
+                agents_line_of("Codex über ACP"),
+            );
+            if let Some(window) = window() {
+                super::snapshot(&window, "settings-agents");
+            }
+            uninstalled_at_last(f);
+        },
     );
-    if let Some(window) = window() {
-        super::snapshot(&window, "settings-agents");
-    }
+}
+
+fn uninstalled_at_last(f: Fixture) {
     let agreed = answer_alert_saying("Codex über ACP deinstallieren?".to_string(), NSAlertFirstButtonReturn);
     let pressed = control(sel!(ideAgentsRemove:), Some(0)).is_some_and(|c| act(&c));
     wait_until(

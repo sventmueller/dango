@@ -1,0 +1,5 @@
+[
+{"central":"c","on":true,"visible":{"show":"all","except":["w"]},"choices":[{"workspace":"w","name":"text","path":"~/w","visible":false,"barred":true}]},
+{"central":"c","on":false,"visible":{"show":"only","projects":["w"]},"choices":[{"workspace":"w","name":"text","path":"~/w","visible":true}]},
+{"central":"c","on":true,"visible":{"show":"all","except":[]},"choices":[],"quiet":{"from":1320,"to":420}}
+]

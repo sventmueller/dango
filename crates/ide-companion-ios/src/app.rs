@@ -1,4 +1,4 @@
-//! The app's start: the application delegate, and the scene delegate that opens the window on the workspace list.
+//! The app's start: the application delegate, and the scene delegate that opens the window on its tabs.
 
 use std::cell::{OnceCell, RefCell};
 use std::sync::Arc;
@@ -11,9 +11,9 @@ use objc2::{ClassType, DefinedClass, MainThreadMarker, MainThreadOnly, define_cl
 use objc2_foundation::{NSData, NSDictionary, NSError, NSObjectProtocol, NSSet, NSString, NSURL};
 use objc2_ui_kit::{
     UIApplication, UIApplicationDelegate, UIApplicationLaunchOptionsKey, UIBackgroundFetchResult, UIBlurEffect,
-    UIBlurEffectStyle, UINavigationController, UIOpenURLContext, UIResponder, UIScene, UISceneConnectionOptions,
-    UISceneDelegate, UISceneSession, UIView, UIViewAutoresizing, UIVisualEffect, UIVisualEffectView, UIWindow,
-    UIWindowScene, UIWindowSceneDelegate,
+    UIBlurEffectStyle, UIOpenURLContext, UIResponder, UIScene, UISceneConnectionOptions, UISceneDelegate,
+    UISceneSession, UIView, UIViewAutoresizing, UIVisualEffect, UIVisualEffectView, UIWindow, UIWindowScene,
+    UIWindowSceneDelegate,
 };
 use objc2_user_notifications::{
     UNNotification, UNNotificationPresentationOptions, UNNotificationResponse, UNUserNotificationCenter,
@@ -23,7 +23,7 @@ use objc2_user_notifications::{
 use crate::appearance::{guarded, install_texts};
 use crate::context::{Context, Keeper, launched_with, with_cloud};
 use crate::push_wait::PushWait;
-use crate::workspaces::WorkspacesController;
+use crate::tabs::TabsController;
 use crate::{arrivals, diag, later, link, notify, presence, signals};
 
 #[derive(Default)]
@@ -276,14 +276,12 @@ impl SceneDelegate {
         };
         let mtm = self.mtm();
         let window = UIWindow::initWithWindowScene(UIWindow::alloc(mtm), scene);
-        let list = WorkspacesController::new(mtm, launched_with("-demo"));
-        let navigation = UINavigationController::initWithRootViewController(UINavigationController::alloc(mtm), &list);
-        navigation.navigationBar().setPrefersLargeTitles(true);
-        window.setRootViewController(Some(&navigation));
+        let tabs = TabsController::new(mtm, launched_with("-demo"));
+        window.setRootViewController(Some(&tabs));
         window.makeKeyAndVisible();
         let _ = self.ivars().window.set(window);
         if let Some(path) = arrivals::asked(std::env::args()) {
-            list.open(&path);
+            tabs.open(&path);
         }
         if let Some(notice) = take_opening(mtm) {
             show_notice(mtm, notice);
@@ -297,19 +295,9 @@ impl SceneDelegate {
         let Some(path) = contexts.iter().find_map(|context| widget_path(&context.URL())) else {
             return;
         };
-        let Some(navigation) = (self.ivars().window.get())
-            .and_then(|window| window.rootViewController())
-            .and_then(|root| root.downcast::<UINavigationController>().ok())
-        else {
-            return;
-        };
-        navigation.popToRootViewControllerAnimated(false);
-        let root = navigation.viewControllers().firstObject();
-        if let Some(list) = root
-            .as_deref()
-            .and_then(|root| root.downcast_ref::<WorkspacesController>())
-        {
-            list.open(&path);
+        let root = self.ivars().window.get().and_then(|window| window.rootViewController());
+        if let Some(tabs) = root.and_then(|root| root.downcast::<TabsController>().ok()) {
+            tabs.open(&path);
         }
     }
 }
@@ -366,25 +354,22 @@ fn take_opening(mtm: MainThreadMarker) -> Option<Notice> {
 
 /// Shows what `notice` is about over the workspace list; `false` while no window is there to show it in.
 fn show_notice(mtm: MainThreadMarker, notice: Notice) -> bool {
-    let Some(navigation) = navigation(mtm) else {
-        return false;
-    };
-    let root = navigation.viewControllers().firstObject();
-    let Some(list) = root.as_deref().and_then(|r| r.downcast_ref::<WorkspacesController>()) else {
+    let tabs = tabs(mtm);
+    let Some(list) = tabs.as_deref().and_then(TabsController::workspaces) else {
         return false;
     };
     list.open_notice(notice);
     true
 }
 
-fn navigation(mtm: MainThreadMarker) -> Option<Retained<UINavigationController>> {
+fn tabs(mtm: MainThreadMarker) -> Option<Retained<TabsController>> {
     let scenes = UIApplication::sharedApplication(mtm).connectedScenes();
     scenes
         .iter()
         .filter_map(|scene| scene.downcast::<UIWindowScene>().ok())
         .flat_map(|scene| scene.windows().to_vec())
         .filter_map(|window| window.rootViewController())
-        .find_map(|root| root.downcast::<UINavigationController>().ok())
+        .find_map(|root| root.downcast::<TabsController>().ok())
 }
 
 /// Hands the process to UIKit, which never gives it back.

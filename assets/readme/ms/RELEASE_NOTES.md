@@ -1,8 +1,8 @@
-- Ejen mendapat lebih banyak manfaat daripada pelayar mereka: mereka mengisi borang, menyeret, memuat naik dan memuat turun fail, menjawab dialog, membaca permintaan rangkaian dan melihat halaman dalam saiz lain. Dalam ruang kerja jauh, mereka membuka `localhost` mesin tersebut.
-- Ejen menjalankan ujian anda dan menggunakan penyahpepijat, dalam panel yang membolehkan anda memerhati. Dango bertanya kepada anda sekali bagi setiap projek.
-- Dengan pelayan bahasa, ejen mencari jenis, pelaksanaan dan dokumentasi, memformat fail dan memindahkannya bersama importnya.
-- Ejen boleh menghantar pemberitahuan kepada anda, menaip di terminal, mengemudi pesanan kerja dan menyediakan automasi pada pelayan tanpa Mac.
-- Dango bertanya semula jika fail berubah antara kelulusan anda dan commit ejen, serta menunjukkan ke mana push ejen sebenarnya pergi.
-- Ejen pada Mac yang sibuk tidak lagi hilang kawalan terhadap ejen yang dimulakannya.
-- Ejen boleh mencari takrifan dan penggunaan serta menamakan semula simbol sekali lagi; sebelum ini Dango memberitahu mereka bahawa tiada pelayan bahasa.
-- Apabila anda menyeret tab yang berada di latar belakang, kandungannya sendiri kembali ikut berpindah, bukan kandungan tab di sebelahnya.
+- Baharu dalam tetapan: penyambung. Sambungkan perkhidmatan seperti GitLab, Linear atau Sentry, peti mel anda atau pangkalan data sekali sahaja, dan ejen anda boleh menggunakannya. Bagi setiap tindakan, anda menentukan sama ada ejen boleh melakukannya, perlu bertanya atau tidak dibenarkan. Penyambung yang belum diperiksa dengan akaun sebenar akan menyatakannya.
+- Hab, baris baharu di bahagian atas bar sisi, ialah satu perbualan untuk semua projek anda. Hab menunjukkan perkara yang menunggu anda dan memulakan ejen selepas anda mengesahkannya. Hab menulis draf, tetapi hanya anda yang menghantarnya.
+- Jika anda membenarkannya, hab membaca kalendar dan peringatan anda. Hab bertanya sebelum setiap perubahan.
+- Automasi mempunyai panel sendiri dengan sejarah. Automasi dibuat daripada templat dan boleh berjalan apabila sesuatu berlaku dalam perkhidmatan yang disambungkan.
+- Pesanan kerja boleh diberikan kepada seorang ejen, tanpa perancang dan penyemak.
+- Pelayan boleh disambungkan antara satu sama lain, dan hab boleh berpindah dari satu pelayan ke pelayan lain.
+- Pada pelayan, ejen boleh menggunakan pelayan bahasa walaupun Dango tidak dibuka.
+- Aplikasi iPhone memaparkan hab, serta jadual dan pautan dalam mesej ejen.

@@ -218,3 +218,52 @@ fn starting_a_single_agent_s_draft_from_an_issue_releases_it() {
     let origin = order.issue.unwrap();
     assert_eq!(origin.release().and_then(|r| r.by.as_deref()), Some("maya"));
 }
+
+fn services() -> OrderServices {
+    OrderServices {
+        agent: "codex".into(),
+        model: "m1".into(),
+        uses: vec![crate::services::ServiceUse {
+            connection: "c1".into(),
+            action: "list".into(),
+        }],
+        agreed: "made up".into(),
+    }
+}
+
+#[test]
+fn only_a_single_agent_s_order_takes_the_chosen_services_along() {
+    let cx = context(Readiness::Ready);
+    let mut draft = Draft::new("d-8", 1);
+    draft.set_texts("CSV export", "Export the table.");
+    draft.set_services(Some(services()));
+    for flow in [Flow::Planned, Flow::Direct] {
+        draft.set_flow(flow);
+        assert!(draft.order(&cx, Vec::new()).services.is_none());
+        assert_eq!(draft.chain(&cx), cx.chain(flow));
+    }
+    draft.set_flow(Flow::Single);
+    assert_eq!(draft.order(&cx, Vec::new()).services.as_deref(), Some(&services()));
+    assert!(draft.can_start(&cx), "{:?}", draft.messages(&cx));
+    assert!(draft.chain(&cx).unwrap().contains("Codex"));
+    draft.set_services(Some(OrderServices {
+        uses: Vec::new(),
+        ..services()
+    }));
+    assert!(draft.services().is_none(), "nothing chosen is no choice");
+}
+
+#[test]
+fn a_draft_from_an_issue_gets_no_services_even_where_a_client_leaves_the_issue_out() {
+    let cx = context(Readiness::Ready);
+    let origin = IssueOrigin::freeze("https://x/issues/4", 4, Some("octo"), "Text.");
+    let kept = Draft::prefilled("d-9", 1, &Prefill::new("Bug", origin));
+    let mut sent = Draft::new("d-9", 1);
+    sent.set_texts("Bug", "Text.");
+    sent.set_flow(Flow::Single);
+    sent.set_services(Some(services()));
+    assert!(sent.can_start(&cx));
+    let sent = sent.with_origin_of(Some(&kept)).released(Some("maya"), 9);
+    assert_eq!(sent.issue(), Some(4));
+    assert!(!sent.can_start(&cx), "not even once it is released");
+}
