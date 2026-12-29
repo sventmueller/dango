@@ -187,6 +187,11 @@ mod tests {
     }
 
     #[test]
+    fn every_folder_of_the_checkout_is_named_after_a_protocol() {
+        folders(&crate::root().join(HOME)).unwrap();
+    }
+
+    #[test]
     fn a_released_folder_never_changes_and_the_newest_one_may() {
         let dir = std::env::temp_dir().join(format!("xtask-released-{}", std::process::id()));
         let home = dir.join(HOME);

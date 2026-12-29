@@ -2,7 +2,7 @@
 
 use ide_wire::capability::CENTRAL;
 
-use super::Tie;
+use crate::added::Tie;
 
 pub(super) const ADDED: &[(&str, &str, Tie)] = &[
     ("Work", "private", Tie::Skippable),

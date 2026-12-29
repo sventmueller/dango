@@ -2,7 +2,7 @@
 
 use ide_wire::capability::SERVERS;
 
-use super::Tie;
+use crate::added::Tie;
 
 pub(super) const ADDED: &[(&str, &str, Tie)] = &[
     ("enum Call", "central", Tie::Guarded(SERVERS)),

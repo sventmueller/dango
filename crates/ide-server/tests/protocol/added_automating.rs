@@ -1,7 +1,7 @@
 //! Work with connected services, which is of a kind an older side leaves alone; only a server that has it is asked for a
 //! trial or gets an agreement.
 
-use super::Tie;
+use crate::added::Tie;
 
 pub(super) const ADDED: &[(&str, &str, Tie)] = &[
     ("Connected", "agent", Tie::Skippable),

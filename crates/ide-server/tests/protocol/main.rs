@@ -25,6 +25,9 @@
 #![expect(clippy::unwrap_used, reason = "test helpers, which allow-unwrap-in-tests misses")]
 
 mod added;
+mod added_assisting;
+mod added_automating;
+mod added_moving;
 mod entries;
 mod enums;
 mod foreign;

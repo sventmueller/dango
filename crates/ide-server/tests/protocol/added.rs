@@ -1,10 +1,8 @@
 //! What joined the messages after the first released folder, and why a peer of a release without it is not harmed.
 
-mod assisting;
-mod automating;
-mod moving;
-
 use ide_wire::capability::{ACCOUNTS, AUTOMATIONS, CENTRAL, CI, CONNECTORS, MAC_SOURCES, SERVERS, TOOLS};
+
+use crate::{added_assisting, added_automating, added_moving};
 
 /// Why a field or variant may be sent although a released peer does not know it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -17,7 +15,13 @@ pub(crate) enum Tie {
 
 /// All that joined.
 pub(crate) fn added() -> Vec<(&'static str, &'static str, Tie)> {
-    [ADDED, assisting::ADDED, automating::ADDED, moving::ADDED].concat()
+    [
+        ADDED,
+        added_assisting::ADDED,
+        added_automating::ADDED,
+        added_moving::ADDED,
+    ]
+    .concat()
 }
 
 /// Each new field or variant by its type and its name as `shape.json` has them, and each further type of a field's values
