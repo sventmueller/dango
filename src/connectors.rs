@@ -140,6 +140,7 @@ fn found(store: &dyn McpStore) -> Vec<Found> {
     let mut found: Vec<Found> = own.iter().filter_map(found::of_acp).collect();
     found.extend(found::of_claude(&read(home.join(".claude.json"))));
     found.extend(found::of_codex(&read(codex.join("config.toml"))));
+    found.retain(|found| !found.runs(ide_mcp::PROGRAM));
     found
 }
 

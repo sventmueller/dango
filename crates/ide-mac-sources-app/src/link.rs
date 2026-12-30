@@ -3,12 +3,11 @@
 //! also looks at the process behind it.
 
 use std::ffi::{CStr, CString, c_char, c_int, c_void};
-use std::sync::Arc;
-use std::sync::mpsc;
+use std::sync::{Arc, Mutex, mpsc};
 use std::time::Duration;
 
 use block2::{Block, RcBlock};
-
+use ide_core::LockRepairing;
 use ide_mac_sources::Helper;
 use ide_mac_sources::wire::{Answer, Refused, Reply, Request};
 
@@ -45,6 +44,7 @@ unsafe extern "C" {
     fn xpc_release(object: Object);
     static _xpc_type_dictionary: u8;
     static _xpc_type_connection: u8;
+    static _xpc_error_connection_invalid: u8;
 }
 
 const LISTENER: u64 = 1;
@@ -69,6 +69,11 @@ impl Held {
     fn is(&self, kind: *const c_void) -> bool {
         // SAFETY: An object this value holds a reference to may be asked for its type.
         unsafe { xpc_get_type(self.0) == kind }
+    }
+
+    /// Whether it says that its connection never works again and its message reached nobody.
+    fn is_invalid(&self) -> bool {
+        self.0.cast_const() == (&raw const _xpc_error_connection_invalid).cast()
     }
 
     fn is_dictionary(&self) -> bool {
@@ -124,55 +129,91 @@ const PATIENCE: Duration = Duration::from_mins(2);
 
 /// The reading program, as the server reaches it.
 pub struct Program {
-    connection: Held,
+    connect: Box<dyn Fn() -> Option<Connection> + Send + Sync>,
+    connection: Mutex<Option<Arc<Connection>>>,
 }
 
 impl Program {
     /// The program launchd starts for `service`, if it is signed as `requirement`.
     pub fn at(service: &str, requirement: &str) -> Option<Program> {
-        let name = CString::new(service).ok()?;
-        // SAFETY: A name that ends with a NUL; without a queue libxpc uses one of its own.
-        let connection =
-            Held::of(unsafe { xpc_connection_create_mach_service(name.as_ptr(), std::ptr::null_mut(), 0) })?;
-        demand(&connection, requirement).then(|| Program::over(connection))
+        let (name, requirement) = (CString::new(service).ok()?, requirement.to_owned());
+        Some(Program::over(move || {
+            // SAFETY: A name that ends with a NUL; without a queue libxpc uses one of its own.
+            let connection = unsafe { xpc_connection_create_mach_service(name.as_ptr(), std::ptr::null_mut(), 0) };
+            let connection = Held::of(connection)?;
+            demand(&connection, &requirement).then(|| Connection::over(connection))
+        }))
     }
 
-    fn over(connection: Held) -> Program {
-        // An interrupted connection starts the program again with the next message, so there is nothing to do about it.
+    fn over(connect: impl Fn() -> Option<Connection> + Send + Sync + 'static) -> Program {
+        Program {
+            connect: Box::new(connect),
+            connection: Mutex::default(),
+        }
+    }
+
+    /// The connection in use, made anew in place of `worn`.
+    fn connection(&self, worn: Option<&Arc<Connection>>) -> Option<Arc<Connection>> {
+        let mut connection = self.connection.lock_repairing("the reading program", |_| {});
+        let is_worn = |used: &Arc<Connection>| worn.is_some_and(|worn| Arc::ptr_eq(used, worn));
+        if connection.as_ref().is_none_or(is_worn) {
+            *connection = (self.connect)().map(Arc::new);
+        }
+        connection.clone()
+    }
+}
+
+/// A connection to the program, cancelled when it is dropped.
+struct Connection(Held);
+
+impl Connection {
+    fn over(connection: Held) -> Connection {
+        // An interrupted connection starts the program again with the next message, and an invalid one shows in the
+        // reply, so there is nothing to do about either here.
         let ignore = RcBlock::new(|_: Object| {});
         // SAFETY: A connection not resumed yet; libxpc copies the handler.
         unsafe {
             xpc_connection_set_event_handler(connection.0, &ignore);
             xpc_connection_resume(connection.0);
         }
-        Program { connection }
+        Connection(connection)
+    }
+
+    /// What comes back for `bytes`, an error of libxpc's included; none where nothing comes in time.
+    fn ask(&self, bytes: &[u8]) -> Option<Held> {
+        // SAFETY: An empty dictionary, so there are no keys and values to read.
+        let message = Held::of(unsafe { xpc_dictionary_create(std::ptr::null(), std::ptr::null(), 0) })?;
+        message.say(bytes);
+        let (answered, answer) = mpsc::channel();
+        let take = RcBlock::new(move |reply: Object| {
+            guarded(|| {
+                // Whoever asked may have given up.
+                drop(answered.send(retained(reply)));
+            });
+        });
+        // SAFETY: A resumed connection and a dictionary; libxpc copies the handler and calls it once.
+        unsafe { xpc_connection_send_message_with_reply(self.0.0, message.0, std::ptr::null_mut(), &take) };
+        answer.recv_timeout(PATIENCE).ok().flatten()
     }
 }
 
-impl Drop for Program {
+impl Drop for Connection {
     fn drop(&mut self) {
         // SAFETY: A resumed connection, cancelled once.
-        unsafe { xpc_connection_cancel(self.connection.0) };
+        unsafe { xpc_connection_cancel(self.0.0) };
     }
 }
 
 impl Helper for Program {
     fn ask(&self, request: &Request) -> Result<Answer, Refused> {
         let bytes = serde_json::to_vec(request).map_err(|error| Refused::Failed { why: error.to_string() })?;
-        // SAFETY: An empty dictionary, so there are no keys and values to read.
-        let message =
-            Held::of(unsafe { xpc_dictionary_create(std::ptr::null(), std::ptr::null(), 0) }).ok_or(Refused::Away)?;
-        message.say(&bytes);
-        let (answered, answer) = mpsc::channel();
-        let take = RcBlock::new(move |reply: Object| {
-            guarded(|| {
-                // Whoever asked may have given up.
-                drop(answered.send(retained(reply).and_then(|reply| reply.said())));
-            });
-        });
-        // SAFETY: A resumed connection and a dictionary; libxpc copies the handler and calls it once.
-        unsafe { xpc_connection_send_message_with_reply(self.connection.0, message.0, std::ptr::null_mut(), &take) };
-        let said = answer.recv_timeout(PATIENCE).ok().flatten().ok_or(Refused::Away)?;
+        let connection = self.connection(None).ok_or(Refused::Away)?;
+        let mut reply = connection.ask(&bytes);
+        // One made before the user switched the program on stays invalid, though launchd knows the service by now.
+        if reply.as_ref().is_some_and(Held::is_invalid) {
+            reply = self.connection(Some(&connection)).ok_or(Refused::Away)?.ask(&bytes);
+        }
+        let said = reply.and_then(|reply| reply.said()).ok_or(Refused::Away)?;
         match serde_json::from_slice(&said) {
             Ok(Reply::Ok(answer)) => Ok(answer),
             Ok(Reply::Err(refused)) => Err(refused),
@@ -212,14 +253,20 @@ impl Listening {
 
     /// The other end of an unnamed service; `requirement` is what it asks of this one.
     #[cfg(test)]
-    pub fn program(&self, requirement: Option<&str>) -> Option<Program> {
+    fn connect(&self, requirement: Option<&str>) -> Option<Connection> {
         // SAFETY: The listener is a connection, of which an endpoint may be made, and of that a connection.
         let connection = unsafe {
             let endpoint = Held::of(xpc_endpoint_create(self.listener.0))?;
             Held::of(xpc_connection_create_from_endpoint(endpoint.0))?
         };
         let demanded = requirement.is_none_or(|requirement| demand(&connection, requirement));
-        demanded.then(|| Program::over(connection))
+        demanded.then(|| Connection::over(connection))
+    }
+
+    #[cfg(test)]
+    pub fn program(self: &Arc<Self>, requirement: Option<&str>) -> Program {
+        let (listening, requirement) = (self.clone(), requirement.map(str::to_owned));
+        Program::over(move || listening.connect(requirement.as_deref()))
     }
 
     fn over(listener: Held, service: Service) -> Listening {
@@ -309,6 +356,8 @@ fn guarded(run: impl FnOnce()) {
 
 #[cfg(test)]
 mod tests {
+    use std::sync::atomic::{AtomicBool, Ordering};
+
     use super::*;
 
     /// Answers every request with nothing done.
@@ -320,36 +369,52 @@ mod tests {
         }
     }
 
-    fn listening(requirement: &str, may: bool) -> Listening {
-        Listening::unnamed(Service {
+    fn listening(requirement: &str, may: bool) -> Arc<Listening> {
+        let service = Service {
             requirement: requirement.into(),
             may: Box::new(move |pid| may && pid == std::process::id()),
             helper: Arc::new(Willing),
-        })
-        .unwrap()
+        };
+        Arc::new(Listening::unnamed(service).unwrap())
     }
 
     #[test]
     fn a_process_that_may_ask_is_answered_and_another_is_refused() {
         let open = listening("", true);
-        assert_eq!(open.program(None).unwrap().ask(&Request::State {}), Ok(Answer::Done {}));
+        assert_eq!(open.program(None).ask(&Request::State {}), Ok(Answer::Done {}));
         let shut = listening("", false);
-        assert_eq!(
-            shut.program(None).unwrap().ask(&Request::State {}),
-            Err(Refused::Caller)
-        );
+        assert_eq!(shut.program(None).ask(&Request::State {}), Err(Refused::Caller));
     }
 
     #[test]
     fn a_program_signed_otherwise_gets_no_answer() {
         let shut = listening(&ide_mac_sources::signed::server(""), true);
-        assert_eq!(shut.program(None).unwrap().ask(&Request::State {}), Err(Refused::Away));
+        assert_eq!(shut.program(None).ask(&Request::State {}), Err(Refused::Away));
     }
 
     #[test]
     fn a_reading_program_signed_otherwise_is_not_asked() {
         let open = listening("", true);
-        let program = open.program(Some(&ide_mac_sources::signed::sources(""))).unwrap();
+        let program = open.program(Some(&ide_mac_sources::signed::sources("")));
         assert_eq!(program.ask(&Request::State {}), Err(Refused::Away));
+    }
+
+    #[test]
+    fn a_program_switched_on_after_the_first_question_answers_the_next() {
+        let open = listening("", true);
+        let is_on = Arc::new(AtomicBool::new(false));
+        let (listening, on) = (open.clone(), is_on.clone());
+        let program = Program::over(move || {
+            if on.load(Ordering::Acquire) {
+                return listening.connect(None);
+            }
+            // SAFETY: A name that ends with a NUL and that no service has.
+            let unknown =
+                unsafe { xpc_connection_create_mach_service(c"app.unknown".as_ptr(), std::ptr::null_mut(), 0) };
+            Held::of(unknown).map(Connection::over)
+        });
+        assert_eq!(program.ask(&Request::State {}), Err(Refused::Away));
+        is_on.store(true, Ordering::Release);
+        assert_eq!(program.ask(&Request::State {}), Ok(Answer::Done {}));
     }
 }
