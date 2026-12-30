@@ -3,20 +3,10 @@
 use ide_core::explain::Explained;
 use ide_mac_sources::draft::MessageDraft;
 use ide_mac_sources::settings::{Call, MacSources};
+use ide_ui_settings::Setup;
 
 /// Hears how the sources stand now, or why that is not known.
 pub type Then = Box<dyn FnOnce(Result<MacSources, Explained>)>;
-
-/// How the program that reads the sources stands to macOS.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Setup {
-    /// This build has none in its bundle.
-    Missing,
-    Off,
-    /// The user does not let it run in the background.
-    NeedsApproval,
-    On,
-}
 
 /// A page of System Settings.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

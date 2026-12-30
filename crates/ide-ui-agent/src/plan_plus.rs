@@ -13,9 +13,9 @@ pub(crate) use ide_ui_agent_model::plan_plus::{PLAN, PLAN_PLUS, active, wire};
 /// The mode the session goes on in after the user approved a plan made in Plan+.
 const AFTER_PLAN: &str = "bypassPermissions";
 
-/// Whether Plan+ allows `request` without asking.
+/// Whether Plan+ allows `request` without asking. What the app itself asks is the user's to answer in every mode.
 fn allows(request: &PermissionRequest) -> bool {
-    !request.default_to_no && super::cards::request::always_asks(request).is_none()
+    !request.is_of_app() && !request.default_to_no && super::cards::request::always_asks(request).is_none()
 }
 
 impl PlanPlus {
@@ -111,6 +111,10 @@ mod tests {
         assert!(!allows(&request("git push --force")));
         assert!(!allows(&PermissionRequest {
             default_to_no: true,
+            ..request("ls")
+        }));
+        assert!(!allows(&PermissionRequest {
+            request_id: format!("{}1", ide_thread::APP_REQUEST),
             ..request("ls")
         }));
     }

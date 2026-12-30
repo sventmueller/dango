@@ -30,12 +30,27 @@ pub const NEWEST_CHECKED: Version = Version {
 pub enum Feature {
     /// `approvalsReviewer` on `thread/start` and `thread/resume`, which keeps approvals with the user.
     ApprovalsReviewer,
+    /// Named permission profiles that bar the reading of a folder, by `permissions` on threads and turns.
+    PermissionProfiles,
 }
 
-pub const FEATURES: &[Since<Feature>] = &[Since {
-    feature: Feature::ApprovalsReviewer,
-    release: TESTED,
-}];
+/// The release the bounds of [`Feature::PermissionProfiles`] were measured with.
+pub(crate) const PROFILES: Version = Version {
+    major: 0,
+    minor: 180,
+    patch: 0,
+};
+
+pub const FEATURES: &[Since<Feature>] = &[
+    Since {
+        feature: Feature::ApprovalsReviewer,
+        release: TESTED,
+    },
+    Since {
+        feature: Feature::PermissionProfiles,
+        release: PROFILES,
+    },
+];
 
 pub fn offers(feature: Feature, found: Version) -> bool {
     ide_agent_core::version::offers(FEATURES, &feature, found)

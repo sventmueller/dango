@@ -66,6 +66,7 @@ pub(super) fn of(mtm: MainThreadMarker, page: &CentralPage, shown: &Shown, purpo
         }
     }
     views.extend(operator(mtm, page, shown, purpose));
+    views.extend(subscriptions(mtm, page, shown));
     views.extend(projects(mtm, page, settings));
     if let Some(sources) = &shown.sources {
         views.extend(services(mtm, page, sources));
@@ -98,9 +99,9 @@ fn operator(mtm: MainThreadMarker, page: &CentralPage, shown: &Shown, purpose: P
         let row = Row::new(mtm, t("Kein Modell eingerichtet"), &set_up).detail(
             mtm,
             if host().server_name().is_some() {
-                t("Die Zentrale braucht ein Modell, das auf ihrem Server eingerichtet ist.")
+                t("Die Zentrale braucht ein Abo oder ein Modell, das auf ihrem Server eingerichtet ist.")
             } else {
-                t("Die Zentrale braucht ein Modell des Servers. Auch eines, das nur auf diesem Mac läuft, genügt.")
+                t("Die Zentrale braucht ein Abo oder ein Modell des Servers. Auch eines, das nur auf diesem Mac läuft, genügt.")
             },
         );
         views.push(form::grid(mtm, &[row]));
@@ -140,6 +141,41 @@ fn operator(mtm: MainThreadMarker, page: &CentralPage, shown: &Shown, purpose: P
     if !refused.is_empty() {
         views.push(form::note(mtm, &refused.join("\n")));
     }
+    views
+}
+
+/// The subscriptions its agents are signed in to, apart from those of the threads.
+fn subscriptions(mtm: MainThreadMarker, page: &CentralPage, shown: &Shown) -> Views {
+    let agents = shown
+        .operators
+        .iter()
+        .flat_map(|operators| operators.agents.iter().enumerate());
+    let rows: Vec<Row> = agents
+        .filter_map(|(place, agent)| {
+            let signed_in = agent.subscription?;
+            let (title, state, action) = if signed_in {
+                (t("Abmelden …"), t("Angemeldet"), sel!(ideCentralSignOut:))
+            } else {
+                (t("Anmelden …"), t("Nicht angemeldet"), sel!(ideCentralSignIn:))
+            };
+            let button = button(mtm, page, title, action);
+            button.setTag(place.cast_signed());
+            button.setEnabled(signed_in || agent.refused.is_none());
+            set_label(&button, Some(&tf("{}: {}", &[&agent.name, title])));
+            Some(Row::new(mtm, &agent.name, &button).detail(mtm, state))
+        })
+        .collect();
+    if rows.is_empty() {
+        return Vec::new();
+    }
+    let mut views = form::section(
+        mtm,
+        t("Abos"),
+        t(
+            "Damit antwortet die Zentrale ohne API-Schlüssel und verbraucht die Limits deines Abos. Du meldest dich dafür einmal eigens im Terminal an; deine Threads behalten ihre Anmeldung.",
+        ),
+    );
+    views.push(form::grid(mtm, &rows));
     views
 }
 

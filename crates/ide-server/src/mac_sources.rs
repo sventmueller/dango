@@ -14,7 +14,7 @@ use ide_mac_sources::settings::{Call, Event, MacSources as Shown};
 use ide_mac_sources::wire::{Answer, Basis, By, Change, MessageApp, Query, Refused, Request, Source};
 use ide_mac_sources::words::Card;
 use ide_wire::capability::MAC_SOURCES;
-use ide_wire::{Content, Event as Told, Refusal, refusal};
+use ide_wire::{Content, Refusal, refusal};
 use serde_json::Value;
 use splat_i18n::t;
 
@@ -24,12 +24,17 @@ use crate::mac_sources_book::MacSources;
 /// Lets the central workspace read through `helper`. A server somebody started for another folder is signed the same,
 /// so it leaves the sources alone by itself; the program refuses it as well.
 pub(crate) fn start(hub: &Hub, file: &std::path::Path, helper: Arc<dyn Helper>) {
+    if let Some(secrets) = secrets_of_the_one(file) {
+        hub.mac_sources().keep(helper, secrets);
+    }
+}
+
+/// Where the user's one server, whose state is in `file`, keeps what is secret; none for one of another folder.
+pub(crate) fn secrets_of_the_one(file: &std::path::Path) -> Option<Arc<dyn ide_secrets::SecretStore>> {
     let folder = file.with_file_name("connectors");
     let is_fixed = std::env::var_os(crate::HOME_VAR).is_none()
         && ide_core::shell_env::account_home().is_some_and(|home| crate::connectors::is_fixed(&folder, &home));
-    if is_fixed {
-        hub.mac_sources().keep(helper, crate::connectors::secrets(&folder));
-    }
+    is_fixed.then(|| crate::connectors::secrets(&folder))
 }
 
 /// Who wants to read, as the server knows it and never as the caller says.
@@ -194,17 +199,9 @@ pub(crate) fn draft(
 
 /// Tells the user's own app that the drafts changed.
 fn tell(hub: &Hub) {
-    let event = match Content::of(&Event::MacSourcesChanged {}) {
-        Ok(event) => event,
-        Err(error) => return ide_core::diag::report("telling of a draft", error),
-    };
-    for (id, client) in hub.connected().with_windows_by_id() {
-        if client.can(MAC_SOURCES) && crate::tools::reaches_central(hub, id) {
-            client.send_event(Told::Addon {
-                addon: MAC_SOURCES.to_owned(),
-                event: event.clone(),
-            });
-        }
+    match Content::of(&Event::MacSourcesChanged {}) {
+        Ok(event) => crate::own_app::tell(hub, MAC_SOURCES, &event),
+        Err(error) => ide_core::diag::report("telling of a draft", error),
     }
 }
 

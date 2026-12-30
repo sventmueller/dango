@@ -7,7 +7,7 @@ use std::time::Duration;
 
 use ide_agent::{Block, Cancel, Delta, Message, Provider, Request, Role, Stop, ToolSpec};
 use ide_central::tools::{self as offered};
-use ide_central::wire::{OfferedModel, Operator, OperatorChoice, Operators, Spent};
+use ide_central::wire::{OfferedModel, Operator, OperatorChoice, Operators, SignInLine, Spent};
 use ide_server_cloud::catalogue;
 use ide_wire::{Refusal, refusal};
 use splat_i18n::{t, tf};
@@ -17,7 +17,9 @@ use crate::hub::Hub;
 use crate::limited::agents::{self, Agent, NotDone, SignIn, Works};
 use crate::limited::exit::Allowance;
 use crate::limited::leftovers;
+use crate::limited::logins::{self, Logins};
 use crate::limited::offers;
+use crate::limited::reader::{self, Digest, NotRead};
 use crate::limited::toolbox::Toolbox;
 use crate::models::{Access, NoModel};
 use crate::programs::{NotOffered, Programs};
@@ -40,10 +42,16 @@ pub(super) enum Engine {
     Foreign {
         agent: Agent,
         program: PathBuf,
-        access: Access,
+        from: From,
         /// What stays out of its reach.
         hides: Vec<PathBuf>,
     },
+}
+
+/// Where a coding agent has its model from.
+pub(super) enum From {
+    Model(Access),
+    Subscription(logins::Chosen),
 }
 
 /// What the model is told.
@@ -76,7 +84,7 @@ pub(super) fn name(operator: &Operator) -> String {
 pub(super) fn offered(hub: &Hub) -> Result<Operators, Refusal> {
     let chosen = kept::with(hub, |kept| Ok(kept.sources.chosen().operator.clone()))?;
     let models = hub.connectors().models.get().map(crate::models::Models::listed);
-    let models: Vec<OfferedModel> = (models.unwrap_or_default().into_iter())
+    let mut models: Vec<OfferedModel> = (models.unwrap_or_default().into_iter())
         .map(|model| OfferedModel {
             id: model.endpoint.id,
             name: model.endpoint.name,
@@ -88,14 +96,23 @@ pub(super) fn offered(hub: &Hub) -> Result<Operators, Refusal> {
         name: own_name(),
         refused: None,
         models: models.iter().map(|model| model.id.clone()).collect(),
+        subscription: None,
     };
-    let others = offers::agents(hub).into_iter().map(|agent| OperatorChoice {
-        id: agent.id,
-        name: agent.name,
-        refused: agent.refused,
-        models: agent.models,
-    });
-    let agents: Vec<OperatorChoice> = std::iter::once(own).chain(others).collect();
+    let logins = kept_logins(hub);
+    let mut agents = vec![own];
+    for agent in offers::agents(hub) {
+        let known = Agent::of(&agent.id);
+        let plan = known.and_then(|known| Some(plan_models(logins.as_ref()?, known)));
+        let plan = plan.unwrap_or_default();
+        agents.push(OperatorChoice {
+            id: agent.id,
+            name: agent.name,
+            refused: agent.refused,
+            models: plan.iter().map(|model| model.id.clone()).chain(agent.models).collect(),
+            subscription: known.map(|known| logins.as_ref().is_some_and(|logins| logins.has(known))),
+        });
+        models.extend(plan);
+    }
     let suggested = if chosen.is_none() {
         suggested(hub, &agents)
     } else {
@@ -107,6 +124,52 @@ pub(super) fn offered(hub: &Hub) -> Result<Operators, Refusal> {
         agents,
         models,
     })
+}
+
+/// The subscription of `agent` as models to choose from.
+fn plan_models(logins: &Logins, agent: Agent) -> Vec<OfferedModel> {
+    let plan = match agent {
+        Agent::Claude => t("Claude-Abo"),
+        Agent::Codex | Agent::OpenCode => t("ChatGPT-Abo"),
+    };
+    let models = logins.models(agent).into_iter();
+    models
+        .map(|(id, model)| OfferedModel {
+            id,
+            name: plan.to_owned(),
+            model,
+        })
+        .collect()
+}
+
+/// The line that signs the agent `id` in, once its program is there.
+pub(super) fn sign_in(hub: &Hub, id: &str) -> Result<SignInLine, Refusal> {
+    let (agent, logins) = subscriber(hub, id)?;
+    // One that runs already began before anything kept it out of the folder.
+    if !logins.root().exists() {
+        crate::connectors::no_order_runs(hub, false)?;
+        logins.begin().map_err(refused)?;
+    }
+    let program = hub.connectors().agents.program(agent).map_err(refused)?;
+    let line = logins.line(agent, &program).map_err(refused)?;
+    Ok(SignInLine { line })
+}
+
+/// Forgets the subscription of the agent `id`; a choice that named it stays and says so.
+pub(super) fn sign_out(hub: &Hub, id: &str) -> Result<(), Refusal> {
+    let (agent, logins) = subscriber(hub, id)?;
+    logins.forget(agent).map_err(refused)
+}
+
+/// The subscriptions the central agent can work with.
+fn kept_logins(hub: &Hub) -> Option<Logins> {
+    hub.connectors().folder.get().map(|folder| Logins::beside(folder))
+}
+
+fn subscriber(hub: &Hub, id: &str) -> Result<(Agent, Logins), Refusal> {
+    let agent = Agent::of(id).ok_or_else(|| refused(t("Diesen Agenten kennt der Server nicht.")))?;
+    let logins = kept_logins(hub).ok_or_else(|| refused(NoModel::Gone))?;
+    Ok((agent, logins))
 }
 
 /// The agent the user worked with last, where it can be the operator.
@@ -151,6 +214,21 @@ fn engine_with(
     operator: &Operator,
     program: impl FnOnce(&Programs, Agent) -> Result<PathBuf, NotOffered>,
 ) -> Result<Engine, Refusal> {
+    let hides = || -> Vec<PathBuf> {
+        let folder = hub.connectors().folder.get().cloned().into_iter();
+        folder.chain(hub.central().all_sealed()).collect()
+    };
+    if crate::models::is_subscription(&operator.model) {
+        let (agent, logins) = subscriber(hub, &operator.agent)?;
+        let chosen = logins.chosen(agent, &operator.model);
+        let chosen = chosen.ok_or_else(|| refused(tf("{} ist nicht mit einem Abo angemeldet.", &[agent.name()])))?;
+        return Ok(Engine::Foreign {
+            agent,
+            program: program(&hub.connectors().agents, agent).map_err(refused)?,
+            from: From::Subscription(chosen),
+            hides: hides(),
+        });
+    }
     let models = hub.connectors().models.get();
     let models = models.ok_or_else(|| refused(NoModel::Gone))?;
     let Some(agent) = Agent::of(&operator.agent) else {
@@ -158,13 +236,12 @@ fn engine_with(
         return Ok(Engine::Own(provider, model));
     };
     let access = models.access(&operator.model).map_err(refused)?;
-    agent.dialect(&SignIn::Model(access)).map_err(refused)?;
-    let hides = hub.connectors().folder.get().cloned().into_iter();
+    agent.dialect(&access).map_err(refused)?;
     Ok(Engine::Foreign {
         agent,
         program: program(&hub.connectors().agents, agent).map_err(refused)?,
-        access: models.access(&operator.model).map_err(refused)?,
-        hides: hides.chain(hub.central().all_sealed()).collect(),
+        from: From::Model(access),
+        hides: hides(),
     })
 }
 
@@ -183,41 +260,79 @@ impl Engine {
             Engine::Foreign {
                 agent,
                 program,
-                access,
+                from,
                 hides,
             } => {
                 let works = Works {
                     writes: Vec::new(),
                     reads: Vec::new(),
                     env: Vec::new(),
-                    tools: tools.unwrap_or_else(|| Arc::new(NoTools)),
+                    tools,
                     bare: true,
                     spent: Box::new(|_| {}),
                 };
-                foreign((agent, program, access), told, (hides, works), cancel, hears)
+                foreign((agent, program, from), told, (hides, works), cancel, hears)
             }
         }
     }
 }
 
-struct NoTools;
+/// Hears an answer to its end.
+#[derive(Default)]
+pub(super) struct Words(pub(super) String);
 
-impl Toolbox for NoTools {
-    fn names(&self) -> Vec<&'static str> {
-        Vec::new()
+impl Hears for Words {
+    fn more(&mut self, text: &str) {
+        self.0.push_str(text);
     }
 
-    fn known(&self) -> &str {
-        ""
+    fn ended(&mut self, _: Spent) -> Result<(), Halt> {
+        Ok(())
+    }
+}
+
+/// What sums up the entries strangers may have written, one at a time and without a tool.
+pub(super) enum Reads<'a> {
+    Model(Provider, String),
+    Subscription(&'a Hub, &'a Operator),
+}
+
+impl<'a> Reads<'a> {
+    pub(super) fn of(hub: &'a Hub, operator: &'a Operator) -> Result<Reads<'a>, Refusal> {
+        if crate::models::is_subscription(&operator.model) {
+            return Ok(Reads::Subscription(hub, operator));
+        }
+        let models = hub.connectors().models.get();
+        let models = models.ok_or_else(|| refused(t("Auf dem Server ist kein Modell eingerichtet.")))?;
+        let (provider, model) = models.provider(&operator.model).map_err(refused)?;
+        Ok(Reads::Model(provider, model))
     }
 
-    fn listed(&self) -> Vec<serde_json::Value> {
-        Vec::new()
+    pub(super) fn read(&self, entry: (&str, &str), cancel: &Cancel) -> Result<Digest, Unread> {
+        match self {
+            Reads::Model(provider, model) => reader::read(provider, model, entry, cancel).map_err(|why| match why {
+                NotRead::Form => Unread::Form,
+                NotRead::Cancelled => Unread::Halt(Halt::Stopped),
+                NotRead::Model(error) => Unread::Halt(Halt::Failed(NoModel::Unasked(error).to_string())),
+            }),
+            Reads::Subscription(hub, operator) => {
+                let engine = engine_waiting(hub, operator, cancel);
+                let engine = engine.map_err(|why| Unread::Halt(Halt::Failed(why.reason)))?;
+                let (system, talk) = reader::asked(entry);
+                let mut words = Words::default();
+                let told = Told { system, talk };
+                engine.ask(&told, None, cancel, &mut words).map_err(Unread::Halt)?;
+                reader::digest(&words.0).map_err(|_| Unread::Form)
+            }
+        }
     }
+}
 
-    fn call(&self, name: &str, _: &serde_json::Value) -> ide_mcp::link::Outcome {
-        ide_mcp::link::Outcome::failed(format!("There is no tool `{name}`."))
-    }
+/// Why an entry was not summed up.
+pub(super) enum Unread {
+    /// The answer was no summary, as after the model followed the entry.
+    Form,
+    Halt(Halt),
 }
 
 fn own(
@@ -306,12 +421,20 @@ fn results(message: &Message, tools: &dyn Toolbox, cancel: &Cancel, left: &mut u
 
 /// One answer of a coding agent in a hull of its own, whose folders are gone once it is there.
 fn foreign(
-    (agent, program, access): (Agent, PathBuf, Access),
+    (agent, program, from): (Agent, PathBuf, From),
     told: &Told,
     (hides, works): (Vec<PathBuf>, Works),
     cancel: &Cancel,
     hears: &mut dyn Hears,
 ) -> Result<(), Halt> {
+    let sign_in = match from {
+        From::Model(access) => SignIn::Model(access),
+        From::Subscription(chosen) => match chosen.taken(cancel) {
+            Ok(login) => SignIn::Subscription(login),
+            Err(_) if cancel.is_cancelled() => return Err(Halt::Stopped),
+            Err(error) => return Err(Halt::Failed(error.to_string())),
+        },
+    };
     let empty = leftovers::folder().map_err(|error| Halt::Failed(error.to_string()))?;
     // What was read may hold anything, and no agent takes a zero byte.
     let prompt = format!("{}\n\n{}", told.system, told.talk).replace('\0', " ");
@@ -320,7 +443,7 @@ fn foreign(
         program,
         project: empty.path().to_owned(),
         prompt: &prompt,
-        sign_in: SignIn::Model(access),
+        sign_in,
         allowance: ALLOWANCE,
         time: LONGEST,
         hides,

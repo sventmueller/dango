@@ -49,6 +49,7 @@ fn dispatch(command: &str, rest: &[String], endpoint: &Endpoint) -> Result<Optio
         "run" => return run::run(endpoint, rest).map(Some),
         ide_server::inside::JOIN => return Ok(Some(ide_server::inside::join(rest)?)),
         ide_server::inside::TOOLS => return Ok(ide_server::inside::tools(rest).map(|()| None)?),
+        ide_server::logins::COMMAND => return Ok(Some(ide_server::logins::sign_in(rest)?)),
         ide_server::inside::LOOK => return Ok(Some(ide_server::inside::look(rest)?)),
         "close" => run::close(endpoint, rest),
         "serve" => serve(endpoint),

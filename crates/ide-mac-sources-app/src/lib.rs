@@ -6,7 +6,16 @@
 #![cfg(target_os = "macos")]
 
 pub mod apple;
-pub mod caller;
-pub mod hull;
 pub mod link;
 pub mod window;
+
+/// What the program reads below the home folder in its hull.
+pub const READS: &[&str] = &[
+    "Library/Messages",
+    "Library/Group Containers/group.net.whatsapp.WhatsApp.shared",
+    // Apple's interfaces read these inside the program that calls them.
+    "Library/Application Support/AddressBook",
+    "Library/Calendars",
+    "Library/Group Containers/group.com.apple.calendar",
+    "Library/Keychains",
+];

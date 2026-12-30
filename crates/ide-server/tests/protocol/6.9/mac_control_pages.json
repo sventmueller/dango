@@ -1,0 +1,5 @@
+[
+{"on":true,"rights":{"accessibility":true,"screen":false},"allowed":[{"project":"/p","app":"text","name":"text"}],"steps":[{"at":1,"agent":"text","app":"text","what":"looked"},{"at":2,"agent":"text","app":"text","what":"clicked"},{"at":3,"agent":"text","app":"text","what":"typed"},{"at":4,"agent":"text","app":"text","what":"pressed"},{"at":5,"agent":"text","app":"text","what":"scrolled"},{"at":6,"agent":"text","app":"text","what":"dragged"},{"at":7,"agent":"text","app":"text","what":"stopped"},{"at":8,"agent":"text","app":"text","what":"unknown"}]},
+{"on":true,"problem":"text","allowed":[],"steps":[]},
+{"on":false,"allowed":[],"steps":[]}
+]

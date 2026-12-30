@@ -65,6 +65,7 @@ impl Agent {
                 code: true,
                 browser: false,
                 running: true,
+                mac: false,
             },
         };
         place.write(&folder).unwrap();
@@ -228,8 +229,10 @@ fn without_the_app_the_tools_are_listed_and_only_an_order_starts_it() {
     agent.says(&json!({"id": 1, "method": "tools/list"}));
     assert_eq!(
         agent.hears()["result"]["tools"].as_array().unwrap().len(),
-        catalog::all().filter(|tool| tool.group != Group::Browser).count(),
-        "without the group that is switched off"
+        catalog::all()
+            .filter(|tool| !matches!(tool.group, Group::Browser | Group::Mac))
+            .count(),
+        "without the groups that are switched off"
     );
     agent.calls(2, "workspaces");
     assert!(text(&agent.hears()).contains("not running"));

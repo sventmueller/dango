@@ -1,0 +1,4 @@
+[
+{"method":"sign_in_operator","params":{"agent":"claude"}},
+{"method":"sign_out_operator","params":{"agent":"claude"}}
+]

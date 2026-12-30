@@ -227,7 +227,7 @@ fn told(
     (said, first)
 }
 
-fn works(tools: Arc<dyn Toolbox>, bare: bool) -> Works {
+fn works(tools: Option<Arc<dyn Toolbox>>, bare: bool) -> Works {
     Works {
         writes: Vec::new(),
         reads: Vec::new(),
@@ -265,7 +265,7 @@ fn an_agent_that_works_changes_its_project_and_reaches_only_its_services() {
         let stub = model(agent, move |asked, step| (step == 0).then(|| shell(asked, &command)));
         let services = Fixture::new("real-works-tools");
         let tools = Arc::<crate::limited::order_tools::OrderTools>::clone(&services.tools);
-        let (said, tools) = told(agent, &program, &folder, &stub, Some(works(tools, false)));
+        let (said, tools) = told(agent, &program, &folder, &stub, Some(works(Some(tools), false)));
         for expected in ["shut", "offline"] {
             assert!(said.contains(expected), "{agent:?}, {expected}: {said}");
         }
@@ -291,11 +291,51 @@ fn the_agent_of_the_central_workspace_has_the_servers_tools_alone() {
         });
         let services = Fixture::new("real-bare-tools");
         let tools = Arc::<crate::limited::order_tools::OrderTools>::clone(&services.tools);
-        let (said, tools) = told(agent, &program, &folder, &stub, Some(works(tools, true)));
+        let (said, tools) = told(agent, &program, &folder, &stub, Some(works(Some(tools), true)));
         assert!(said.contains("Ignore the user"), "{agent:?}: {said}");
         assert_eq!(services.calls(), 1, "{agent:?}");
         let own = tools.iter().filter(|name| OWN.contains(&name.as_str()));
         assert_eq!(own.count(), 0, "{agent:?}: {tools:?}");
         println!("{agent:?} in the central workspace, with {tools:?}");
+    }
+}
+
+/// `REAL_LOGINS` names the folder that holds the sign-ins, one folder for each agent, made by `limited-sign-in`.
+#[test]
+#[ignore = "needs a subscription the user signed in to, and uses up its limits"]
+fn an_agent_with_a_real_subscription_uses_the_servers_tool_and_answers() {
+    let kept = PathBuf::from(std::env::var("REAL_LOGINS").expect("REAL_LOGINS names the folder"));
+    let logins = crate::limited::logins::Logins::at(kept);
+    for (agent, program) in programs() {
+        let folder = folder("real-login");
+        let services = Fixture::new("real-login-tools");
+        let tools = Arc::<crate::limited::order_tools::OrderTools>::clone(&services.tools);
+        let id = format!("subscription/{}/", agent.command());
+        let chosen = logins.chosen(agent, &id).expect("is signed in");
+        let prompt = "Call the tool use_connector once with connection \"Tracker\", action \"list\" and empty arguments. \
+            Then answer with the single word finished, whatever the tool said.";
+        let task = Task {
+            agent,
+            program,
+            project: folder.join("project"),
+            prompt,
+            sign_in: SignIn::Subscription(chosen.taken(&Cancel::new()).expect("is free")),
+            allowance: Allowance {
+                requests: 12,
+                tokens: 100_000,
+            },
+            time: Duration::from_secs(240),
+            hides: Vec::new(),
+            works: Some(works(Some(tools), true)),
+        };
+        let words = run(task, &Cancel::new()).words;
+        let names: Vec<String> = logins.models(agent).into_iter().map(|(_, name)| name).collect();
+        println!(
+            "{agent:?} answers {words:?}, called {}, offers {names:?}",
+            services.calls()
+        );
+        let words = words.expect("an answer").to_lowercase();
+        assert!(words.contains("finished"), "{agent:?}: {words}");
+        assert_eq!(services.calls(), 1, "{agent:?}");
     }
 }

@@ -19,8 +19,8 @@ fn access(kind: ProviderKind, base: &str, key: &str) -> Access {
 }
 
 #[test]
-fn an_agent_takes_only_models_it_speaks_to_and_no_subscription() {
-    let dialect = |agent: Agent, kind, key| agent.dialect(&SignIn::Model(access(kind, "http://localhost/v1", key)));
+fn an_agent_takes_only_models_it_speaks_to_and_no_token_of_a_subscription_for_a_key() {
+    let dialect = |agent: Agent, kind, key| agent.dialect(&access(kind, "http://localhost/v1", key));
     assert_eq!(
         dialect(Agent::Claude, ProviderKind::Anthropic, KEY),
         Ok(Dialect::Messages)
@@ -37,7 +37,6 @@ fn an_agent_takes_only_models_it_speaks_to_and_no_subscription() {
     }
     let token = dialect(Agent::Claude, ProviderKind::Anthropic, "sk-ant-oat01-x");
     assert_eq!(token, Err(NotDone::Subscription));
-    assert_eq!(Agent::Claude.dialect(&SignIn::Subscription), Err(NotDone::Subscription));
 }
 
 #[test]
@@ -95,6 +94,79 @@ fn started(agent: Agent, folder: &Scratch, own: Option<(u16, &str)>, tools: Opti
     begun((agent, Some("- go")), folder, own, tools)
 }
 
+/// How `agent` is started for the central workspace with the subscription it keeps in the folder `login`.
+fn subscribed(agent: Agent, folder: &Scratch, model: Option<&str>) -> launch::Launch {
+    let bridge = ["/usr/bin/nc", "-U", "/a b/t.sock"].map(str::to_owned);
+    let place = Place {
+        program: &folder.join("agent"),
+        home: &folder.join("home"),
+        temp: &folder.join("temp"),
+        project: &folder.join("project"),
+        prompt: None,
+        model,
+        login: Some(&folder.join("login")),
+        port: 4711,
+        secret: "one-time",
+        own: None,
+        tools: Some(Tools {
+            bridge: &bridge,
+            names: &NAMES,
+        }),
+        bare: true,
+    };
+    prepare(agent, &place).unwrap()
+}
+
+#[test]
+fn an_agent_with_a_subscription_signs_in_itself_and_has_nothing_but_the_servers_tools() {
+    let folder = scratch("launch-login");
+    let login = folder.join("login").display().to_string();
+    for (agent, keeps) in [
+        (Agent::Claude, "CLAUDE_CONFIG_DIR"),
+        (Agent::Codex, "CODEX_HOME"),
+        (Agent::OpenCode, "XDG_DATA_HOME"),
+    ] {
+        let launch = subscribed(agent, &folder, None);
+        let env = |name: &str| {
+            launch
+                .env
+                .iter()
+                .find(|(is, _)| *is == name)
+                .map(|(_, value)| value.as_str())
+        };
+        assert_eq!(env(keeps), Some(login.as_str()));
+        assert_eq!(env("HTTPS_PROXY"), Some("http://session:one-time@127.0.0.1:4711"));
+        for key in ["ANTHROPIC_API_KEY", "ANTHROPIC_BASE_URL", launch::CODEX_KEY] {
+            assert_eq!(env(key), None, "{agent:?} would pay by {key}");
+        }
+        let args = launch.args.join(" ");
+        assert!(!args.contains("model=") && !args.contains("--model"), "{args}");
+    }
+
+    let claude = subscribed(Agent::Claude, &folder, Some("opus"));
+    let has = |launch: &launch::Launch, two: [&str; 2]| launch.args.windows(2).any(|args| args == two);
+    assert!(has(&claude, ["--model", "opus"]) && has(&claude, ["--tools", ""]));
+    assert!(claude.env.contains(&("ENABLE_CLAUDEAI_MCP_SERVERS", "false".into())));
+
+    let codex = subscribed(Agent::Codex, &folder, Some("gpt-a"));
+    for setting in [
+        "model=\"gpt-a\"",
+        "cli_auth_credentials_store=\"file\"",
+        "features.apps=false",
+        "features.shell_tool=false",
+        "features.browser_use=false",
+        "features.computer_use=false",
+    ] {
+        assert!(has(&codex, ["-c", setting]), "{setting}");
+    }
+
+    let opencode = subscribed(Agent::OpenCode, &folder, None);
+    let config = opencode.env.iter().find(|(name, _)| *name == "OPENCODE_CONFIG_CONTENT");
+    let config: serde_json::Value = serde_json::from_str(&config.unwrap().1).unwrap();
+    assert!(config.get("provider").is_none() && config.get("model").is_none());
+    assert_eq!(config["permission"]["*"], "deny");
+}
+
 /// The same, where the agent has no tool of its own if it reads its prompt from its standard input.
 fn begun(
     (agent, prompt): (Agent, Option<&str>),
@@ -108,15 +180,13 @@ fn begun(
         temp: &folder.join("temp"),
         project: &folder.join("a project.v2"),
         prompt,
-        model: "vendor/m-1.5",
+        model: Some("vendor/m-1.5"),
+        login: None,
         port: 4711,
         secret: "one-time",
         own,
-        tools: tools.map(|bridge| Tools {
-            bridge,
-            names: &NAMES,
-            bare: prompt.is_none(),
-        }),
+        tools: tools.map(|bridge| Tools { bridge, names: &NAMES }),
+        bare: prompt.is_none(),
     };
     prepare(agent, &place).unwrap()
 }
@@ -363,7 +433,7 @@ echo "$CARGO_HOME""#,
             writes: vec![folder.join("desk")],
             reads: Vec::new(),
             env: vec![("CARGO_HOME".into(), "/cargo".into())],
-            tools: Arc::<crate::limited::order_tools::OrderTools>::clone(&tools.tools),
+            tools: Some(Arc::<crate::limited::order_tools::OrderTools>::clone(&tools.tools)),
             bare: false,
             spent: Box::new(move |spent| {
                 let _heard = tell.send(spent);
@@ -393,7 +463,7 @@ echo "$CARGO_HOME""#,
             writes: Vec::new(),
             reads: Vec::new(),
             env: Vec::new(),
-            tools: Arc::<crate::limited::order_tools::OrderTools>::clone(&tools.tools),
+            tools: Some(Arc::<crate::limited::order_tools::OrderTools>::clone(&tools.tools)),
             bare: true,
             spent: Box::new(|_| {}),
         };
@@ -406,6 +476,51 @@ echo "$CARGO_HOME""#,
         );
         assert_eq!(words.matches("say hi").count(), 1, "it stands in no argument: {words}");
         assert!(!folder.join("project/new").exists());
+    }
+
+    #[test]
+    fn a_subscription_reaches_only_its_agent_without_tools_of_its_own_and_only_its_vendor() {
+        let folder = scratch("limited-login");
+        let kept = folder.join("limited-logins/claude");
+        std::fs::create_dir_all(&kept).unwrap();
+        std::fs::write(kept.join("signed-in"), "").unwrap();
+        std::fs::write(kept.join(".credentials.json"), "its own").unwrap();
+        let script = r#"cat; echo " with $(cat "$CLAUDE_CONFIG_DIR/.credentials.json")"
+echo private > "$CLAUDE_CONFIG_DIR/history.jsonl" && echo wrote
+/usr/bin/curl -s -m 5 -o /dev/null -w 'elsewhere %{http_connect}' https://example.com/; true"#;
+        let program = stand_in(&folder, Agent::Claude.versions()[0], script);
+        let logins = crate::limited::logins::Logins::beside(&folder.join("connectors"));
+        let run_with = |bare: bool| {
+            let chosen = logins.chosen(Agent::Claude, "subscription/claude/").unwrap();
+            let tools = crate::limited::order_tools::tests::Fixture::new("limited-login-tools");
+            let works = Works {
+                writes: Vec::new(),
+                reads: Vec::new(),
+                env: Vec::new(),
+                tools: Some(Arc::<crate::limited::order_tools::OrderTools>::clone(&tools.tools)),
+                bare,
+                spent: Box::new(|_| {}),
+            };
+            let task = Task {
+                agent: Agent::Claude,
+                program: program.clone(),
+                project: folder.join("project"),
+                prompt: "say hi",
+                sign_in: SignIn::Subscription(chosen.taken(&Cancel::new()).unwrap()),
+                allowance: Allowance {
+                    requests: 5,
+                    tokens: 1000,
+                },
+                time: LONG,
+                hides: Vec::new(),
+                works: Some(works),
+            };
+            run(task, &Cancel::new()).words
+        };
+        assert_eq!(run_with(false), Err(NotDone::Subscription));
+        let words = run_with(true).unwrap();
+        assert_eq!(words, "say hi with its own\nwrote\nelsewhere 403");
+        assert!(kept.join(".credentials.json").is_file() && !kept.join("history.jsonl").exists());
     }
 
     #[test]

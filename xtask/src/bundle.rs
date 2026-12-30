@@ -8,6 +8,11 @@ use ide_product::{BUNDLE_ID, NAME};
 
 use crate::*;
 
+use control_app::CONTROL;
+use sources_app::SOURCES;
+
+pub(crate) mod control_app;
+pub(crate) mod helper_app;
 pub(crate) mod server_app;
 pub(crate) mod sources_app;
 
@@ -326,11 +331,12 @@ fn lay_out(
     files::create_dir_all(contents.join("MacOS"))?;
     files::create_dir_all(&resources)?;
     files::copy(&programs[0], executable(&app))?;
-    let [.., server, sources] = programs else {
+    let [.., server, sources, control] = programs else {
         return Err("no programs of their own bundles".into());
     };
     server_app::assemble(&app, build, version, server)?;
-    sources_app::assemble(&app, build, version, sources)?;
+    SOURCES.assemble(&app, build, version, sources)?;
+    CONTROL.assemble(&app, build, version, control)?;
     for (service, program) in SERVICES.iter().zip(&programs[1..]) {
         files::create_dir_all(service.executable(&app).parent().ok_or("no MacOS folder")?)?;
         files::copy(program, service.executable(&app))?;
@@ -363,8 +369,8 @@ fn lay_out(
     Ok(app)
 }
 
-/// The programs a bundle carries: the app's, its services', the tool server, the server app's and last the one that
-/// reads the Mac's sources.
+/// The programs a bundle carries: the app's, its services', the tool server, the server app's and last those with
+/// rights of their own.
 pub(crate) fn program_names() -> Vec<&'static str> {
     packaged().map(|(_, name)| name).collect()
 }
@@ -376,7 +382,8 @@ fn packaged() -> impl Iterator<Item = (&'static str, &'static str)> {
         .chain([
             (TOOL_SERVER, TOOL_SERVER),
             (PACKAGE, server_app::PROGRAM),
-            (SOURCES_APP, sources_app::PROGRAM),
+            (SOURCES_APP, SOURCES.program),
+            (CONTROL_APP, CONTROL.program),
         ])
 }
 
@@ -458,8 +465,10 @@ pub(crate) fn sign(
             (updates::framework(app), None),
         ]);
     }
-    let sources = sources_app::bundle(app, build);
+    let sources = SOURCES.bundle(app, build);
     parts.push((sources, Some(sources_app::ready(app, build, cloud)?)));
+    control_app::ready(app, build, cloud.is_some())?;
+    parts.push((CONTROL.bundle(app, build), None));
     let server = server_app::bundle(app, build);
     parts.push((server.clone(), Some(server_app::entitlements(&server, build, cloud)?)));
     parts.push((app.to_path_buf(), Some(own)));
@@ -573,7 +582,7 @@ pub(crate) fn check_processor(sh: &mut dyn Shell, app: &Path, processor: Process
     programs.extend(SERVICES.iter().map(|service| service.executable(app)));
     programs.push(tool_server(app));
     programs.push(server_app::executable(app, Build::Distribution(processor)));
-    programs.push(sources_app::executable(app, Build::Distribution(processor)));
+    programs.extend([&SOURCES, &CONTROL].map(|helper| helper.executable(app, Build::Distribution(processor))));
     if updates::framework(app).exists() {
         programs.extend(updates::sparkle_programs(app));
     }

@@ -2,7 +2,7 @@
 
 use ide_wire::capability::{ACCOUNTS, AUTOMATIONS, CENTRAL, CI, CONNECTORS, MAC_SOURCES, SERVERS, TOOLS};
 
-use crate::{added_assisting, added_automating, added_moving};
+use crate::{added_assisting, added_automating, added_mac, added_moving};
 
 /// Why a field or variant may be sent although a released peer does not know it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -18,6 +18,7 @@ pub(crate) fn added() -> Vec<(&'static str, &'static str, Tie)> {
     [
         ADDED,
         added_assisting::ADDED,
+        added_mac::ADDED,
         added_automating::ADDED,
         added_moving::ADDED,
     ]
@@ -978,4 +979,11 @@ const ADDED: &[(&str, &str, Tie)] = &[
     ("enum Standing", "unknown", Tie::Guarded(MAC_SOURCES)),
     ("enum MessageApp", "imessage", Tie::Guarded(MAC_SOURCES)),
     ("enum MessageApp", "whatsapp", Tie::Guarded(MAC_SOURCES)),
+    // Sent only to a server that says of an agent whether it has a subscription.
+    ("enum Call", "sign_in_operator", Tie::Skippable),
+    ("enum Call", "sign_out_operator", Tie::Skippable),
+    ("sign_in_operator", "agent", Tie::Skippable),
+    ("sign_out_operator", "agent", Tie::Skippable),
+    ("OperatorChoice", "subscription", Tie::Skippable),
+    ("SignInLine", "line", Tie::Skippable),
 ];

@@ -1,8 +1,3 @@
-- Uutta asetuksissa: liittimet. Yhdistä kerran palvelut, kuten GitLab, Linear tai Sentry, postilaatikkosi tai tietokanta, ja agenttisi voivat käyttää niitä. Päätät jokaisesta toiminnosta, saavatko agentit tehdä sen, pitääkö niiden kysyä vai onko se kielletty. Liitin, jota ei ole vielä tarkistettu oikealla tilillä, kertoo siitä.
-- Keskus, uusi rivi sivupalkin yläosassa, on yksi keskustelu kaikista projekteistasi. Se näyttää, mikä odottaa sinua, ja käynnistää agentteja, kun vahvistat. Se kirjoittaa luonnoksia, mutta vain sinä lähetät ne.
-- Jos sallit sen, keskus lukee kalenterisi ja muistutuksesi. Se kysyy ennen jokaista muutosta.
-- Automaatioilla on oma paneeli, jossa on historia. Ne luodaan pohjista, ja ne voivat käynnistyä, kun yhdistetyssä palvelussa tapahtuu jotain.
-- Työtilaus voi mennä yhdelle agentille ilman suunnittelijaa ja tarkastajaa.
-- Palvelimet voi yhdistää toisiinsa, ja keskus voi siirtyä palvelimelta toiselle.
-- Palvelimilla agentit voivat käyttää kielipalvelimia myös silloin, kun Dango ei ole auki.
-- iPhone-appi näyttää keskuksen sekä agenttien viestien taulukot ja linkit.
+- Uutta asetuksissa: Macin ohjaus. Kun otat sen käyttöön, agenttisi voivat katsoa muita Macin appeja ja käyttää niitä. Sinulta kysytään, ennen kuin agentti katsoo appia ja ennen kuin se muuttaa siinä jotain, ja voit pysäyttää sen milloin tahansa.
+- Keskus vastaa myös Claude- tai ChatGPT-tilauksellasi ilman API-avainta. Kirjaudu kerran asetusten kohdassa Keskus.
+- Korjattu: Keskus voi lukea kalenterisi ja muistutuksesi heti, vaikka sallisit sen Dangon ollessa käynnissä.

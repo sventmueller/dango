@@ -36,6 +36,15 @@ pub struct OperatorChoice {
     pub refused: Option<String>,
     /// The ids of the models it can work with.
     pub models: Vec<String>,
+    /// Whether it is signed in to a subscription for the central workspace; none where it takes none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub subscription: Option<bool>,
+}
+
+/// What the user runs in a terminal of the server to sign an agent in.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SignInLine {
+    pub line: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

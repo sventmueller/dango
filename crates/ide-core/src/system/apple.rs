@@ -175,6 +175,7 @@ pub fn status(pid: u32) -> Option<super::Status> {
         parent: info.pbi_ppid,
         group: info.pbi_pgid,
         zombie: info.pbi_status == libc::SZOMB,
+        stopped: info.pbi_status == libc::SSTOP,
     })
 }
 

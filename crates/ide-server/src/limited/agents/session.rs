@@ -16,9 +16,11 @@ use ide_process::{Kind, Supervisor};
 
 use super::launch::{self, Launch, Place, Tools};
 use super::{Agent, Ended, Leak, NotDone, SignIn, Task, Works};
-use crate::limited::exit::{Door, Exit, Fault, Only};
+use crate::limited::exit::tunnel::Tunnel;
+use crate::limited::exit::{Allowance, Door, Exit, Fault, Only, Spent};
 use crate::limited::inside::{self, Finding};
 use crate::limited::leftovers;
+use crate::limited::logins::{self, Login};
 use crate::limited::reader::plain;
 use crate::limited::toolbox::{self, ToolDoor};
 use crate::tool_proofs::random;
@@ -39,6 +41,67 @@ const TOLD: Duration = Duration::from_secs(1);
 /// Where the exit answers inside a hull that has a network of its own.
 const INNER_PORT: u16 = 47_931;
 
+/// The one way out of a session.
+enum Way {
+    Model(Exit),
+    /// To the vendor of a subscription, which the agent holds itself.
+    Vendor(Tunnel, Login),
+}
+
+impl Way {
+    /// The way out for `agent`, and the model it is to use.
+    fn open(
+        agent: Agent,
+        sign_in: SignIn,
+        (only, allowance): (Option<Only>, Allowance),
+        (secret, socket): (String, Option<&Path>),
+    ) -> Result<(Way, Option<String>), NotDone> {
+        match sign_in {
+            SignIn::Subscription(login) => {
+                let tunnel = Tunnel::open(logins::hosts(agent), secret, socket).map_err(setup)?;
+                let model = login.model().map(str::to_owned);
+                Ok((Way::Vendor(tunnel, login), model))
+            }
+            SignIn::Model(access) => {
+                let way = (agent.dialect(&access)?, only);
+                let model = access.model.clone();
+                let exit = Exit::open(access, way, allowance, secret, socket).map_err(setup)?;
+                Ok((Way::Model(exit), Some(model)))
+            }
+        }
+    }
+
+    fn door(&self) -> &Door {
+        match self {
+            Way::Model(exit) => exit.door(),
+            Way::Vendor(tunnel, _) => tunnel.door(),
+        }
+    }
+
+    /// What was asked of the model; what goes to a vendor is encrypted, so nobody can count it.
+    fn spent(&self) -> Spent {
+        match self {
+            Way::Model(exit) => exit.spent(),
+            Way::Vendor(..) => Spent::default(),
+        }
+    }
+
+    fn fault(&self) -> Option<Fault> {
+        match self {
+            Way::Model(exit) => exit.fault(),
+            Way::Vendor(..) => None,
+        }
+    }
+}
+
+/// The port of `door` as the agent sees it.
+pub(in crate::limited) fn port_of(door: &Door) -> u16 {
+    match door {
+        Door::Port(port) => *port,
+        Door::Socket(_) => INNER_PORT,
+    }
+}
+
 pub(super) struct Session<'a> {
     agent: Agent,
     cancel: &'a Cancel,
@@ -47,7 +110,7 @@ pub(super) struct Session<'a> {
     program: PathBuf,
     launch: Launch,
     /// Before the folder, whose socket it closes.
-    exit: Exit,
+    exit: Way,
     /// Before the folder as well, for the same reason.
     _tools: Option<ToolDoor>,
     folder: PrivateDir,
@@ -71,11 +134,11 @@ fn setup(error: impl std::fmt::Display) -> NotDone {
 impl<'a> Session<'a> {
     pub(super) fn open(task: Task<'_>, cancel: &'a Cancel) -> Result<Session<'a>, NotDone> {
         let until = Instant::now() + task.time;
-        let dialect = task.agent.dialect(&task.sign_in)?;
-        let SignIn::Model(access) = task.sign_in else {
-            return Err(NotDone::Subscription);
-        };
         let bare = task.works.as_ref().is_some_and(|works| works.bare);
+        // With a tool of its own an agent could read its sign-in.
+        if matches!(task.sign_in, SignIn::Subscription(_)) && !bare {
+            return Err(NotDone::Subscription);
+        }
         let most = if bare { TALK } else { PROMPT };
         if task.prompt.len() > most || task.prompt.contains('\0') {
             return Err(NotDone::PromptTooLong);
@@ -90,24 +153,25 @@ impl<'a> Session<'a> {
             std::fs::create_dir(inner).map_err(setup)?;
         }
         let joiner = joiner()?;
-        let model = access.model.clone();
         let secret = random().map_err(setup)?;
         let socket = joiner.is_some().then(|| folder.path().join("m.sock"));
-        let names = task.works.as_ref().map(|works| works.tools.names()).unwrap_or_default();
+        let toolbox = task.works.as_ref().and_then(|works| works.tools.clone());
+        let names = toolbox.as_ref().map(|tools| tools.names()).unwrap_or_default();
         let only = bare.then(|| Only::new(launch::TOOLS, &names));
-        let way = (dialect, only);
-        let exit = Exit::open(access, way, task.allowance, secret.clone(), socket.as_deref()).map_err(setup)?;
-        let port = match exit.door() {
-            Door::Port(port) => *port,
-            Door::Socket(_) => INNER_PORT,
+        let at = (secret.clone(), socket.as_deref());
+        let (exit, model) = Way::open(task.agent, task.sign_in, (only, task.allowance), at)?;
+        let login = match &exit {
+            Way::Vendor(_, login) => Some(login.folder().canonicalize().map_err(setup)?),
+            Way::Model(_) => None,
         };
+        let port = port_of(exit.door());
         let password = random().map_err(setup)?;
         let serves = task.agent == Agent::OpenCode && joiner.is_none();
         let own = serves.then(free_port).transpose().map_err(setup)?;
         let owner = random().map_err(setup)?;
         let tools = folder.path().join("t.sock");
-        let door = (task.works.as_ref())
-            .map(|works| toolbox::open(&tools, owner.clone(), works.tools.clone()))
+        let door = toolbox
+            .map(|toolbox| toolbox::open(&tools, owner.clone(), toolbox))
             .transpose()
             .map_err(setup)?;
         let bridge = bridge(joiner.as_deref(), &tools).map_err(setup)?;
@@ -117,15 +181,16 @@ impl<'a> Session<'a> {
             temp: &temp,
             project: &project,
             prompt: (!bare).then_some(task.prompt),
-            model: &model,
+            model: model.as_deref(),
+            login: login.as_deref(),
             port,
             secret: &secret,
             own: own.map(|port| (port, password.as_str())),
             tools: door.as_ref().map(|_| Tools {
                 bridge: &bridge,
                 names: &names,
-                bare,
             }),
+            bare,
         };
         let launch = launch::prepare(task.agent, &place).map_err(setup)?;
         let mut parts = launch::parts(&program).map_err(setup)?;
@@ -138,10 +203,16 @@ impl<'a> Session<'a> {
                 parts.extend(works.reads.iter().cloned());
                 let hull = Hull::new(&parts, &home, &temp);
                 let hull = if bare { hull.reads(own) } else { hull.writes(own) };
-                hull.writes(&works.writes).sockets(std::slice::from_ref(&tools))
+                let hull = hull.writes(&works.writes);
+                if door.is_some() {
+                    hull.sockets(std::slice::from_ref(&tools))
+                } else {
+                    hull
+                }
             }
         };
         let hull = hull
+            .writes(login.as_slice())
             .hides(&task.hides)
             .fixed(&launch.fixed)
             .sockets(socket.as_slice())
@@ -408,12 +479,12 @@ fn bridge(joiner: Option<&Path>, socket: &Path) -> io::Result<Vec<String>> {
 }
 
 /// A port nobody listens at.
-fn free_port() -> io::Result<u16> {
+pub(in crate::limited) fn free_port() -> io::Result<u16> {
     Ok(TcpListener::bind((Ipv4Addr::LOCALHOST, 0))?.local_addr()?.port())
 }
 
 /// The program that has the commands of [`inside`], which only a hull under Linux needs.
-fn joiner() -> Result<Option<PathBuf>, NotDone> {
+pub(in crate::limited) fn joiner() -> Result<Option<PathBuf>, NotDone> {
     if !cfg!(target_os = "linux") {
         return Ok(None);
     }

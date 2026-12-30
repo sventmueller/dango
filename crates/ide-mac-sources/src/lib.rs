@@ -25,7 +25,6 @@ pub mod messages;
 #[cfg(any(feature = "reader", test))]
 pub mod people;
 pub mod settings;
-pub mod signed;
 #[cfg(any(feature = "testing", test))]
 pub mod stand_in;
 pub mod wire;

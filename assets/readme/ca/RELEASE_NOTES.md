@@ -1,8 +1,3 @@
-- Novetat a la configuració: les integracions. Connecta una vegada serveis com GitLab, Linear o Sentry, la teva bústia de correu o una base de dades, i els teus agents els podran fer servir. Per a cada acció decideixes si els agents la poden fer, han de preguntar o no poden. Una integració que encara no s’ha comprovat amb un compte real ho indica.
-- El centre, una fila nova a dalt de la barra lateral, és una sola conversa per a tots els teus projectes. Mostra què t’espera i inicia agents quan ho confirmes. Escriu esborranys, però només tu els envies.
-- Si ho permets, el centre llegeix el teu calendari i els teus recordatoris. Pregunta abans de cada canvi.
-- Les automatitzacions tenen un tauler propi amb historial. Es creen a partir de plantilles i es poden executar quan passa alguna cosa en un servei connectat.
-- Una ordre de treball pot anar a un sol agent, sense planificador ni revisor.
-- Els servidors es poden connectar entre si, i el centre es pot traslladar d’un servidor a un altre.
-- Als servidors, els agents poden fer servir els servidors de llenguatge encara que Dango no estigui obert.
-- L’app per a iPhone mostra el centre, i les taules i els enllaços dels missatges dels agents.
+- Novetat a la configuració: Control del Mac. Quan l’actives, els teus agents poden veure altres apps del Mac i fer-les servir. Se’t pregunta abans que un agent miri una app i abans que hi canviï res, i el pots aturar en qualsevol moment.
+- El Centre també respon amb la teva subscripció de Claude o ChatGPT, sense clau d’API. Inicia la sessió una vegada a la configuració, a Centre.
+- Corregit: el Centre pot llegir el calendari i els recordatoris de seguida, encara que ho permetis amb Dango en marxa.

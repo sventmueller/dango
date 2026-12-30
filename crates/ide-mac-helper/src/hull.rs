@@ -1,5 +1,5 @@
-//! What the program gives up before it reads anything (R258): the network, other programs, and every file of the user
-//! but the few it is for. A fault in it then opens no more than those.
+//! What a program gives up before it does anything (R258): the network, other programs, and every file of the user but
+//! the few it is for. A fault in it then opens no more than those.
 
 use std::ffi::{CStr, CString, c_char, c_int};
 use std::io;
@@ -26,22 +26,16 @@ pub struct Places {
     pub socket: PathBuf,
     /// The program's identifier, under which AppKit keeps its window's place.
     pub identifier: String,
+    /// What it reads below the home folder besides [`WINDOWS`].
+    pub reads: &'static [&'static str],
 }
 
-/// What it reads below the home folder besides its own.
-const READS: &[&str] = &[
-    "Library/Messages",
-    "Library/Group Containers/group.net.whatsapp.WhatsApp.shared",
-    // Apple's interfaces read these inside the program that calls them.
-    "Library/Application Support/AddressBook",
-    "Library/Calendars",
-    "Library/Group Containers/group.com.apple.calendar",
-    // Every window needs these.
+/// What every program with a window reads below the home folder.
+const WINDOWS: &[&str] = &[
     "Library/Preferences",
     "Library/Fonts",
     "Library/Input Methods",
     "Library/Keyboard Layouts",
-    "Library/Keychains",
 ];
 
 impl Places {
@@ -65,7 +59,7 @@ impl Places {
             }
         }
         let writes: String = own.iter().chain(&self.scratch).map(|path| subpath(path)).collect();
-        let reads = READS.iter().map(|path| self.home.join(path));
+        let reads = self.reads.iter().chain(WINDOWS).map(|path| self.home.join(path));
         let reads: String = reads
             .filter(|path| self.leads_nowhere_else(path).is_ok())
             .map(|path| subpath(&path))
@@ -151,6 +145,7 @@ mod tests {
             scratch: vec!["/var/folders/xx/own".into()],
             socket: "/nowhere/me/s\"ock".into(),
             identifier: "app.own".into(),
+            reads: &["Library/Messages"],
         };
         let profile = places.profile().unwrap();
         let shut = profile.find("(deny file-read-data (subpath \"/nowhere/me\")").unwrap();
@@ -175,6 +170,7 @@ mod tests {
             scratch: vec![scratch.into()],
             socket: home.join("sock"),
             identifier: "own".into(),
+            reads: &["Library/Messages"],
         };
         let private = home.join("Documents");
         for folder in [&private, &home.join("Library/Caches"), &home.join("Library/Messages")] {

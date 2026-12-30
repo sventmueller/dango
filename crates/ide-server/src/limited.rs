@@ -5,6 +5,7 @@ pub(crate) mod exit;
 pub(crate) mod files;
 pub mod inside;
 pub(crate) mod leftovers;
+pub mod logins;
 pub(crate) mod news;
 pub(crate) mod offers;
 pub(crate) mod order;

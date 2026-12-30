@@ -1,0 +1,51 @@
+[package]
+name = "ide-mac-control-app"
+version.workspace = true
+description = "The small program with macOS's leave to use other apps: it reads their windows, clicks and types in them for agents and shows the user which one does so"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "ide-mac-control"
+path = "src/main.rs"
+
+# Shows a small window of its own and uses it as an agent would, for a trial by hand of what needs macOS's leave.
+[[bin]]
+name = "ide-mac-control-trial"
+path = "trial/main.rs"
+required-features = ["trial"]
+
+[lints]
+workspace = true
+
+[features]
+trial = []
+
+[dependencies]
+ide-core.workspace = true
+ide-mac-control.workspace = true
+ide-product.workspace = true
+splat-i18n.workspace = true
+ide-workspace-hack.workspace = true
+
+[target.'cfg(target_os = "macos")'.dependencies]
+base64.workspace = true
+ide-mac-helper.workspace = true
+ide-process.workspace = true
+ide-ui-common.workspace = true
+block2.workspace = true
+dispatch2.workspace = true
+libc.workspace = true
+serde_json.workspace = true
+objc2 = { workspace = true, features = ["catch-all"] }
+objc2-app-kit.workspace = true
+objc2-application-services.workspace = true
+objc2-core-foundation.workspace = true
+objc2-core-graphics.workspace = true
+objc2-foundation.workspace = true
+objc2-screen-capture-kit = { version = "0.3.2", default-features = false, features = ["std", "block2", "libc", "SCShareableContent", "SCStream", "SCScreenshotManager", "objc2-core-foundation", "objc2-core-graphics", "objc2-core-media", "dispatch2"] }
+
+[dev-dependencies]
+ide-core = { workspace = true, features = ["testing"] }

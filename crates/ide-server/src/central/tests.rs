@@ -3,6 +3,7 @@ mod cards;
 mod closed;
 mod phone;
 mod speaking;
+mod subscriptions;
 mod talking;
 
 use std::io::{BufReader, Write};

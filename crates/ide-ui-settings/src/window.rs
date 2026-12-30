@@ -218,6 +218,7 @@ fn pages(
             t("Mac-Quellen"),
             "calendar.badge.clock",
         ),
+        of(|c| c.ivars().mac_control.view(), t("Mac-Bedienung"), "cursorarrow.rays"),
         of(
             |c| c.ivars().editor.view(),
             t("Editor"),

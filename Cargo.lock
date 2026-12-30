@@ -2125,6 +2125,9 @@ dependencies = [
  "ide-layout",
  "ide-leitstand",
  "ide-lsp",
+ "ide-mac-control",
+ "ide-mac-control-app",
+ "ide-mac-helper",
  "ide-mac-sources",
  "ide-mac-sources-app",
  "ide-mcp",
@@ -2171,6 +2174,7 @@ dependencies = [
  "ide-ui-git",
  "ide-ui-icons",
  "ide-ui-lsp",
+ "ide-ui-mac-control",
  "ide-ui-mac-sources",
  "ide-ui-preview",
  "ide-ui-remote",
@@ -2745,6 +2749,61 @@ dependencies = [
 ]
 
 [[package]]
+name = "ide-mac-control"
+version = "1.0.62"
+dependencies = [
+ "ide-core",
+ "ide-product",
+ "ide-workspace-hack",
+ "serde",
+ "serde_json",
+ "splat-i18n",
+]
+
+[[package]]
+name = "ide-mac-control-app"
+version = "1.0.62"
+dependencies = [
+ "base64 0.23.1",
+ "block2",
+ "dispatch2",
+ "ide-core",
+ "ide-mac-control",
+ "ide-mac-helper",
+ "ide-process",
+ "ide-product",
+ "ide-ui-common",
+ "ide-workspace-hack",
+ "libc",
+ "objc2",
+ "objc2-app-kit",
+ "objc2-application-services",
+ "objc2-core-foundation",
+ "objc2-core-graphics",
+ "objc2-foundation",
+ "objc2-screen-capture-kit",
+ "serde_json",
+ "splat-i18n",
+]
+
+[[package]]
+name = "ide-mac-helper"
+version = "1.0.62"
+dependencies = [
+ "block2",
+ "ide-core",
+ "ide-process",
+ "ide-product",
+ "ide-ui-common",
+ "ide-wire",
+ "ide-workspace-hack",
+ "libc",
+ "objc2-core-foundation",
+ "objc2-foundation",
+ "objc2-service-management",
+]
+
+[[package]]
 name = "ide-mac-sources"
 version = "1.0.62"
 dependencies = [
@@ -2752,7 +2811,6 @@ dependencies = [
  "ide-core",
  "ide-product",
  "ide-secrets",
- "ide-wire",
  "ide-workspace-hack",
  "ring",
  "rusqlite",
@@ -2768,22 +2826,19 @@ dependencies = [
  "block2",
  "dispatch2",
  "ide-core",
+ "ide-mac-helper",
  "ide-mac-sources",
  "ide-mac-sources-app",
  "ide-process",
  "ide-product",
  "ide-secrets",
  "ide-ui-common",
- "ide-wire",
  "ide-workspace-hack",
- "libc",
  "objc2",
  "objc2-app-kit",
  "objc2-contacts",
- "objc2-core-foundation",
  "objc2-event-kit",
  "objc2-foundation",
- "objc2-service-management",
  "serde_json",
  "splat-i18n",
 ]
@@ -3012,6 +3067,7 @@ dependencies = [
  "ide-factory",
  "ide-git",
  "ide-leitstand",
+ "ide-mac-control",
  "ide-mac-sources",
  "ide-mcp",
  "ide-net",
@@ -3974,6 +4030,22 @@ dependencies = [
  "regex",
  "serde",
  "serde_json",
+ "splat-i18n",
+]
+
+[[package]]
+name = "ide-ui-mac-control"
+version = "1.0.62"
+dependencies = [
+ "ide-core",
+ "ide-mac-control",
+ "ide-product",
+ "ide-ui-common",
+ "ide-ui-settings",
+ "ide-workspace-hack",
+ "objc2",
+ "objc2-app-kit",
+ "objc2-foundation",
  "splat-i18n",
 ]
 

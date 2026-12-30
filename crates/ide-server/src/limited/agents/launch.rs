@@ -8,10 +8,11 @@ use ide_core::atomic_write;
 use serde_json::{Value, json};
 
 use super::Agent;
+use crate::limited::exit::tunnel::USER;
 
 /// The names the session's model has in the configuration of an agent.
 const PROVIDER: &str = "limited";
-const CODEX_KEY: &str = "LIMITED_KEY";
+pub(super) const CODEX_KEY: &str = "LIMITED_KEY";
 /// The name of the server of tools, by which the agents call them.
 pub(super) const TOOLS: &str = "services";
 /// How long one call of them may take, in seconds.
@@ -25,7 +26,10 @@ pub(super) struct Place<'a> {
     pub(super) project: &'a Path,
     /// None where the agent reads it from its standard input.
     pub(super) prompt: Option<&'a str>,
-    pub(super) model: &'a str,
+    /// None where a subscription picks it.
+    pub(super) model: Option<&'a str>,
+    /// The folder of the agent's own sign-in, where it works with a subscription.
+    pub(super) login: Option<&'a Path>,
     /// The port of the exit, and the secret it takes for a key.
     pub(super) port: u16,
     pub(super) secret: &'a str,
@@ -33,6 +37,8 @@ pub(super) struct Place<'a> {
     pub(super) own: Option<(u16, &'a str)>,
     /// Those of an agent that works, whose own tools may write then as well.
     pub(super) tools: Option<Tools<'a>>,
+    /// It has none of its own then, no file and no shell.
+    pub(super) bare: bool,
 }
 
 /// The tools an agent has from the server.
@@ -41,22 +47,20 @@ pub(super) struct Tools<'a> {
     /// The command that answers for them.
     pub(super) bridge: &'a [String],
     pub(super) names: &'a [&'static str],
-    /// It has none of its own beside them.
-    pub(super) bare: bool,
 }
 
 /// What is started, and in which surroundings.
 #[derive(Debug, Default)]
-pub(super) struct Launch {
-    pub(super) program: PathBuf,
-    pub(super) args: Vec<String>,
-    pub(super) env: Vec<(&'static str, String)>,
+pub(in crate::limited) struct Launch {
+    pub(in crate::limited) program: PathBuf,
+    pub(in crate::limited) args: Vec<String>,
+    pub(in crate::limited) env: Vec<(&'static str, String)>,
     /// The agent's configuration, which it cannot change.
     pub(super) fixed: Vec<PathBuf>,
 }
 
 /// The program itself where `found` is the script npm installs for it, which would need Node in the hull.
-pub(super) fn native(found: &Path) -> io::Result<PathBuf> {
+pub(in crate::limited) fn native(found: &Path) -> io::Result<PathBuf> {
     let found = found.canonicalize()?;
     if found.extension().is_none_or(|extension| extension != "js") {
         return Ok(found);
@@ -96,7 +100,7 @@ pub(super) fn native(found: &Path) -> io::Result<PathBuf> {
 }
 
 /// The files and folders `program` consists of: its bundle, or itself with the helpers named after it.
-pub(super) fn parts(program: &Path) -> io::Result<Vec<PathBuf>> {
+pub(in crate::limited) fn parts(program: &Path) -> io::Result<Vec<PathBuf>> {
     let is_bundle = |folder: &&Path| folder.extension().is_some_and(|extension| extension == "app");
     if let Some(bundle) = program.ancestors().find(is_bundle) {
         return Ok(vec![bundle.to_path_buf()]);
@@ -153,18 +157,15 @@ fn owned(args: &[&str]) -> Vec<String> {
     args.iter().map(|arg| (*arg).to_owned()).collect()
 }
 
-fn is_bare(place: &Place<'_>) -> bool {
-    place.tools.is_some_and(|tools| tools.bare)
-}
-
 /// The switches for Claude's tools: its own, those it need not ask for, and the server of the others.
 fn claude_tools(place: &Place<'_>) -> Vec<String> {
-    let none = || owned(&["--mcp-config", r#"{"mcpServers":{}}"#, "--tools", "Read,Glob,Grep"]);
+    let read = if place.bare { "" } else { "Read,Glob,Grep" };
+    let none = || owned(&["--mcp-config", r#"{"mcpServers":{}}"#, "--tools", read]);
     let Some(tools) = place.tools else { return none() };
     let [program, args @ ..] = tools.bridge else {
         return none();
     };
-    let own = if tools.bare {
+    let own = if place.bare {
         ""
     } else {
         "Read,Glob,Grep,Edit,Write,Bash"
@@ -177,13 +178,80 @@ fn claude_tools(place: &Place<'_>) -> Vec<String> {
     switches
 }
 
+/// What leads `agent` through the tunnel at `port` to its vendor, and nowhere else.
+fn tunnelled(agent: Agent, (port, secret): (u16, &str)) -> Vec<(&'static str, String)> {
+    let proxy = format!("http://{USER}:{secret}@127.0.0.1:{port}");
+    let mut env = vec![("HTTPS_PROXY", proxy.clone()), ("https_proxy", proxy)];
+    env.push(("NO_PROXY", "127.0.0.1,localhost".to_owned()));
+    if agent == Agent::Codex && cfg!(target_os = "macos") {
+        // It would ask macOS about certificates, whose service the hull shuts.
+        env.push(("CODEX_CA_CERTIFICATE", "/etc/ssl/cert.pem".to_owned()));
+    }
+    env
+}
+
+/// Codex would otherwise keep its sign-in in the keychain, which the hull shuts.
+const CODEX_IN_A_FILE: &str = "cli_auth_credentials_store=\"file\"";
+
+/// How `agent` is signed in to a subscription that it keeps in `folder`; `own` is the port of its own server.
+pub(in crate::limited) fn signing_in(
+    agent: Agent,
+    (program, folder, temp): (&Path, &Path, &Path),
+    way: (u16, &str),
+    own: Option<u16>,
+) -> io::Result<Launch> {
+    let folder = text(folder)?;
+    let mut env = tunnelled(agent, way);
+    let (program, args) = match agent {
+        Agent::Claude => {
+            env.push(("CLAUDE_CONFIG_DIR", folder));
+            env.push(("CLAUDE_CODE_TMPDIR", text(temp)?));
+            env.push(("DISABLE_AUTOUPDATER", "1".into()));
+            (program.to_path_buf(), owned(&["auth", "login", "--claudeai"]))
+        }
+        Agent::Codex => {
+            env.push(("CODEX_HOME", folder));
+            let args = owned(&["-c", CODEX_IN_A_FILE, "login", "--device-auth"]);
+            (program.to_path_buf(), args)
+        }
+        Agent::OpenCode => {
+            env.push(("XDG_DATA_HOME", folder));
+            env.extend(["OPENCODE_DISABLE_MODELS_FETCH", "OPENCODE_DISABLE_AUTOUPDATE"].map(|name| (name, "1".into())));
+            let login = ["auth", "login", "openai", "--method", "chatgpt-headless"];
+            match own {
+                Some(port) => {
+                    env.push(("OPENCODE_PASSWORD", crate::tool_proofs::random()?));
+                    let mut args = owned(&["-c", SIGNED_IN, "opencode", &text(program)?, &port.to_string()]);
+                    args.extend(owned(&login));
+                    (PathBuf::from("/bin/sh"), args)
+                }
+                None => {
+                    let mut args = owned(&login);
+                    args.push("--standalone".into());
+                    (program.to_path_buf(), args)
+                }
+            }
+        }
+    };
+    Ok(Launch {
+        program,
+        args,
+        env,
+        fixed: Vec::new(),
+    })
+}
+
 fn claude(place: &Place<'_>) -> io::Result<Launch> {
-    let config = place.home.join("claude");
+    let config = place.login.map_or_else(|| place.home.join("claude"), Path::to_path_buf);
     let settings = written(config.join("settings.json"), "{}")?;
-    let model = || place.model.to_owned();
     let mut args = vec!["-p".to_owned()];
     args.extend(place.prompt.map(worded));
-    args.extend(["--model".to_owned(), model()]);
+    args.extend(
+        place
+            .model
+            .into_iter()
+            .flat_map(|model| ["--model".to_owned(), model.to_owned()]),
+    );
     args.extend(owned(&["--setting-sources=", "--strict-mcp-config"]));
     args.extend(claude_tools(place));
     args.extend(owned(&[
@@ -193,7 +261,7 @@ fn claude(place: &Place<'_>) -> io::Result<Launch> {
         "--no-session-persistence",
     ]));
     // It would otherwise look the server's tools up with one more tool of its own, which a bare session has not.
-    let upfront = is_bare(place).then(|| ("ENABLE_TOOL_SEARCH", "false".to_owned()));
+    let upfront = place.bare.then(|| ("ENABLE_TOOL_SEARCH", "false".to_owned()));
     let mut env: Vec<(&'static str, String)> = upfront.into_iter().collect();
     env.extend([
         ("CLAUDE_CONFIG_DIR", text(&config)?),
@@ -201,13 +269,23 @@ fn claude(place: &Place<'_>) -> io::Result<Launch> {
         ("CLAUDE_CODE_TMPDIR", text(place.temp)?),
         ("CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC", "1".into()),
         ("DISABLE_AUTOUPDATER", "1".into()),
-        ("ANTHROPIC_BASE_URL", format!("http://127.0.0.1:{}", place.port)),
-        ("ANTHROPIC_API_KEY", place.secret.to_owned()),
-        // Side tasks would otherwise ask for a smaller model, which the exit refuses.
-        ("ANTHROPIC_DEFAULT_HAIKU_MODEL", model()),
-        ("ANTHROPIC_SMALL_FAST_MODEL", model()),
-        ("CLAUDE_CODE_SUBAGENT_MODEL", model()),
     ]);
+    if place.login.is_some() {
+        env.extend(tunnelled(Agent::Claude, (place.port, place.secret)));
+        // The connectors of the account would reach out from the vendor's side, past the hull.
+        env.push(("ENABLE_CLAUDEAI_MCP_SERVERS", "false".into()));
+    } else {
+        env.push(("ANTHROPIC_BASE_URL", format!("http://127.0.0.1:{}", place.port)));
+        env.push(("ANTHROPIC_API_KEY", place.secret.to_owned()));
+        // Side tasks would otherwise ask for a smaller model, which the exit refuses.
+        let small = [
+            "ANTHROPIC_DEFAULT_HAIKU_MODEL",
+            "ANTHROPIC_SMALL_FAST_MODEL",
+            "CLAUDE_CODE_SUBAGENT_MODEL",
+        ];
+        let model = place.model.unwrap_or_default();
+        env.extend(small.map(|name| (name, model.to_owned())));
+    }
     Ok(Launch {
         program: place.program.to_path_buf(),
         args,
@@ -217,7 +295,7 @@ fn claude(place: &Place<'_>) -> io::Result<Launch> {
 }
 
 fn codex(place: &Place<'_>) -> io::Result<Launch> {
-    let config = place.home.join("codex");
+    let config = place.login.map_or_else(|| place.home.join("codex"), Path::to_path_buf);
     let settings = written(config.join("config.toml"), "")?;
     // JSON's strings are also TOML's.
     let quoted = |text: &str| Value::from(text).to_string();
@@ -232,16 +310,23 @@ fn codex(place: &Place<'_>) -> io::Result<Launch> {
     ]);
     // The hull stands in for the agent's own sandbox, which does not start inside it on macOS.
     args.extend(owned(&["--ephemeral", "--dangerously-bypass-approvals-and-sandbox"]));
-    let mut settings_given = vec![
-        format!("model={}", quoted(place.model)),
-        format!("model_provider=\"{PROVIDER}\""),
-        format!(
-            "model_providers.{PROVIDER}={{name=\"{PROVIDER}\",base_url={base},wire_api=\"responses\",env_key=\"{CODEX_KEY}\"}}"
-        ),
+    let mut settings_given: Vec<String> = Vec::new();
+    settings_given.extend(place.model.map(|model| format!("model={}", quoted(model))));
+    settings_given.extend(if place.login.is_some() {
+        vec![CODEX_IN_A_FILE.to_owned()]
+    } else {
+        vec![
+            format!("model_provider=\"{PROVIDER}\""),
+            format!(
+                "model_providers.{PROVIDER}={{name=\"{PROVIDER}\",base_url={base},wire_api=\"responses\",env_key=\"{CODEX_KEY}\"}}"
+            ),
+        ]
+    });
+    settings_given.extend([
         // A path in the name of the setting would be cut at its dots.
         format!("projects={{{project}={{trust_level=\"untrusted\"}}}}"),
         "web_search=\"disabled\"".to_owned(),
-    ];
+    ]);
     if let Some([program, args @ ..]) = place.tools.map(|tools| tools.bridge) {
         let args: Vec<String> = args.iter().map(|arg| quoted(arg)).collect();
         let (program, args) = (quoted(program), args.join(","));
@@ -251,10 +336,19 @@ fn codex(place: &Place<'_>) -> io::Result<Launch> {
     }
     // Else its shell stays: Codex reads files with nothing else, and the hull holds what the shell may do.
     let shut = ["view_image", "code_mode", "js_repl", "multi_agent", "plugins"];
-    let bare = is_bare(place);
+    let bare = place.bare;
     let patches = (place.tools.is_none() || bare).then_some("apply_patch_freeform");
     let shell = bare.then_some(["shell_tool", "unified_exec"]).into_iter().flatten();
-    let shut = shut.into_iter().chain(patches).chain(shell);
+    // With a subscription it has the connectors of the ChatGPT account as well, which reach out past the hull.
+    let account = [
+        "apps",
+        "browser_use",
+        "browser_use_external",
+        "computer_use",
+        "image_generation",
+    ];
+    let account = place.login.is_some().then_some(account).into_iter().flatten();
+    let shut = shut.into_iter().chain(patches).chain(shell).chain(account);
     settings_given.extend(shut.map(|feature| format!("features.{feature}=false")));
     args.extend(
         settings_given
@@ -262,10 +356,16 @@ fn codex(place: &Place<'_>) -> io::Result<Launch> {
             .flat_map(|setting| ["-c".to_owned(), setting]),
     );
     args.push(place.prompt.map_or_else(|| "-".to_owned(), worded));
+    let mut env = vec![("CODEX_HOME", text(&config)?)];
+    env.extend(if place.login.is_some() {
+        tunnelled(Agent::Codex, (place.port, place.secret))
+    } else {
+        vec![(CODEX_KEY, place.secret.to_owned())]
+    });
     Ok(Launch {
         program: place.program.to_path_buf(),
         args,
-        env: vec![("CODEX_HOME", text(&config)?), (CODEX_KEY, place.secret.to_owned())],
+        env,
         fixed: vec![settings],
     })
 }
@@ -294,18 +394,39 @@ kill "$served" 2>/dev/null
 exit "$code"
 "#;
 
+/// The same for the arguments after `$2`, with which OpenCode signs in at its server.
+const SIGNED_IN: &str = r#"program=$1 port=$2
+shift 2
+"$program" serve --hostname 127.0.0.1 --port "$port" >"$TMPDIR/serve.log" 2>&1 &
+served=$!
+tries=0
+until /usr/bin/nc -z -w 1 127.0.0.1 "$port" </dev/null >/dev/null 2>&1; do
+  tries=$((tries + 1))
+  if [ "$tries" -ge 150 ] || ! kill -0 "$served" 2>/dev/null; then
+    tail -c 2000 "$TMPDIR/serve.log" >&2
+    kill "$served" 2>/dev/null
+    exit 1
+  fi
+  sleep 0.2
+done
+"$program" "$@" --server "http://127.0.0.1:$port"
+code=$?
+kill "$served" 2>/dev/null
+wait "$served" 2>/dev/null
+exit "$code"
+"#;
+
 fn opencode(place: &Place<'_>) -> io::Result<Launch> {
     let folder = place.home.join(".config");
     let settings = written(folder.join("opencode/opencode.json"), "{}")?;
-    let model = format!("{PROVIDER}/{}", place.model);
     let options = json!({"baseURL": format!("http://127.0.0.1:{}/v1", place.port), "apiKey": place.secret});
     let mut allowed = Vec::new();
-    if !is_bare(place) {
+    if !place.bare {
         allowed.extend(["read".to_owned(), "glob".into(), "grep".into()]);
     }
     let mut servers = serde_json::Map::new();
     if let Some(tools) = place.tools {
-        if !tools.bare {
+        if !place.bare {
             allowed.extend(["edit".to_owned(), "bash".into()]);
         }
         allowed.extend(tools.names.iter().map(|name| format!("{TOOLS}_{name}")));
@@ -318,17 +439,23 @@ fn opencode(place: &Place<'_>) -> io::Result<Launch> {
     let mut permission = serde_json::Map::from_iter([("*".to_owned(), Value::from("deny"))]);
     permission.extend(allowed.into_iter().map(|name| (name, Value::from("allow"))));
     let mut config = json!({
-        "provider": {PROVIDER: {
-            "npm": "@ai-sdk/openai-compatible", "options": options, "models": {place.model: {}},
-        }},
-        "model": model,
-        "small_model": model,
         "permission": permission,
         "share": "disabled",
         "autoupdate": false,
     });
-    if let Some(config) = config.as_object_mut().filter(|_| !servers.is_empty()) {
-        config.insert("mcp".to_owned(), json!({"servers": servers}));
+    if let Some(config) = config.as_object_mut() {
+        if !servers.is_empty() {
+            config.insert("mcp".to_owned(), json!({"servers": servers}));
+        }
+        if let (None, Some(model)) = (place.login, place.model) {
+            let provider = json!({
+                "npm": "@ai-sdk/openai-compatible", "options": options, "models": {model: {}},
+            });
+            config.insert("provider".to_owned(), json!({PROVIDER: provider}));
+            for name in ["model", "small_model"] {
+                config.insert(name.to_owned(), format!("{PROVIDER}/{model}").into());
+            }
+        }
     }
     let on = || "1".to_owned();
     let mut env = vec![
@@ -339,6 +466,12 @@ fn opencode(place: &Place<'_>) -> io::Result<Launch> {
         ("OPENCODE_DISABLE_MODELS_FETCH", on()),
         ("OPENCODE_DISABLE_AUTOUPDATE", on()),
     ];
+    if let Some(folder) = place.login {
+        env.push(("XDG_DATA_HOME", text(folder)?));
+        // Else it may pick one of its vendor's free models, which the tunnel does not reach.
+        env.push(("OPENCODE_DISABLE_FREE_MODELS", on()));
+        env.extend(tunnelled(Agent::OpenCode, (place.port, place.secret)));
+    }
     let prompt = place.prompt.map(worded);
     let (program, mut args) = match place.own {
         Some((port, password)) => {

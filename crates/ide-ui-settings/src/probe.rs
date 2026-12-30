@@ -28,6 +28,8 @@ pub const SERVER_TAB: isize = crate::state::SERVER_TAB;
 pub const CENTRAL_TAB: isize = crate::state::CENTRAL_TAB;
 /// Where the page of the Mac's sources sits in the sidebar.
 pub const MAC_SOURCES_TAB: isize = crate::state::MAC_SOURCES_TAB;
+/// Where the page of the use of the Mac sits in the sidebar.
+pub const MAC_CONTROL_TAB: isize = crate::state::MAC_CONTROL_TAB;
 /// The Software Factory page.
 pub const ORDERS_TAB: isize = crate::state::AGENTS_TAB + 1;
 /// Where the Editor page sits in the sidebar.

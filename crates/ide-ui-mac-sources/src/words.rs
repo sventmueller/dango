@@ -1,17 +1,10 @@
 //! What the page says of a source and what the user can do about it.
 
 use ide_mac_sources::wire::{Released, Source, Standing};
+use ide_ui_settings::form::Mood;
 use splat_i18n::{t, tf};
 
 use crate::host::Pane;
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Mood {
-    Good,
-    Warning,
-    /// Nothing is wrong, but nothing is read either.
-    Quiet,
-}
 
 /// What the user does so that a source can be read.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

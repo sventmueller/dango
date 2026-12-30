@@ -27,6 +27,7 @@
 mod added;
 mod added_assisting;
 mod added_automating;
+mod added_mac;
 mod added_moving;
 mod entries;
 mod enums;
@@ -40,8 +41,8 @@ use std::path::{Path, PathBuf};
 use added::{Tie, added};
 use ide_core::json::LARGEST_NUMBER;
 use ide_wire::capability::{
-    ACCOUNTS, AUTOMATIONS, CENTRAL, CI, CLOUD, CONNECTORS, Capabilities, EVENTS, MAC_SOURCES, ORDERS, PHONE, SERVERS,
-    TOOLS, WINDOW,
+    ACCOUNTS, AUTOMATIONS, CENTRAL, CI, CLOUD, CONNECTORS, Capabilities, EVENTS, MAC_CONTROL, MAC_SOURCES, ORDERS,
+    PHONE, SERVERS, TOOLS, WINDOW,
 };
 use kinds::KINDS;
 use serde::{Deserialize, Serialize};
@@ -182,6 +183,7 @@ fn all_capabilities() -> Capabilities {
         CENTRAL,
         SERVERS,
         MAC_SOURCES,
+        MAC_CONTROL,
         TOOLS,
     ])
 }

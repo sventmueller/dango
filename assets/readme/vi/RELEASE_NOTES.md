@@ -1,8 +1,3 @@
-- Mới trong phần cài đặt: trình kết nối. Kết nối một lần các dịch vụ như GitLab, Linear hoặc Sentry, hộp thư hay cơ sở dữ liệu của bạn, và các tác nhân có thể sử dụng chúng. Với mỗi hành động, bạn quyết định tác nhân được làm, phải hỏi hay không được làm. Trình kết nối chưa được kiểm tra bằng tài khoản thật sẽ ghi rõ điều đó.
-- Trung tâm, một hàng mới ở đầu thanh bên, là một cuộc trò chuyện chung cho mọi dự án của bạn. Trung tâm cho thấy những gì đang chờ bạn và khởi động tác nhân khi bạn xác nhận. Trung tâm viết bản nháp, nhưng chỉ bạn mới gửi chúng.
-- Nếu bạn cho phép, trung tâm đọc lịch và lời nhắc của bạn. Trung tâm hỏi trước mỗi thay đổi.
-- Tự động hóa có bảng riêng kèm lịch sử. Chúng được tạo từ mẫu và có thể chạy khi có việc xảy ra trong một dịch vụ đã kết nối.
-- Phiếu công việc có thể giao cho một tác nhân duy nhất, không cần người lập kế hoạch và người đánh giá.
-- Các máy chủ có thể kết nối với nhau, và trung tâm có thể chuyển từ máy chủ này sang máy chủ khác.
-- Trên máy chủ, tác nhân có thể dùng máy chủ ngôn ngữ ngay cả khi Dango không mở.
-- Ứng dụng iPhone hiển thị trung tâm, cùng các bảng và liên kết trong tin nhắn của tác nhân.
+- Mới trong cài đặt: Điều khiển Mac. Khi bạn bật, các tác nhân có thể xem và thao tác những ứng dụng khác trên máy Mac. Bạn được hỏi trước khi tác nhân xem một ứng dụng và trước khi thay đổi gì ở đó, và bạn có thể dừng tác nhân bất cứ lúc nào.
+- Trung tâm cũng trả lời bằng gói đăng ký Claude hoặc ChatGPT của bạn, không cần khóa API. Hãy đăng nhập một lần trong cài đặt, ở mục Trung tâm.
+- Đã sửa: Trung tâm có thể đọc lịch và lời nhắc của bạn ngay, kể cả khi bạn cho phép lúc Dango đang chạy.

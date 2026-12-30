@@ -1,0 +1,27 @@
+[package]
+name = "ide-ui-mac-control"
+version.workspace = true
+description = "The settings' page of how agents use other apps of the user's Mac"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+ide-core.workspace = true
+ide-mac-control.workspace = true
+ide-product.workspace = true
+ide-ui-common.workspace = true
+ide-ui-settings.workspace = true
+splat-i18n.workspace = true
+objc2 = { workspace = true, features = ["catch-all"] }
+objc2-app-kit.workspace = true
+objc2-foundation.workspace = true
+ide-workspace-hack.workspace = true
+
+[features]
+# What the self-test reads of the page.
+selftest = []

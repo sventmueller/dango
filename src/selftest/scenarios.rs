@@ -37,9 +37,10 @@ pub(crate) struct Scenario {
 }
 
 /// The scenarios that run with workspaces on, as a new user has them; every other one runs with them off.
-pub(crate) const WITH_WORKSPACES: [&str; 18] = [
+pub(crate) const WITH_WORKSPACES: [&str; 19] = [
     "central",
     "connectors",
+    "mac-control",
     "mac-sources",
     "memory",
     "memory-rounds",
@@ -282,6 +283,7 @@ pub(crate) const SCENARIOS: &[Scenario] = &[
     plain("connected-servers", connected_servers::run),
     plain("connectors", connectors::run),
     plain("mac-sources", mac_sources::run),
+    plain("mac-control", mac_control::run),
     Scenario {
         offline: false,
         ..limited(

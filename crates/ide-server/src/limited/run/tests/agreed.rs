@@ -183,7 +183,8 @@ fn an_agents_text_goes_into_no_field_that_names_a_target() {
 fn every_hull_hides_the_servers_secrets_and_the_entries_of_runs() {
     let served = Served::new("limited-hidden", Vec::new());
     let hides = hidden(&served.hub);
-    for own in ["connectors", "automations", "server-automations.json"] {
+    let logins = ide_core::paths::SIGN_INS;
+    for own in ["connectors", "automations", "server-automations.json", logins] {
         assert!(hides.contains(&served.dir.path().join(own)), "{own} in {hides:?}");
     }
 }

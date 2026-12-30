@@ -1,8 +1,3 @@
-- Ayarlarda yeni: bağlayıcılar. GitLab, Linear veya Sentry gibi hizmetleri, posta kutunuzu ya da bir veritabanını bir kez bağlayın; ajanlarınız bunları kullanabilsin. Her eylem için ajanların onu yapıp yapamayacağına veya sorması gerekip gerekmediğine siz karar verirsiniz. Henüz gerçek bir hesapla denetlenmemiş bir bağlayıcı bunu belirtir.
-- Kenar çubuğunun en üstündeki yeni satır olan merkez, tüm projelerinizi kapsayan tek bir konuşmadır. Sizi neyin beklediğini gösterir ve onayladığınızda ajanları başlatır. Taslak yazar, ancak bunları yalnızca siz gönderirsiniz.
-- İzin verirseniz merkez takviminizi ve anımsatıcılarınızı okur. Her değişiklikten önce sorar.
-- Otomasyonların geçmişi de gösteren kendi paneli var. Şablonlardan oluşturulur ve bağlı bir hizmette bir şey olduğunda çalışabilirler.
-- Bir iş emri, planlayıcı ve denetleyici olmadan tek bir ajana gidebilir.
-- Sunucular birbirine bağlanabilir ve merkez bir sunucudan diğerine taşınabilir.
-- Sunucularda ajanlar, Dango açık olmadığında da dil sunucularını kullanabilir.
-- iPhone uygulaması merkezi ve ajan mesajlarındaki tabloları ve bağlantıları gösterir.
+- Ayarlarda yeni: Mac Denetimi. Açtığınızda ajanlarınız Mac’inizdeki diğer uygulamalara bakabilir ve onları kullanabilir. Bir ajan bir uygulamaya bakmadan ve orada bir şey değiştirmeden önce size sorulur; ajanı istediğiniz zaman durdurabilirsiniz.
+- Merkez, API anahtarı olmadan Claude veya ChatGPT aboneliğinizle de yanıt verir. Ayarlarda Merkez altında bir kez giriş yapın.
+- Düzeltildi: Dango çalışırken izin verseniz bile Merkez takviminizi ve anımsatıcılarınızı hemen okuyabilir.

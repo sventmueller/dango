@@ -3,7 +3,8 @@
 use std::collections::BTreeMap;
 
 use ide_wire::capability::{
-    ACCOUNTS, AUTOMATIONS, CENTRAL, CI, CLOUD, CONNECTORS, MAC_SOURCES, ORDERS, PHONE, SERVERS, SESSIONS, TOOLS, WINDOW,
+    ACCOUNTS, AUTOMATIONS, CENTRAL, CI, CLOUD, CONNECTORS, MAC_CONTROL, MAC_SOURCES, ORDERS, PHONE, SERVERS, SESSIONS,
+    TOOLS, WINDOW,
 };
 use ide_wire::session::{Kind, Verb};
 use ide_wire::{Answered, Call, Content, Event, Incoming, Message, Reply};
@@ -191,6 +192,9 @@ pub(crate) const KINDS: &[(&str, Read)] = &[
     ("central_operators", |text| {
         content::<ide_central::wire::Operators>(text, CENTRAL)
     }),
+    ("central_sign_ins", |text| {
+        content::<ide_central::wire::SignInLine>(text, CENTRAL)
+    }),
     ("central_drafts", |text| {
         content::<ide_central::wire::Drafts>(text, CENTRAL)
     }),
@@ -205,6 +209,15 @@ pub(crate) const KINDS: &[(&str, Read)] = &[
     }),
     ("central_sources", |text| {
         content::<ide_central::wire::CentralSources>(text, CENTRAL)
+    }),
+    ("mac_control_calls", |text| {
+        content::<ide_mac_control::settings::Call>(text, MAC_CONTROL)
+    }),
+    ("mac_control_events", |text| {
+        content::<ide_mac_control::settings::Event>(text, MAC_CONTROL)
+    }),
+    ("mac_control_pages", |text| {
+        content::<ide_mac_control::settings::MacControl>(text, MAC_CONTROL)
     }),
     ("mac_sources_calls", |text| {
         content::<ide_mac_sources::settings::Call>(text, MAC_SOURCES)

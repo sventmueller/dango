@@ -301,9 +301,12 @@ impl Connection {
         if crate::central::reaches(hub, self.id()) {
             offers
         } else if crate::central::talks(hub, self.id()) {
-            offers.without(capability::MAC_SOURCES)
+            offers.without(capability::MAC_SOURCES).without(capability::MAC_CONTROL)
         } else {
-            offers.without(capability::CENTRAL).without(capability::MAC_SOURCES)
+            offers
+                .without(capability::CENTRAL)
+                .without(capability::MAC_SOURCES)
+                .without(capability::MAC_CONTROL)
         }
     }
 

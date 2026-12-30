@@ -257,4 +257,5 @@ Code built only for tests or the self-test is not listed: what `#[cfg(test)]` or
 | `crates/ide-connectors/src/recipe.rs` | `ALL` | the recipes this build brings, read once | cache |
 | `crates/ide-ui-central/src/host.rs` | `HOST` | the central workspace's tab's and page's `Host` | install-once hook |
 | `crates/ide-ui-mac-sources/src/host.rs` | `HOST` | the `Host` of the page of the Mac's sources and its sheet | install-once hook |
+| `crates/ide-ui-mac-control/src/host.rs` | `HOST` | the `Host` of the page of the use of the Mac | install-once hook |
 | `crates/ide-ui-connectors/src/host.rs` | `HOST` | the connectors page's `Host` | install-once hook |

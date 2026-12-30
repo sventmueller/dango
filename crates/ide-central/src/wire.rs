@@ -14,7 +14,7 @@ pub use drafts::{AttachedFile, Draft, DraftAttachment, DraftDeed, DraftKind, Dra
 pub use memory::{Export, ExportedFile, Memory, Note, Version, Versions};
 pub use plans::{PlanTemplate, Plans, ProjectPlans, QuietHours, TaskLine, Tasks};
 pub use sources::{
-    CentralSources, ConnectionChoice, FolderChoice, OfferedModel, Operator, OperatorChoice, Operators,
+    CentralSources, ConnectionChoice, FolderChoice, OfferedModel, Operator, OperatorChoice, Operators, SignInLine,
     VisibleConnections,
 };
 pub use talk::{
@@ -116,6 +116,14 @@ pub enum Call {
     Operators {},
     ChooseOperator {
         operator: Operator,
+    },
+    /// Answers [`SignInLine`], with which the agent of this id signs in to a subscription for the central workspace.
+    SignInOperator {
+        agent: String,
+    },
+    /// Forgets that subscription, and answers [`Operators`].
+    SignOutOperator {
+        agent: String,
     },
     /// Answers [`CentralSources`], as the calls after it do.
     CentralSources {},

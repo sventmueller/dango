@@ -3,7 +3,9 @@
 //! leading edge and their control at the trailing one, with a line between each two; lists in the same box.
 
 mod list;
+mod redraw;
 pub mod sheet;
+mod status;
 
 use objc2::rc::Retained;
 use objc2::runtime::{AnyObject, Sel};
@@ -19,6 +21,8 @@ use ide_ui_common::paint;
 use ide_ui_common::util::{activate, label, ns, set_action};
 
 pub use list::{cell, plain_cell, table, text_rows};
+pub use redraw::redraw;
+pub use status::{Mood, problem_saying, sign};
 
 /// The room between a page's content and the edges of the area it shows in.
 pub const MARGIN: f64 = 20.0;

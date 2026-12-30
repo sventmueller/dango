@@ -137,6 +137,32 @@ impl ide_ui_central::Host for AppHost {
         }
     }
 
+    fn seat(&self) -> Result<Option<String>, ide_ui_central::Unknown> {
+        crate::central::server(&self.context()).ok_or(ide_ui_central::Unknown)
+    }
+
+    fn sign_in(&self, agent: &str, line: &str, server: Option<&str>) {
+        let cx = self.context();
+        let Some(mtm) = MainThreadMarker::new() else { return };
+        let Some(controller) = crate::window::frontmost_in(&cx, mtm) else {
+            return;
+        };
+        let line = match server {
+            None => line.to_owned(),
+            Some(server) => match cx.servers().target(server) {
+                Some(target) => target.terminal_line(line),
+                None => return controller.show_notice(&tf("{} ist nicht erreichbar.", &[server])),
+            },
+        };
+        let title = tf("Anmeldung: {}", &[agent]);
+        cx.beyond()
+            .terminals
+            .open_passing(&controller, &ide_core::home(), &title, line);
+        if let Some(window) = controller.window() {
+            window.makeKeyAndOrderFront(None);
+        }
+    }
+
     fn show_servers(&self) {
         if let Some(mtm) = MainThreadMarker::new() {
             ide_ui_settings::show_server(self.context().settings(), mtm);

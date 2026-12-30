@@ -59,7 +59,9 @@ const SELFTEST: &str = "src/selftest";
 
 /// The AppKit crates split off the app, which the rules cover like the app's own code. A list rather than the prefix
 /// `crates/ide-ui-`, so a crate that moves in under such a name is not covered unseen.
-const APP_UI_CRATES: [&str; 35] = [
+const APP_UI_CRATES: [&str; 38] = [
+    "ide-mac-control-app",
+    "ide-mac-helper",
     "ide-mac-sources-app",
     "ide-ui-activity",
     "ide-ui-agent",
@@ -86,6 +88,7 @@ const APP_UI_CRATES: [&str; 35] = [
     "ide-ui-git",
     "ide-ui-icons",
     "ide-ui-lsp",
+    "ide-ui-mac-control",
     "ide-ui-mac-sources",
     "ide-ui-preview",
     "ide-ui-remote",

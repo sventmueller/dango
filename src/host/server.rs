@@ -5,7 +5,9 @@ use ide_wire::{Event, capability};
 
 use crate::state::servers::{AtOnce, HearsServer};
 use crate::window::AppContext;
-use crate::{central, companion, leitstand, mac_sources, mcp, server_agents, server_tabs, server_workspaces};
+use crate::{
+    central, companion, leitstand, mac_control, mac_sources, mcp, server_agents, server_tabs, server_workspaces,
+};
 
 pub(crate) struct OnServer;
 
@@ -22,6 +24,7 @@ impl HearsServer<AppContext> for OnServer {
             || server_tabs::heard(cx, event)
             || central::heard(cx, None, event)
             || mac_sources::heard(event)
+            || mac_control::heard(event)
     }
 
     fn taker(&self, addon: &str) -> Option<fn(&AppContext, Question)> {
@@ -42,6 +45,7 @@ impl HearsServer<AppContext> for OnServer {
         server_tabs::connected(cx);
         central::connected(cx);
         ide_ui_mac_sources::changed();
+        ide_ui_mac_control::changed();
     }
 
     fn disconnected(&self, cx: &AppContext) {

@@ -1,4 +1,4 @@
-//! Whom the program answers (V8). libxpc has seen the caller's signature already, but any program of the user can start
+//! Whom a program answers (V8). libxpc has seen the caller's signature already, but any program of the user can start
 //! a second server that is signed the same; so the caller also has to be a job of launchd's and the server that holds
 //! the socket of the user's own data folder, of which there is only one.
 

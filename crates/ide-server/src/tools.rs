@@ -6,7 +6,8 @@
 //! 3. `reading` with `past`, `threads`, `telling` and `effects` with `terminals` and `automations` carry out what the
 //!    server can by itself;
 //! 4. `code` asks the language servers, those of the app that has the project open or the server's own;
-//! 5. `errand` hands the rest to a client with windows, or tells the agent at once that none is there.
+//! 5. `mac` has other apps of the user's Mac used;
+//! 6. `errand` hands the rest to a client with windows, or tells the agent at once that none is there.
 
 mod asking;
 mod automations;
@@ -18,6 +19,7 @@ mod errand;
 pub(crate) mod for_central;
 mod identity;
 mod listening;
+mod mac;
 mod order_services;
 mod past;
 mod reading;
@@ -40,8 +42,9 @@ use ide_wire::{Content, Refusal};
 
 use crate::hub::Hub;
 
+pub(crate) use crate::own_app::reaches_central;
 pub(crate) use crate::proven::is_proven;
-pub(crate) use identity::{app_came, reaches_central};
+pub(crate) use identity::app_came;
 
 use crate::tool_book::offered;
 pub use crate::tool_book::{COMMAND, folder};
@@ -89,7 +92,7 @@ pub(crate) fn answer(hub: &Arc<Hub>, client: u64, call: Call) -> Result<Content,
             errand,
         } => errand::upload(hub, &agent, &origin, &files, &errand).map_err(|why| Refusal::from(String::from(why)))?,
         Call::LanguageServers { folder, runs } => code::of_app(hub, client, &folder, runs),
-        Call::Forget {} => forget(hub).map_err(|error| Refusal::from(error.to_string()))?,
+        Call::Forget {} => forget(hub, client).map_err(|error| Refusal::from(error.to_string()))?,
     }
     Content::of(&true).map_err(|error| Refusal::from(error.to_string()))
 }
@@ -117,12 +120,18 @@ fn allow(hub: &Hub, asked: u64, change: impl FnOnce(&mut Permits)) {
     }
 }
 
-fn forget(hub: &Hub) -> std::io::Result<()> {
+/// Takes back what agents may do; on the user's Mac only where the user's own app asks, as for every change there.
+fn forget(hub: &Hub, client: u64) -> std::io::Result<()> {
     let book = hub.tool_server();
     let mut taken_back = book.taken_back.lock_repairing("what agents may do", |_| {});
     *taken_back += 1;
     book.sites.lock_or_reset("the sites agents may open").clear();
-    ide_mcp::settings::permits().set(&PERMITS, &Permits::default())
+    ide_mcp::settings::permits().set(&PERMITS, &Permits::default())?;
+    if crate::central::reaches(hub, client) {
+        let done = hub.mac_control().forget_all();
+        done.map_err(|why| std::io::Error::other(ide_core::explain::Explain::explain(&why)))?;
+    }
+    Ok(())
 }
 
 #[cfg(test)]

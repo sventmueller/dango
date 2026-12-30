@@ -3,7 +3,7 @@
 
 use ide_connectors::wire::LimitedAgent;
 
-use super::agents::{Agent, NotDone, SignIn};
+use super::agents::{Agent, NotDone};
 use crate::hub::Hub;
 
 const AGENTS: [Agent; 3] = [Agent::Claude, Agent::Codex, Agent::OpenCode];
@@ -16,7 +16,7 @@ pub(crate) fn agents(hub: &Hub) -> Vec<LimitedAgent> {
     });
     let fits = |agent: Agent, id: &String| {
         let access = models.and_then(|models| models.access(id).ok());
-        let dialect = access.map(|access| agent.dialect(&SignIn::Model(access)));
+        let dialect = access.map(|access| agent.dialect(&access));
         match dialect {
             Some(Ok(_)) => true,
             None | Some(Err(NotDone::Service { .. } | NotDone::Subscription)) => false,

@@ -22,28 +22,30 @@ pub(crate) const SERVER_TAB: isize = 4;
 pub(crate) const CENTRAL_TAB: isize = 5;
 /// Where the page of the Mac's sources sits in the sidebar.
 pub(crate) const MAC_SOURCES_TAB: isize = 6;
+/// Where the page of the use of the Mac sits in the sidebar.
+pub(crate) const MAC_CONTROL_TAB: isize = 7;
 /// Where the Editor page sits in the sidebar.
 #[cfg(feature = "selftest")]
-pub(crate) const EDITOR_TAB: isize = 7;
+pub(crate) const EDITOR_TAB: isize = 8;
 /// Where the Terminal page sits in the sidebar.
 #[cfg(feature = "selftest")]
-pub(crate) const TERMINAL_TAB: isize = 8;
+pub(crate) const TERMINAL_TAB: isize = 9;
 /// Where the Shortcuts page sits in the sidebar.
 #[cfg(feature = "selftest")]
-pub(crate) const SHORTCUTS_TAB: isize = 9;
+pub(crate) const SHORTCUTS_TAB: isize = 10;
 /// Where the CI page sits in the sidebar.
-pub(crate) const CI_TAB: isize = 10;
+pub(crate) const CI_TAB: isize = 11;
 /// Where the Agents page sits in the sidebar.
-pub(crate) const AGENTS_TAB: isize = 11;
+pub(crate) const AGENTS_TAB: isize = 12;
 /// Where the own agent's page sits in the sidebar.
-pub(crate) const AGENT_TAB: isize = 13;
+pub(crate) const AGENT_TAB: isize = 14;
 /// Where the languages' page sits in the sidebar.
-pub(crate) const LANGUAGES_TAB: isize = 14;
+pub(crate) const LANGUAGES_TAB: isize = 15;
 /// Where the dictation page sits in the sidebar.
 #[cfg(all(feature = "dictation", feature = "selftest"))]
-pub(crate) const DICTATION_TAB: isize = 15;
+pub(crate) const DICTATION_TAB: isize = 16;
 /// Where the page of edit prediction sits in the sidebar: the last.
-pub(crate) const PREDICTION_TAB: isize = if cfg!(feature = "dictation") { 16 } else { 15 };
+pub(crate) const PREDICTION_TAB: isize = if cfg!(feature = "dictation") { 17 } else { 16 };
 
 /// What changed, so the pages that show it read it again.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

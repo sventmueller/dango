@@ -13,8 +13,8 @@ use ide_server_cloud::{catalogue, snapshot};
 use serde_json::Value;
 
 use super::{
-    allow, asking, code, connectors, effects, errand, order_services, permits, reading, taken_back, telling, threads,
-    words,
+    allow, asking, code, connectors, effects, errand, mac, order_services, permits, reading, taken_back, telling,
+    threads, words,
 };
 use crate::hub::Hub;
 use crate::sessions::{self, Agent};
@@ -285,8 +285,10 @@ pub(super) fn carry_out(hub: &Arc<Hub>, call: &Call) -> Outcome {
 fn decide(hub: &Arc<Hub>, call: &Call) -> Result<Outcome, Reason> {
     let agents = running(hub)?;
     let who = who(hub, &call.hello, &call.starter, &agents)?;
-    if who.is_guest && matches!(call.tool.group, Group::Connectors | Group::Agents) {
-        return Err("This thread works for another server, so it may use no connectors and no other agents.".into());
+    if who.is_guest && matches!(call.tool.group, Group::Connectors | Group::Agents | Group::Mac) {
+        return Err(
+            "This thread works for another server, so it may use no connectors, no other agents and no apps.".into(),
+        );
     }
     let project = about(hub, call, &who, &agents)?;
     // Whoever asks the user first for what nobody can carry out wastes the answer.
@@ -336,6 +338,7 @@ fn run(hub: &Arc<Hub>, asked: &Asked<'_>, who: &Who, project: &Project) -> Resul
         Group::Agents => threads::run(hub, asked.call, who, project).map(Outcome::text),
         Group::Effects => effects::run(hub, asked, who, project).map(Outcome::text),
         Group::Connectors => connectors::run(hub, asked.call, who),
+        Group::Mac => mac::run(hub, asked.call, who),
         Group::Code if code::reads(asked.call.tool) => code::run(hub, asked.call, who, project),
         Group::Show | Group::Code | Group::CodeChanges | Group::Browser | Group::Running => {
             errand::carry(hub, asked.call, who, project)

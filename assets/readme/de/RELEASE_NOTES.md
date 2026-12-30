@@ -1,8 +1,3 @@
-- Neu in den Einstellungen: Konnektoren. Verbinde Dienste wie GitLab, Linear oder Sentry, dein Postfach oder eine Datenbank einmal, und deine Agenten können sie nutzen. Für jede Aktion legst du fest, ob Agenten sie ausführen dürfen, fragen müssen oder nicht dürfen. Ein Konnektor, der noch nicht mit einem echten Konto geprüft ist, sagt das.
-- Die Zentrale, eine neue Zeile oben in der Seitenleiste, ist ein Gespräch über alle deine Projekte. Sie zeigt, was auf dich wartet, und startet Agenten, sobald du zustimmst. Sie schreibt Entwürfe, senden kannst nur du.
-- Wenn du es erlaubst, liest die Zentrale deinen Kalender und deine Erinnerungen. Vor jeder Änderung fragt sie.
-- Automationen haben ein eigenes Panel mit Verlauf. Sie lassen sich aus Vorlagen anlegen und können laufen, wenn in einem verbundenen Dienst etwas geschieht.
-- Ein Auftrag kann an einen einzelnen Agenten gehen, ohne Planer und Prüfer.
-- Server lassen sich miteinander verbinden, und die Zentrale kann von einem Server auf einen anderen umziehen.
-- Auf Servern nutzen Agenten die Sprachserver auch dann, wenn Dango nicht geöffnet ist.
-- Die iPhone-App zeigt die Zentrale sowie Tabellen und Links in den Nachrichten der Agenten.
+- Neu in den Einstellungen: Mac-Bedienung. Schaltest du sie ein, können deine Agenten andere Apps auf deinem Mac ansehen und bedienen. Du wirst gefragt, bevor ein Agent eine App ansieht und bevor er dort etwas ändert, und kannst ihn jederzeit anhalten.
+- Die Zentrale antwortet auch mit deinem Claude- oder ChatGPT-Abo, ohne API-Schlüssel. Melde dich dafür einmal in den Einstellungen unter Zentrale an.
+- Behoben: Die Zentrale kann deinen Kalender und deine Erinnerungen sofort lesen, auch wenn du es erst bei laufendem Dango erlaubst.

@@ -72,6 +72,13 @@ pub const SOURCES_BUNDLE_ID: &str = "app.dango.sources";
 /// The name of that program, as the user finds it in System Settings in every language.
 pub const SOURCES_NAME: &str = "Dango Mac-Quellen";
 
+/// The bundle id of the program that uses other apps for agents, an app of its own inside the Mac app's bundle; debug and
+/// selftest builds add their variant. macOS keeps the user's leave for that under it.
+pub const CONTROL_BUNDLE_ID: &str = "app.dango.control";
+
+/// The name of that program, as the user finds it in System Settings in every language.
+pub const CONTROL_NAME: &str = "Dango Mac-Bedienung";
+
 /// The owner's team at Apple, whose App IDs carry the iCloud container.
 pub const TEAM_ID: &str = "R5F5FUKVSD";
 
@@ -92,11 +99,12 @@ mod tests {
     }
 
     #[test]
-    fn the_reading_programs_name_carries_the_products() {
-        assert!(SOURCES_NAME.starts_with(NAME));
-        assert!(
-            SOURCES_BUNDLE_ID.rsplit_once('.').map(|(of, _)| of) == SERVER_BUNDLE_ID.rsplit_once('.').map(|(of, _)| of)
-        );
+    fn the_names_of_the_programs_with_rights_carry_the_products() {
+        let family = |id: &'static str| id.rsplit_once('.').map(|(of, _)| of);
+        for (name, id) in [(SOURCES_NAME, SOURCES_BUNDLE_ID), (CONTROL_NAME, CONTROL_BUNDLE_ID)] {
+            assert!(name.starts_with(NAME));
+            assert_eq!(family(id), family(SERVER_BUNDLE_ID));
+        }
     }
 
     #[test]

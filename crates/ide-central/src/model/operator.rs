@@ -120,6 +120,7 @@ mod tests {
             name: id.to_uppercase(),
             refused: refused.map(str::to_owned),
             models: models.iter().map(|id| (*id).to_owned()).collect(),
+            subscription: None,
         };
         let model = |id: &str| OfferedModel {
             id: id.into(),

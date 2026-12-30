@@ -207,9 +207,13 @@ fn request(entry: &Entry) -> Option<Request> {
     }
     let (kind_of, detail, choices, questions) = match kind {
         EntryKind::PermissionRequest(asked) => {
-            let detail = (asked.input.get("command").and_then(|c| c.as_str()).map(str::to_owned))
-                .or_else(|| asked.description.clone())
-                .unwrap_or_default();
+            let command = asked.input.get("command").and_then(|c| c.as_str());
+            let detail = match (command, asked.description.as_deref()) {
+                // What the app asks is only whole with both.
+                (Some(command), Some(description)) if asked.is_of_app() => format!("{description}\n\n{command}"),
+                (Some(text), _) | (None, Some(text)) => text.to_owned(),
+                (None, None) => String::new(),
+            };
             let choices = asked
                 .options
                 .iter()

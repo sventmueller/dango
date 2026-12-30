@@ -224,6 +224,14 @@ impl Models {
     }
 }
 
+/// What the ids of subscriptions begin with.
+pub(crate) const SUBSCRIPTION: &str = "subscription/";
+
+/// Whether `id` names a subscription rather than a model of the server.
+pub(crate) fn is_subscription(id: &str) -> bool {
+    id.starts_with(SUBSCRIPTION)
+}
+
 fn kept_as(model: &wire::ServerModel) -> Result<ServerModel, NoModel> {
     let wire::ServerModel {
         id,
@@ -234,7 +242,8 @@ fn kept_as(model: &wire::ServerModel) -> Result<ServerModel, NoModel> {
     } = model;
     let kind = ProviderKind::from_id(kind).ok_or(NoModel::OtherKind)?;
     let is_address = ide_connectors::address::split(address).is_some();
-    if id.is_empty() || model.trim().is_empty() || !is_address {
+    // The ids of subscriptions choose who gets a conversation, so no model may take one.
+    if id.is_empty() || is_subscription(id) || model.trim().is_empty() || !is_address {
         return Err(NoModel::Incomplete);
     }
     Ok(ServerModel {

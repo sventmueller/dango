@@ -1,8 +1,3 @@
-- Novinka v nastavení: konektory. Připojte jednou služby jako GitLab, Linear nebo Sentry, svou poštovní schránku nebo databázi a vaši agenti je mohou používat. U každé akce rozhodujete, zda ji agenti smějí provést, musí se zeptat, nebo nesmějí. Konektor, který ještě nebyl ověřen se skutečným účtem, na to upozorní.
-- Centrum, nový řádek nahoře v postranním panelu, je jedna konverzace napříč všemi vašimi projekty. Ukazuje, co na vás čeká, a spouští agenty, jakmile to potvrdíte. Píše koncepty, ale odesíláte je jen vy.
-- Pokud to povolíte, centrum čte váš kalendář a připomínky. Před každou změnou se zeptá.
-- Automatizace mají vlastní panel s historií. Vytvářejí se ze šablon a mohou se spustit, když se v připojené službě něco stane.
-- Zakázka může jít jedinému agentovi, bez plánovače a kontrolora.
-- Servery lze navzájem propojit a centrum se může přestěhovat z jednoho serveru na jiný.
-- Na serverech mohou agenti používat jazykové servery, i když Dango není otevřené.
-- Aplikace pro iPhone zobrazuje centrum a také tabulky a odkazy ve zprávách agentů.
+- Novinka v nastavení: Ovládání Macu. Když je zapnete, mohou si vaši agenti prohlížet jiné aplikace na Macu a ovládat je. Než si agent aplikaci prohlédne a než v ní něco změní, dostanete dotaz, a kdykoli ho můžete zastavit.
+- Centrum odpovídá i s vaším předplatným Claude nebo ChatGPT, bez klíče API. Stačí se jednou přihlásit v nastavení pod položkou Centrum.
+- Opraveno: Centrum může číst kalendář a připomínky hned, i když to povolíte za běhu Danga.

@@ -11,7 +11,7 @@ use std::time::Duration;
 use ide_agent_core::language::Cancellation;
 use ide_core::LockRepairing;
 use ide_core::settings::Settings;
-use ide_mcp::catalog;
+use ide_mcp::catalog::{self, Offered};
 use ide_mcp::harness::Harness;
 use ide_mcp::link::{Answer, Asked, CHANGED, Hello, Outcome, Reason, Told, What, endpoint, read_line, write_line};
 use ide_mcp::place::Place;
@@ -182,7 +182,7 @@ impl Line {
             What::Tools => {
                 let settings = Settings::load_user();
                 let on = self.is_on(&settings);
-                let tools = catalog::offered(super::offered(&settings)).filter(|_| on);
+                let tools = catalog::offered(self.offered(&settings)).filter(|_| on);
                 let known = self.known().filter(|_| on);
                 let answer = Answer::Tools(tools.map(|tool| tool.listed_knowing(known.as_deref())).collect());
                 self.answers.send(Told { id, answer });
@@ -198,6 +198,13 @@ impl Line {
                     self.answers.called(id, Outcome::failed(why));
                 }
             }
+        }
+    }
+
+    fn offered(&self, settings: &Settings) -> Offered {
+        Offered {
+            mac: self.hub.upgrade().is_some_and(|hub| hub.mac_control().is_on()),
+            ..super::offered(settings)
         }
     }
 
@@ -223,7 +230,7 @@ impl Line {
         if !self.is_on(&settings) {
             return Err("The user switched these tools off for you.".into());
         }
-        let mut tools = catalog::offered(super::offered(&settings));
+        let mut tools = catalog::offered(self.offered(&settings));
         let tool = (tools.find(|tool| tool.name == name))
             .ok_or_else(|| format!("There is no tool `{name}`, or the user switched it off."))?;
         if let Some(why) = tool.misfit(&arguments) {

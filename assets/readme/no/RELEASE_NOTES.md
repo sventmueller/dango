@@ -1,8 +1,3 @@
-- Nytt i innstillingene: koblinger. Koble til tjenester som GitLab, Linear eller Sentry, postkassen din eller en database én gang, så kan agentene dine bruke dem. For hver handling bestemmer du om agenter kan utføre den, må spørre eller ikke får lov. En kobling som ennå ikke er kontrollert med en ekte konto, opplyser om det.
-- Sentralen, en ny rad øverst i sidepanelet, er én samtale på tvers av alle prosjektene dine. Den viser hva som venter på deg, og starter agenter når du bekrefter. Den skriver utkast, men bare du sender dem.
-- Hvis du tillater det, leser sentralen kalenderen og påminnelsene dine. Den spør før hver endring.
-- Automatiseringer har et eget panel med historikk. De lages fra maler og kan kjøre når noe skjer i en tilkoblet tjeneste.
-- En arbeidsordre kan gå til én enkelt agent, uten planlegger og kontrollør.
-- Tjenere kan kobles til hverandre, og sentralen kan flytte fra én tjener til en annen.
-- På tjenere kan agenter bruke språktjenerne også når Dango ikke er åpen.
-- iPhone-appen viser sentralen og tabellene og lenkene i agentenes meldinger.
+- Nytt i innstillingene: Mac-styring. Når du slår det på, kan agentene dine se på andre apper på Macen og betjene dem. Du blir spurt før en agent ser på en app og før den endrer noe der, og du kan stoppe den når som helst.
+- Sentralen svarer også med Claude- eller ChatGPT-abonnementet ditt, uten API-nøkkel. Logg inn én gang i innstillingene under Sentralen.
+- Rettet: Sentralen kan lese kalenderen og påminnelsene dine med en gang, også når du tillater det mens Dango kjører.

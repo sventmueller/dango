@@ -61,7 +61,7 @@ const CARRIED: &str = "the calls a client carries out";
 pub(super) fn needs_app(group: Group) -> bool {
     match group {
         Group::Show | Group::Code | Group::CodeChanges | Group::Browser | Group::Running => true,
-        Group::Read | Group::Notify | Group::Agents | Group::Effects | Group::Connectors => false,
+        Group::Read | Group::Notify | Group::Agents | Group::Effects | Group::Connectors | Group::Mac => false,
     }
 }
 

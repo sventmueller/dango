@@ -1,8 +1,3 @@
-- Novidade nas definições: conectores. Ligue uma vez serviços como GitLab, Linear ou Sentry, a sua caixa de correio ou uma base de dados, e os seus agentes poderão usá-los. Para cada ação, decide se os agentes a podem executar, têm de perguntar ou não podem. Um conector ainda não verificado com uma conta real indica-o.
-- A central, uma nova linha no topo da barra lateral, é uma única conversa para todos os seus projetos. Mostra o que está à sua espera e inicia agentes assim que confirma. Escreve rascunhos, mas só o utilizador os envia.
-- Se o permitir, a central lê o seu calendário e os seus lembretes. Pergunta antes de cada alteração.
-- As automatizações têm um painel próprio com histórico. São criadas a partir de templates e podem ser executadas quando algo acontece num serviço ligado.
-- Uma ordem de trabalho pode ir para um único agente, sem planeador e revisor.
-- Os servidores podem ser ligados entre si, e a central pode mudar de um servidor para outro.
-- Nos servidores, os agentes podem usar os servidores de linguagem mesmo quando o Dango não está aberto.
-- A app para iPhone mostra a central, bem como as tabelas e as ligações nas mensagens dos agentes.
+- Novidade nas definições: Controlo do Mac. Quando o ativa, os seus agentes podem ver outras apps do Mac e utilizá-las. Recebe uma pergunta antes de um agente ver uma app e antes de alterar algo nela, e pode pará-lo a qualquer momento.
+- A Central também responde com a sua subscrição do Claude ou do ChatGPT, sem chave de API. Inicie sessão uma vez nas definições, em Central.
+- Corrigido: a Central pode ler o seu calendário e os seus lembretes de imediato, mesmo que o permita com o Dango em execução.

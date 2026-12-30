@@ -53,6 +53,8 @@ struct Access<W: 'static> {
     central: CentralShown,
     #[cfg(feature = "selftest")]
     mac_sources: crate::state::mac_sources::StandIn,
+    #[cfg(feature = "selftest")]
+    mac_control: crate::state::mac_sources::StandIn,
     servers: ide_servers::added::Servers,
     server_browsing: Browsing,
     trust: ide_window_model::trust::Questions,
@@ -348,6 +350,11 @@ impl<W: 'static> AppContext<W> {
     #[cfg(feature = "selftest")]
     pub(crate) fn mac_sources(&self) -> &crate::state::mac_sources::StandIn {
         &self.access.mac_sources
+    }
+
+    #[cfg(feature = "selftest")]
+    pub(crate) fn mac_control(&self) -> &crate::state::mac_sources::StandIn {
+        &self.access.mac_control
     }
 
     /// The questions to the disk whether the user trusts a folder.

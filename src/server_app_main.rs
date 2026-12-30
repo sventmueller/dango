@@ -55,6 +55,16 @@ fn main() {
         }
         return;
     }
+    let args: Vec<String> = std::env::args().collect();
+    if let [_, command, rest @ ..] = args.as_slice()
+        && command == ide_server::logins::COMMAND
+    {
+        let code = ide_server::logins::sign_in(rest).unwrap_or_else(|error| {
+            eprintln!("{error}");
+            1
+        });
+        std::process::exit(code);
+    }
     let Some(mtm) = ide_core::main_thread::marker() else {
         return;
     };
@@ -91,6 +101,7 @@ fn main() {
     ide_server::keep_automations(&hub, &ide_server::state_file());
     ide_server::keep_servers(&hub, &ide_server::state_file());
     keep_mac_sources(&hub);
+    keep_mac_control(&hub);
     let icloud = cloud::ServerCloud::new();
     let pushes = icloud.register(mtm);
     if icloud.cloud().is_some() {
@@ -158,10 +169,26 @@ fn keep_mac_sources(hub: &Hub) {
         }
         return;
     }
-    use ide_mac_sources::signed;
-    let program = ide_mac_sources_app::link::Program::at(&signed::service(&variant()), &signed::sources(&variant()));
+    use ide_mac_helper::signed;
+    let (id, variant) = (ide_product::SOURCES_BUNDLE_ID, variant());
+    let (service, signature) = (signed::service(id, &variant), signed::requirement(id, &variant));
+    let program = ide_mac_sources_app::link::Program::at(&service, &signature);
     if let Some(program) = program {
         ide_server::keep_mac_sources(hub, &ide_server::state_file(), Arc::new(program));
+    }
+}
+
+/// Lets agents use other apps of the Mac; a self-test's server has artificial ones.
+fn keep_mac_control(hub: &Hub) {
+    #[cfg(feature = "selftest")]
+    if std::env::var_os(ide_server::HOME_VAR).is_some() {
+        return ide_server::keep_stand_in_mac_control(hub, Arc::new(ide_mac_control::stand_in::Mac::default()));
+    }
+    use ide_mac_helper::signed;
+    let (id, variant) = (ide_product::CONTROL_BUNDLE_ID, variant());
+    let (service, signature) = (signed::service(id, &variant), signed::requirement(id, &variant));
+    if let Some(program) = ide_mac_control_app::link::Program::at(&service, &signature) {
+        ide_server::keep_mac_control(hub, &ide_server::state_file(), Arc::new(program));
     }
 }
 

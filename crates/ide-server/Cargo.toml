@@ -32,6 +32,7 @@ ide-central.workspace = true
 ide-connectors.workspace = true
 ide-core.workspace = true
 libc.workspace = true
+ide-mac-control.workspace = true
 ide-mac-sources.workspace = true
 ide-mcp.workspace = true
 ide-net.workspace = true
@@ -61,6 +62,7 @@ ide-agent-host = { workspace = true, features = ["checkpoints", "companion", "fi
 ide-git = { workspace = true, features = ["checkpoints"] }
 base64.workspace = true
 ide-acp.workspace = true
+rusqlite.workspace = true
 rustix = { version = "1.1.7", features = ["process", "termios"] }
 serde_json.workspace = true
 ide-cloud = { path = "../ide-cloud" }
@@ -75,6 +77,7 @@ ide-wire = { workspace = true, features = ["testing"] }
 # Itself with the stand-in agent, for the tests of ACP sessions.
 ide-server = { path = ".", features = ["stand-ins"] }
 ide-acp = { workspace = true, features = ["testing"] }
+ide-mac-control = { workspace = true, features = ["testing"] }
 ide-mac-sources = { workspace = true, features = ["testing"] }
 ide-agent = { workspace = true, features = ["testing"] }
 ide-connectors = { workspace = true, features = ["testing"] }
@@ -85,4 +88,3 @@ ide-server-cloud = { workspace = true, features = ["testing"] }
 ide-server-net = { workspace = true, features = ["testing"] }
 ide-server-tabs = { workspace = true, features = ["testing"] }
 ide-server-terminals = { workspace = true, features = ["testing"] }
-rusqlite.workspace = true

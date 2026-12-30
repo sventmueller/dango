@@ -1,8 +1,3 @@
-- Baharu dalam tetapan: penyambung. Sambungkan perkhidmatan seperti GitLab, Linear atau Sentry, peti mel anda atau pangkalan data sekali sahaja, dan ejen anda boleh menggunakannya. Bagi setiap tindakan, anda menentukan sama ada ejen boleh melakukannya, perlu bertanya atau tidak dibenarkan. Penyambung yang belum diperiksa dengan akaun sebenar akan menyatakannya.
-- Hab, baris baharu di bahagian atas bar sisi, ialah satu perbualan untuk semua projek anda. Hab menunjukkan perkara yang menunggu anda dan memulakan ejen selepas anda mengesahkannya. Hab menulis draf, tetapi hanya anda yang menghantarnya.
-- Jika anda membenarkannya, hab membaca kalendar dan peringatan anda. Hab bertanya sebelum setiap perubahan.
-- Automasi mempunyai panel sendiri dengan sejarah. Automasi dibuat daripada templat dan boleh berjalan apabila sesuatu berlaku dalam perkhidmatan yang disambungkan.
-- Pesanan kerja boleh diberikan kepada seorang ejen, tanpa perancang dan penyemak.
-- Pelayan boleh disambungkan antara satu sama lain, dan hab boleh berpindah dari satu pelayan ke pelayan lain.
-- Pada pelayan, ejen boleh menggunakan pelayan bahasa walaupun Dango tidak dibuka.
-- Aplikasi iPhone memaparkan hab, serta jadual dan pautan dalam mesej ejen.
+- Baharu dalam tetapan: Kawalan Mac. Setelah dihidupkan, ejen anda boleh melihat app lain pada Mac dan mengendalikannya. Anda ditanya sebelum ejen melihat sesuatu app dan sebelum mengubah apa-apa di situ, dan anda boleh menghentikannya pada bila-bila masa.
+- Hab juga menjawab dengan langganan Claude atau ChatGPT anda, tanpa kunci API. Daftar masuk sekali dalam tetapan di bawah Hab.
+- Dibetulkan: Hab boleh membaca kalendar dan peringatan anda dengan serta-merta, walaupun anda membenarkannya semasa Dango sedang berjalan.

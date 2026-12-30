@@ -67,6 +67,22 @@ pub trait MacSourcesHost {
     fn mac_sources(&self, mtm: objc2::MainThreadMarker) -> Box<dyn OutsidePage>;
 }
 
+/// The page of how agents use other apps of this Mac.
+pub trait MacControlHost {
+    fn mac_control(&self, mtm: objc2::MainThreadMarker) -> Box<dyn OutsidePage>;
+}
+
+/// How a program in the bundle that has rights of its own stands to macOS, which starts it when it is asked.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Setup {
+    /// This build has none in its bundle.
+    Missing,
+    Off,
+    /// The user does not let it run in the background.
+    NeedsApproval,
+    On,
+}
+
 /// What the General and Terminal tabs change beyond the settings file.
 pub trait GeneralHost {
     /// The setting of the AI tabs' text size, which the app declares.
@@ -242,6 +258,7 @@ pub trait Host:
     + ConnectorsHost
     + CentralHost
     + MacSourcesHost
+    + MacControlHost
     + GeneralHost
     + ShortcutsHost
     + ServerHost
@@ -262,6 +279,7 @@ impl<T> Host for T where
         + ConnectorsHost
         + CentralHost
         + MacSourcesHost
+        + MacControlHost
         + GeneralHost
         + ShortcutsHost
         + ServerHost
@@ -283,6 +301,7 @@ pub trait Host:
     + ConnectorsHost
     + CentralHost
     + MacSourcesHost
+    + MacControlHost
     + GeneralHost
     + ShortcutsHost
     + ServerHost
@@ -302,6 +321,7 @@ impl<T> Host for T where
         + ConnectorsHost
         + CentralHost
         + MacSourcesHost
+        + MacControlHost
         + GeneralHost
         + ShortcutsHost
         + ServerHost

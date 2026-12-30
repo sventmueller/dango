@@ -10,6 +10,9 @@ pub(crate) const EXTENSION_SERVICE: &str = "ide-extension-service";
 /// The package of the program that reads the Mac's sources.
 pub(crate) const SOURCES_APP: &str = "ide-mac-sources-app";
 
+/// The package of the program that uses other apps for the agents.
+pub(crate) const CONTROL_APP: &str = "ide-mac-control-app";
+
 /// The program the package builds, which the bundle carries under the product's name.
 pub(crate) const PROGRAM: &str = "ide";
 

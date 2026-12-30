@@ -1,8 +1,3 @@
-- Novedad en los ajustes: conectores. Conecta una vez servicios como GitLab, Linear o Sentry, tu buzón de correo o una base de datos, y tus agentes podrán usarlos. Para cada acción decides si los agentes pueden hacerla, tienen que preguntar o no pueden. Un conector que aún no se ha comprobado con una cuenta real lo indica.
-- El centro, una fila nueva en la parte superior de la barra lateral, es una sola conversación para todos tus proyectos. Muestra lo que te espera e inicia agentes en cuanto confirmas. Escribe borradores, pero solo tú los envías.
-- Si lo permites, el centro lee tu calendario y tus recordatorios. Pregunta antes de cada cambio.
-- Las automatizaciones tienen su propio panel con historial. Se crean a partir de plantillas y pueden ejecutarse cuando ocurre algo en un servicio conectado.
-- Una orden de trabajo puede ir a un solo agente, sin planificador ni revisor.
-- Los servidores se pueden conectar entre sí, y el centro puede trasladarse de un servidor a otro.
-- En los servidores, los agentes pueden usar los servidores de lenguaje aunque Dango no esté abierto.
-- La app para iPhone muestra el centro, y las tablas y los enlaces de los mensajes de los agentes.
+- Novedad en los ajustes: Control del Mac. Al activarlo, tus agentes pueden ver otras apps de tu Mac y manejarlas. Se te pregunta antes de que un agente mire una app y antes de que cambie algo en ella, y puedes detenerlo en cualquier momento.
+- El Centro también responde con tu suscripción a Claude o ChatGPT, sin clave de API. Inicia sesión una vez en los ajustes, en Centro.
+- Corregido: el Centro puede leer tu calendario y tus recordatorios de inmediato, aunque lo permitas con Dango en marcha.

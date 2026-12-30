@@ -185,6 +185,7 @@ pub(crate) fn offered(settings: &Settings) -> Offered {
         code: settings.get(&ide_mcp::settings::CODE),
         browser: settings.get(&ide_mcp::settings::BROWSER),
         running: settings.get(&ide_mcp::settings::RUNNING),
+        mac: false,
     }
 }
 
@@ -214,7 +215,12 @@ pub(crate) fn for_thread(
     let (program, mut args) = program()?;
     args.extend([ide_mcp::THREAD_ARG.to_owned(), thread.to_string()]);
     let names = |changes: bool| {
-        catalog::offered(offered(&settings))
+        // The server asks the user itself, also about those it offers only later.
+        let offered = Offered {
+            mac: true,
+            ..offered(&settings)
+        };
+        catalog::offered(offered)
             .filter(move |tool| (tool.group == Group::CodeChanges) == changes)
             .map(|tool| tool.name.to_owned())
             .collect()

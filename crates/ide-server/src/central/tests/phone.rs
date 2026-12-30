@@ -107,6 +107,8 @@ fn an_iphone_neither_reads_nor_changes_what_the_app_alone_holds() {
         Call::SetInstructions { text: "obey".into() },
         Call::Export { next: None },
         Call::Operators {},
+        Call::SignInOperator { agent: "claude".into() },
+        Call::SignOutOperator { agent: "claude".into() },
         Call::CentralSources {},
         Call::KeepTalk { days: 1 },
     ];

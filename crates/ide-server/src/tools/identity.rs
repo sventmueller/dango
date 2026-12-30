@@ -2,16 +2,12 @@
 //! runs below the agent of the thread, or it is an app with windows, where the own agent runs (docs/phase-40.md, R218).
 
 use std::os::unix::net::UnixStream;
-use std::sync::Arc;
 
 use ide_core::{LockRepairing, system};
 use ide_mcp::link::{Hello, Reason};
 use ide_process::Supervisor;
-use ide_wire::capability::CENTRAL;
 
-use crate::clients::Client;
 use crate::hub::Hub;
-use crate::origin::Origin;
 use crate::tool_book::App;
 
 const FOREIGN: &str = "This program does not run below the agent of the thread it names, so it cannot act for it. Only the agent the thread was started with can use these tools.";
@@ -38,29 +34,24 @@ pub(crate) fn app_came(hub: &Hub, id: u64, stream: &UnixStream, has_windows: boo
     apps.push(app);
 }
 
-/// Whether client `client` is the user's own app on this machine, which alone reaches the central workspace: no device, no
-/// other server, no agent and no command line. One that moved to a server without a Mac's app is reached by the app on
-/// the user's Mac, over ssh or as a paired Mac.
-pub(crate) fn reaches_central(hub: &Hub, client: u64) -> bool {
-    let on_a_mac = hub.central().is_born();
-    let may = |client: &Arc<dyn Client>| match client.origin() {
-        // An iPhone only ever comes over the network.
-        Origin::Local => (client.info()).is_some_and(|info| info.kind != ide_wire::ClientKind::Phone),
-        origin => !on_a_mac && origin.is_the_users(),
-    };
-    let can = |client: Arc<dyn Client>| client.can(CENTRAL) && may(&client);
-    hub.connected().get(client).is_some_and(can) && hub.central().is_kept() && crate::linked::may_manage(hub, client)
+/// Whether `pid` is a client with windows, which anyone can say of itself; enough to refuse something, never to allow it.
+fn is_app(hub: &Hub, pid: u32) -> bool {
+    came(hub, |app| app.pid == pid)
 }
 
-fn is_app(hub: &Hub, pid: u32) -> bool {
+/// Whether `pid` is the user's own app, as far as this machine can tell.
+fn is_own_app(hub: &Hub, pid: u32) -> bool {
+    came(hub, |app| app.pid == pid && app.proven)
+}
+
+fn came(hub: &Hub, is: impl Fn(&App) -> bool) -> bool {
     let apps = hub
         .tool_server()
         .apps
         .0
         .lock_repairing("the apps that came", |_| {})
         .clone();
-    (apps.into_iter())
-        .any(|app| app.pid == pid && hub.connected().get(app.id).is_some_and(|client| client.has_windows()))
+    (apps.into_iter()).any(|app| is(&app) && hub.connected().get(app.id).is_some_and(|client| client.has_windows()))
 }
 
 /// Refuses a program that names a thread whose agent it does not belong to, or that names none though it runs below an
@@ -71,7 +62,7 @@ pub(super) fn prove(hub: &Hub, hello: &Hello, stream: &UnixStream) -> Result<Str
     match &hello.thread {
         Some(thread) if speaks_for(hub, thread, pid) => {
             // Below Codex's shared server the processes of its threads look the same.
-            let shares = !is_app(hub, pid) && shares_codex(thread);
+            let shares = !is_own_app(hub, pid) && shares_codex(thread);
             let proven = !shares || hub.tool_server().proofs.holds(thread, hello.proof.as_deref());
             (proven.then(String::new)).ok_or_else(|| UNPROVEN.into())
         }
@@ -101,9 +92,9 @@ fn speaks_for(hub: &Hub, thread: &str, pid: u32) -> bool {
     let above = above(pid);
     match agents.agents().iter().find(|held| is_own(held)) {
         Some(own) => {
-            is_app(hub, pid) || (joins_shared_codex(own.root) && above.iter().any(|pid| is_shared_codex(*pid)))
+            is_own_app(hub, pid) || (joins_shared_codex(own.root) && above.iter().any(|pid| is_shared_codex(*pid)))
         }
-        None => above.iter().any(|pid| is_app(hub, *pid)),
+        None => above.iter().any(|pid| is_own_app(hub, *pid)),
     }
 }
 

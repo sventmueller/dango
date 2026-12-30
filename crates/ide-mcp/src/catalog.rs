@@ -8,6 +8,7 @@ mod browser;
 mod code;
 mod connectors;
 mod effects;
+mod mac;
 mod reading;
 mod running;
 mod servers;
@@ -35,6 +36,8 @@ pub enum Group {
     Effects,
     /// Finds and uses the services the user connected.
     Connectors,
+    /// Looks at and uses other apps of the user's Mac.
+    Mac,
 }
 
 impl Group {
@@ -51,11 +54,18 @@ pub struct Offered {
     pub code: bool,
     pub browser: bool,
     pub running: bool,
+    /// Only where the user switched it on and the server can do it.
+    pub mac: bool,
 }
 
 impl Default for Offered {
     fn default() -> Offered {
-        Offered::ALL
+        Offered {
+            code: true,
+            browser: true,
+            running: true,
+            mac: false,
+        }
     }
 }
 
@@ -64,6 +74,7 @@ impl Offered {
         code: true,
         browser: true,
         running: true,
+        mac: true,
     };
 
     fn has(self, group: Group) -> bool {
@@ -71,6 +82,7 @@ impl Offered {
             Group::Code | Group::CodeChanges => self.code,
             Group::Browser => self.browser,
             Group::Running => self.running,
+            Group::Mac => self.mac,
             Group::Read | Group::Show | Group::Notify | Group::Agents | Group::Effects | Group::Connectors => true,
         }
     }
@@ -170,7 +182,7 @@ const fn tool(name: &'static str, group: Group, description: &'static str, argum
     }
 }
 
-const LISTS: [&[Tool]; 8] = [
+const LISTS: [&[Tool]; 9] = [
     reading::TOOLS,
     agents::TOOLS,
     code::TOOLS,
@@ -179,6 +191,7 @@ const LISTS: [&[Tool]; 8] = [
     effects::TOOLS,
     connectors::TOOLS,
     servers::TOOLS,
+    mac::TOOLS,
 ];
 
 /// The tool that finds the actions of connected services.
@@ -230,7 +243,7 @@ impl Tool {
                 "destructiveHint": self.group == Group::Effects,
                 "openWorldHint": matches!(
                     self.group,
-                    Group::Browser | Group::Running | Group::Effects | Group::Connectors
+                    Group::Browser | Group::Running | Group::Effects | Group::Connectors | Group::Mac
                 ),
             },
         })
@@ -360,6 +373,7 @@ mod tests {
             code: false,
             browser: false,
             running: false,
+            mac: false,
         });
         assert!(plain.contains(&"start_thread") && plain.contains(&"push"));
         assert!(!plain.contains(&"rename_symbol") && !plain.contains(&"browser_open"));

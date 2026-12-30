@@ -58,6 +58,8 @@ pub const CENTRAL: &str = "central";
 pub const SERVERS: &str = "servers";
 /// The add-on of what the workspace above all others reads of the user's Mac, which only the user's own app hears of.
 pub const MAC_SOURCES: &str = "mac_sources";
+/// The add-on of how agents use other apps of the user's Mac, which only the user's own app hears of.
+pub const MAC_CONTROL: &str = "mac_control";
 /// The server may reach the phone over the cloud as well.
 pub const CLOUD: &str = "cloud";
 
@@ -138,6 +140,7 @@ mod tests {
                 CENTRAL,
                 SERVERS,
                 MAC_SOURCES,
+                MAC_CONTROL,
                 CLOUD,
             ])
             .with(&ALWAYS);

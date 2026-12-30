@@ -48,6 +48,7 @@ pub struct Hub {
     central: Arc<crate::central_book::Central>,
     links: Arc<crate::linked_book::Links>,
     mac_sources: crate::mac_sources_book::MacSources,
+    mac_control: crate::mac_control_book::MacControl,
     companion: Companion,
     gate: Gate,
     tool_server: crate::tool_book::ToolServer,
@@ -80,6 +81,7 @@ impl Hub {
             central: Arc::default(),
             links: Arc::default(),
             mac_sources: crate::mac_sources_book::MacSources::default(),
+            mac_control: crate::mac_control_book::MacControl::default(),
             companion: Companion::default(),
             gate: Gate::default(),
             tool_server: crate::tool_book::ToolServer::default(),
@@ -228,6 +230,9 @@ impl Hub {
         if self.mac_sources.are_kept() {
             offers = offers.with(&[capability::MAC_SOURCES]);
         }
+        if self.mac_control.is_kept() {
+            offers = offers.with(&[capability::MAC_CONTROL]);
+        }
         if self.cloud().is_some() {
             offers = offers.with(&[capability::CLOUD]);
         }
@@ -269,6 +274,10 @@ impl Hub {
 
     pub(crate) fn links(&self) -> &Arc<crate::linked_book::Links> {
         &self.links
+    }
+
+    pub(crate) fn mac_control(&self) -> &crate::mac_control_book::MacControl {
+        &self.mac_control
     }
 
     pub(crate) fn mac_sources(&self) -> &crate::mac_sources_book::MacSources {

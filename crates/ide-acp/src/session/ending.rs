@@ -39,20 +39,22 @@ impl Shared {
 
 #[cfg(test)]
 mod tests {
+    use std::path::Path;
     use std::sync::mpsc::{Receiver, channel};
     use std::time::Duration;
 
     use ide_agent_core::testing;
+    use ide_core::testing::scratch;
     use ide_process::Supervisor;
     use ide_thread::{EntryKind, Thread, ThreadId, ToolStatus, UserMessage};
 
     use super::*;
     use crate::{Event, Launch, Session};
 
-    /// A session with a stand-in that says nothing, and the events it tells.
-    fn session(name: &str) -> (Session, Receiver<Event>, Supervisor) {
-        let dir = ide_core::testing::scratch(name);
-        let script = testing::sleeper(&dir, "agent");
+    /// A session with a stand-in in `dir` that says nothing, and the events it tells. A folder that goes while the
+    /// stand-in still starts ends it.
+    fn session(dir: &Path) -> (Session, Receiver<Event>, Supervisor) {
+        let script = testing::sleeper(dir, "agent");
         let mut launch = Launch::new(
             "stand-in",
             "Stand-in",
@@ -71,7 +73,8 @@ mod tests {
 
     #[test]
     fn a_panic_on_the_connection_s_thread_ends_the_session_and_stops_the_agent() {
-        let (session, rx, supervisor) = session("acp-connection-panic");
+        let dir = scratch("acp-connection-panic");
+        let (session, rx, supervisor) = session(&dir);
         let shared = session.shared.clone();
         let end = || shared.core.end_after_panic(|| shared.finish(Ok(())));
         ide_core::panic::contain("acp test", || panic!("in the mapper"), end);
@@ -82,7 +85,8 @@ mod tests {
 
     #[test]
     fn the_end_of_the_agent_ends_the_tool_call_that_ran() {
-        let (session, _events, _supervisor) = session("acp-end-tool");
+        let dir = scratch("acp-end-tool");
+        let (session, _events, _supervisor) = session(&dir);
         session.shared.core.update(|state| {
             let now = SystemTime::now();
             let (key, mut updates) = state.mapper.begin_turn(&UserMessage::default(), now).unwrap();

@@ -58,6 +58,7 @@ mod tests {
                 code: true,
                 browser: false,
                 running: true,
+                mac: false,
             },
         };
         place.write(&folder).unwrap();

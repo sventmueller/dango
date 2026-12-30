@@ -93,6 +93,7 @@ impl Hello {
                 capability::CONNECTORS,
                 capability::CENTRAL,
                 capability::MAC_SOURCES,
+                capability::MAC_CONTROL,
             ]),
             ClientKind::Phone => core.with(&[capability::CENTRAL]),
             _ => core.with(&[capability::EVENTS]),

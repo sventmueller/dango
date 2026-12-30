@@ -41,4 +41,5 @@ limit = 627
 raised = "limited sessions are tried with real processes, sockets and a model server, whose end no manual clock decides"
 
 [unsafe_blocks]
-limit = 185
+limit = 186
+raised = "no safe wrapper in use ignores SIGTTOU, without which a sign-in cannot hand the terminal back to its script"

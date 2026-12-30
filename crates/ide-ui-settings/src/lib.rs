@@ -50,15 +50,16 @@ use objc2::{MainThreadMarker, Message};
 use objc2_app_kit::NSWindow;
 
 use crate::state::{
-    AGENT_TAB, AGENTS_TAB, CENTRAL_TAB, CI_TAB, Changed, EXTENSIONS_TAB, LANGUAGES_TAB, LOOK_TAB, MAC_SOURCES_TAB,
-    PREDICTION_TAB, SERVER_TAB, Shown,
+    AGENT_TAB, AGENTS_TAB, CENTRAL_TAB, CI_TAB, Changed, EXTENSIONS_TAB, LANGUAGES_TAB, LOOK_TAB, MAC_CONTROL_TAB,
+    MAC_SOURCES_TAB, PREDICTION_TAB, SERVER_TAB, Shown,
 };
 
 #[cfg(feature = "dictation")]
 pub use host::DictationHost;
 pub use host::{
-    AgentsHost, CentralHost, CiHost, ConnectorsHost, GeneralHost, Host, KeptHost, LinksHost, MacSourcesHost,
-    OrdersHost, OutsidePage, PartsHost, ServerHost, ShortcutsHost, StateHost, SyncHost, Told, ToldPlace, install,
+    AgentsHost, CentralHost, CiHost, ConnectorsHost, GeneralHost, Host, KeptHost, LinksHost, MacControlHost,
+    MacSourcesHost, OrdersHost, OutsidePage, PartsHost, ServerHost, Setup, ShortcutsHost, StateHost, SyncHost, Told,
+    ToldPlace, install,
 };
 pub use languages::ask_license;
 pub use look::{store_wish, wish};
@@ -128,6 +129,11 @@ pub fn show_central(state: &Rc<State>, mtm: MainThreadMarker) {
 /// Shows the page of what the central workspace reads of this Mac.
 pub fn show_mac_sources(state: &Rc<State>, mtm: MainThreadMarker) {
     show_tab(state, mtm, MAC_SOURCES_TAB);
+}
+
+/// Shows the page of how agents use other apps of this Mac.
+pub fn show_mac_control(state: &Rc<State>, mtm: MainThreadMarker) {
+    show_tab(state, mtm, MAC_CONTROL_TAB);
 }
 
 pub fn show_languages(state: &Rc<State>, mtm: MainThreadMarker) {

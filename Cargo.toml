@@ -52,6 +52,9 @@ ide-leitstand = { path = "crates/ide-leitstand" }
 ide-leitstand-model = { path = "crates/ide-leitstand-model" }
 ide-leitstand-wire = { path = "crates/ide-leitstand-wire" }
 ide-lsp = { path = "crates/ide-lsp" }
+ide-mac-control = { path = "crates/ide-mac-control" }
+ide-mac-control-app = { path = "crates/ide-mac-control-app" }
+ide-mac-helper = { path = "crates/ide-mac-helper" }
 ide-mac-sources = { path = "crates/ide-mac-sources" }
 ide-mac-sources-app = { path = "crates/ide-mac-sources-app" }
 ide-mcp = { path = "crates/ide-mcp" }
@@ -90,6 +93,7 @@ ide-ui-files = { path = "crates/ide-ui-files" }
 ide-ui-git = { path = "crates/ide-ui-git" }
 ide-ui-companion = { path = "crates/ide-ui-companion" }
 ide-ui-lsp = { path = "crates/ide-ui-lsp" }
+ide-ui-mac-control = { path = "crates/ide-ui-mac-control" }
 ide-ui-mac-sources = { path = "crates/ide-ui-mac-sources" }
 ide-ui-icons = { path = "crates/ide-ui-icons" }
 ide-ui-preview = { path = "crates/ide-ui-preview" }
@@ -257,8 +261,11 @@ ide-git = { workspace = true, features = ["orders"] }
 ide-git-files.workspace = true
 ide-leitstand.workspace = true
 ide-lsp.workspace = true
+ide-mac-control.workspace = true
 ide-mac-sources.workspace = true
 # How the server app reaches the program that reads the sources; the self-test shows its window over artificial ones.
+ide-mac-control-app.workspace = true
+ide-mac-helper.workspace = true
 ide-mac-sources-app.workspace = true
 base64.workspace = true
 ide-agent-core.workspace = true
@@ -291,6 +298,7 @@ ide-ui-central.workspace = true
 ide-ui-ci.workspace = true
 ide-ui-common.workspace = true
 ide-ui-connectors.workspace = true
+ide-ui-mac-control.workspace = true
 ide-ui-mac-sources.workspace = true
 ide-ui-containers.workspace = true
 ide-ui-debug.workspace = true
@@ -357,7 +365,7 @@ ide-server-sessions = { workspace = true, features = ["testing"] }
 splat-i18n.workspace = true
 
 [features]
-selftest = ["ide-mac-sources/testing", "ide-acp/testing", "ide-core/testing", "ide-agent/testing", "ide-dap/testing", "ide-predict/testing", "splat-decoder/selftest", "splat-render/selftest", "ide-ui-activity/selftest", "ide-ui-agent/selftest", "ide-ui-automation/selftest", "ide-ui-browser/selftest", "ide-ui-central/selftest", "ide-ui-ci/selftest", "ide-ui-companion/selftest", "ide-ui-connectors/selftest", "ide-ui-containers/selftest", "ide-ui-debug/selftest", "ide-ui-editor/selftest", "ide-ui-export/selftest", "ide-ui-extensions/selftest", "ide-ui-factory/selftest", "ide-leitstand/selftest", "ide-server-sessions/selftest", "ide-ui-files/selftest", "ide-ui-git/selftest", "ide-ui-lsp/selftest", "ide-ui-mac-sources/selftest", "ide-ui-preview/selftest", "ide-ui-remote/selftest", "ide-ui-settings/selftest", "ide-ui-terminal/selftest", "ide-ui-tests/selftest", "ide-ui-workspaces/selftest", "ide-ui-dictation?/selftest", "ide-session/selftest"]
+selftest = ["ide-mac-control/testing", "ide-mac-sources/testing", "ide-acp/testing", "ide-core/testing", "ide-agent/testing", "ide-dap/testing", "ide-predict/testing", "splat-decoder/selftest", "splat-render/selftest", "ide-ui-activity/selftest", "ide-ui-agent/selftest", "ide-ui-automation/selftest", "ide-ui-browser/selftest", "ide-ui-central/selftest", "ide-ui-ci/selftest", "ide-ui-companion/selftest", "ide-ui-connectors/selftest", "ide-ui-containers/selftest", "ide-ui-debug/selftest", "ide-ui-editor/selftest", "ide-ui-export/selftest", "ide-ui-extensions/selftest", "ide-ui-factory/selftest", "ide-leitstand/selftest", "ide-server-sessions/selftest", "ide-ui-files/selftest", "ide-ui-git/selftest", "ide-ui-lsp/selftest", "ide-ui-mac-control/selftest", "ide-ui-mac-sources/selftest", "ide-ui-preview/selftest", "ide-ui-remote/selftest", "ide-ui-settings/selftest", "ide-ui-terminal/selftest", "ide-ui-tests/selftest", "ide-ui-workspaces/selftest", "ide-ui-dictation?/selftest", "ide-session/selftest"]
 # Speech to text through lowspeak (E13), which builds whisper.cpp with cmake; only release bundles turn it on.
 dictation = ["dep:ide-ui-dictation", "ide-ui-dictation/engine", "ide-ui-editor/dictation", "ide-ui-settings/dictation", "dep:lowspeak"]
 
@@ -393,6 +401,9 @@ ide-factory-client = { opt-level = "z" }
 ide-leitstand = { opt-level = "z" }
 ide-leitstand-model = { opt-level = "z" }
 ide-leitstand-wire = { opt-level = "z" }
+ide-mac-control = { opt-level = "z" }
+ide-mac-control-app = { opt-level = "z" }
+ide-mac-helper = { opt-level = "z" }
 ide-mac-sources = { opt-level = "z" }
 ide-mac-sources-app = { opt-level = "z" }
 ide-restore = { opt-level = "z" }
@@ -410,6 +421,7 @@ ide-ui-debug = { opt-level = "z" }
 ide-ui-export = { opt-level = "z" }
 ide-ui-extensions = { opt-level = "z" }
 ide-ui-factory = { opt-level = "z" }
+ide-ui-mac-control = { opt-level = "z" }
 ide-ui-mac-sources = { opt-level = "z" }
 ide-ui-remote = { opt-level = "z" }
 ide-ui-settings = { opt-level = "z" }

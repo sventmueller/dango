@@ -6,10 +6,10 @@ use std::collections::BTreeSet;
 use std::sync::Arc;
 use std::time::Duration;
 
-use ide_agent::{Cancel, Provider};
+use ide_agent::Cancel;
 use ide_agent_host::notify::Notice;
 use ide_automations::{Automation, Brief, Ending, Need, Report, Work, asking, readable, report};
-use ide_central::wire::{Operator, Spent, TaskState};
+use ide_central::wire::{Operator, TaskState};
 use ide_connectors::desk::{NotUsed, Reach};
 use ide_connectors::recipe;
 use ide_connectors::rights::{Marks as Whose, Part, Role, beforehand};
@@ -21,11 +21,11 @@ use serde_json::{Value, json};
 use splat_i18n::t;
 
 use super::kept::{self, Halt};
-use super::operator::{self, Hears, Told};
+use super::operator::{self, Reads, Told, Unread, Words};
 use super::{gather, lists, plans, reading, services, turn};
 use crate::automation_book::now;
 use crate::hub::Hub;
-use crate::limited::reader::{self, NotRead, plain};
+use crate::limited::reader::plain;
 use crate::limited::services::{entries, text_of};
 use crate::mac_sources::{self as sources, Caller};
 use crate::tools::for_central;
@@ -298,17 +298,14 @@ fn worded(
     cancel: &Cancel,
 ) -> Result<String, Explained> {
     let stopped = || Explained(t("Der Lauf wurde angehalten oder dauerte zu lange.").to_owned());
-    let models = hub.connectors().models.get();
-    let models = models.ok_or_else(|| Explained(t("Auf dem Server ist kein Modell eingerichtet.").to_owned()))?;
-    let model = models.provider(&operator.model);
-    let (provider, model) = model.map_err(|why| Explained(why.to_string()))?;
+    let reads = Reads::of(hub, operator).map_err(|why| Explained(why.reason))?;
     let mut lines = Vec::new();
     for entry in &gathered.entries {
         if cancel.is_cancelled() {
             return Err(stopped());
         }
         let is_new = entry.mark.as_ref().is_none_or(|mark| news.contains(mark));
-        lines.push(line(entry, is_new, (&provider, &model), cancel)?);
+        lines.push(line(entry, is_new, &reads, cancel)?);
     }
     let data = serde_json::to_string_pretty(&lines).map_err(|why| Explained(why.to_string()))?;
     let told = Told {
@@ -330,26 +327,8 @@ fn worded(
     }
 }
 
-#[derive(Default)]
-struct Words(String);
-
-impl Hears for Words {
-    fn more(&mut self, text: &str) {
-        self.0.push_str(text);
-    }
-
-    fn ended(&mut self, _: Spent) -> Result<(), Halt> {
-        Ok(())
-    }
-}
-
 /// `entry` as the model that writes gets it: what strangers may have written only as the reader sums it up.
-fn line(
-    entry: &Entry,
-    is_new: bool,
-    (provider, model): (&Provider, &str),
-    cancel: &Cancel,
-) -> Result<Value, Explained> {
+fn line(entry: &Entry, is_new: bool, reads: &Reads<'_>, cancel: &Cancel) -> Result<Value, Explained> {
     let told =
         |field: &str, value: Value| json!({"from": entry.from, "about": entry.about, "new": is_new, field: value});
     if !entry.is_foreign {
@@ -357,11 +336,11 @@ fn line(
         return Ok(told("text", text.into()));
     }
     let late = || Explained(t("Der Lauf wurde angehalten oder dauerte zu lange.").to_owned());
-    match reader::read(provider, model, (&entry.from, &entry.text), cancel) {
+    match reads.read((&entry.from, &entry.text), cancel) {
         Ok(digest) => Ok(told("digest", json!(digest))),
-        Err(NotRead::Form) => Ok(told("digest", "it could not be summed up".into())),
-        Err(NotRead::Cancelled) => Err(late()),
-        Err(NotRead::Model(error)) => Err(Explained(crate::models::NoModel::Unasked(error).to_string())),
+        Err(Unread::Form) => Ok(told("digest", "it could not be summed up".into())),
+        Err(Unread::Halt(Halt::Stopped)) => Err(late()),
+        Err(Unread::Halt(Halt::Failed(why))) => Err(Explained(why)),
     }
 }
 

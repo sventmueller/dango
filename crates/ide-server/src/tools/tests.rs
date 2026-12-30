@@ -2,6 +2,7 @@ mod alone;
 mod code;
 mod connectors;
 mod freer;
+mod mac;
 mod order_services;
 
 use std::path::PathBuf;
@@ -490,7 +491,7 @@ fn an_agent_leads_those_it_started_and_hands_its_task_over() {
     let folder = served.folder.as_path();
     assert!(super::permits().allows(folder, Permit::Agents));
     let since = super::taken_back(&served.hub);
-    super::forget(&served.hub).expect("written");
+    super::forget(&served.hub, 0).expect("written");
     super::allow(&served.hub, since, |permits| permits.allow(folder, Permit::Read));
     assert!(super::permits().is_empty(), "asked for before all was taken back");
 }

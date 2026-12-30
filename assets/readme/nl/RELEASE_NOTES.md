@@ -1,8 +1,3 @@
-- Nieuw in de instellingen: connectors. Verbind diensten zoals GitLab, Linear of Sentry, je mailbox of een database één keer, en je agents kunnen ze gebruiken. Per actie bepaal je of agents die mogen uitvoeren, moeten vragen of niet mogen. Een connector die nog niet met een echt account is gecontroleerd, vermeldt dat.
-- De hub, een nieuwe rij bovenaan de zijbalk, is één gesprek over al je projecten. Hij laat zien wat op je wacht en start agents zodra je bevestigt. Hij schrijft concepten, maar alleen jij verstuurt ze.
-- Als je het toestaat, leest de hub je agenda en herinneringen. Voor elke wijziging vraagt hij het eerst.
-- Automatiseringen hebben een eigen paneel met geschiedenis. Je maakt ze op basis van sjablonen en ze kunnen starten als er iets gebeurt in een verbonden dienst.
-- Een werkorder kan naar één agent gaan, zonder planner en reviewer.
-- Servers kunnen met elkaar worden verbonden, en de hub kan van de ene server naar de andere verhuizen.
-- Op servers kunnen agents de taalservers ook gebruiken als Dango niet open is.
-- De iPhone-app toont de hub, en de tabellen en links in berichten van agents.
+- Nieuw in de instellingen: Mac-bediening. Als je dit inschakelt, kunnen je agents andere apps op je Mac bekijken en bedienen. Je krijgt een vraag voordat een agent een app bekijkt en voordat hij daar iets wijzigt, en je kunt hem altijd stoppen.
+- De hub antwoordt ook met je Claude- of ChatGPT-abonnement, zonder API-sleutel. Log één keer in bij de instellingen onder Hub.
+- Opgelost: de hub kan je agenda en herinneringen meteen lezen, ook als je dat toestaat terwijl Dango actief is.

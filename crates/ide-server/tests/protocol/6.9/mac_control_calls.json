@@ -1,0 +1,8 @@
+[
+{"method":"mac_control","params":{}},
+{"method":"use_mac","params":{"on":true}},
+{"method":"ask_right","params":{"right":"accessibility"}},
+{"method":"ask_right","params":{"right":"screen"}},
+{"method":"ask_right","params":{"right":"unknown"}},
+{"method":"forget_app","params":{"project":"/p","app":"text"}}
+]

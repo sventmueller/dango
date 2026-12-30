@@ -30,12 +30,15 @@ mod launching;
 mod limited;
 mod linked;
 mod linked_book;
+mod mac_control;
+mod mac_control_book;
 mod mac_sources;
 mod mac_sources_book;
 mod models;
 #[cfg(test)]
 mod net_tests;
 mod origin;
+mod own_app;
 mod private_data;
 mod programs;
 #[cfg(test)]
@@ -67,7 +70,7 @@ pub use ide_server_client::{
 };
 pub use ide_server_net::{self as net, grant};
 #[doc(hidden)]
-pub use limited::inside;
+pub use limited::{inside, logins};
 pub use restart_gate::Running;
 pub use serve::serve;
 
@@ -112,6 +115,21 @@ pub fn await_central(hub: &std::sync::Arc<Hub>, file: &std::path::Path) {
 /// where `file` is the state of the user's one server.
 pub fn keep_mac_sources(hub: &Hub, file: &std::path::Path, helper: std::sync::Arc<dyn ide_mac_sources::Helper>) {
     mac_sources::start(hub, file, helper);
+}
+
+/// Lets agents use other apps of the user's Mac through `helper`, once the user switched it on.
+pub fn keep_mac_control(hub: &Hub, file: &std::path::Path, helper: std::sync::Arc<dyn ide_mac_control::Helper>) {
+    mac_control::start(hub, file, helper);
+}
+
+/// [`keep_mac_control`] with artificial apps and what agents did there, for the server of a self-test alone.
+#[doc(hidden)]
+pub fn keep_stand_in_mac_control(hub: &Hub, helper: std::sync::Arc<dyn ide_mac_control::Helper>) {
+    if std::env::var_os(HOME_VAR).is_some() {
+        let book = hub.mac_control();
+        book.keep(helper, std::sync::Arc::new(ide_secrets::Memory::default()));
+        mac_control::make_up(book);
+    }
 }
 
 /// [`keep_mac_sources`] with artificial ones and a waiting `draft`, for the server of a self-test alone.

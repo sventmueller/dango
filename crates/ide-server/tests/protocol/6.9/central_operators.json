@@ -1,0 +1,3 @@
+[
+{"agents":[{"id":"claude","name":"text","models":["m"],"subscription":true}],"models":[{"id":"m","name":"text","model":"m"}]}
+]

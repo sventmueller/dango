@@ -3,10 +3,10 @@
 use ide_mac_sources::settings::MacSources;
 use ide_mac_sources::wire::{Refused, Source, SourceState, Standing, State};
 use ide_mac_sources::words::{app_name, name};
-use ide_ui_common::style::symbol;
-use ide_ui_common::util::{hide_from_voiceover, ns, set_label, symbol_at};
-use ide_ui_common::{build, paint};
-use ide_ui_settings::form::{self, Row};
+use ide_ui_common::build;
+use ide_ui_common::util::set_label;
+use ide_ui_settings::Setup;
+use ide_ui_settings::form::{self, Mood, Row};
 use objc2::rc::Retained;
 use objc2::runtime::Sel;
 use objc2::{DefinedClass, MainThreadMarker, sel};
@@ -14,8 +14,7 @@ use objc2_app_kit::{NSButton, NSImageView, NSView};
 use splat_i18n::{t, tf};
 
 use super::{Shown, SourcesPage};
-use crate::host::Setup;
-use crate::words::{Mood, Status, Step, beginning, released, status};
+use crate::words::{Status, Step, beginning, released, status};
 
 /// The sources that macOS asks the user about by itself.
 const ASKED: [Source; 3] = [Source::Calendar, Source::Reminders, Source::Contacts];
@@ -26,7 +25,7 @@ impl SourcesPage {
         let shown = self.ivars().shown.borrow();
         let mut views = Vec::new();
         if let Some(why) = &shown.problem {
-            views.push(problem(mtm, why));
+            views.push(form::problem_saying(mtm, why));
         }
         views.push(form::grid(mtm, &self.use_rows(mtm, &shown)));
         if shown.setup != Some(Setup::On) {
@@ -129,7 +128,7 @@ impl SourcesPage {
             ),
         );
         if !state.keeps {
-            views.push(problem(mtm, &Refused::NotKept.explain()));
+            views.push(form::problem_saying(mtm, &Refused::NotKept.explain()));
         }
         let mut rows = Vec::new();
         let lacks = |state: &SourceState| matches!(state.standing, Standing::Denied | Standing::Unasked);
@@ -197,27 +196,11 @@ fn known<'a>(state: &'a State, which: &'a [Source]) -> impl Iterator<Item = &'a 
 }
 
 fn sign(mtm: MainThreadMarker, status: &Status) -> Retained<NSImageView> {
-    let image = NSImageView::new(mtm);
-    image.setImage(symbol_at(status.symbol, &status.text, symbol::LARGE).as_deref());
-    let colour = match status.mood {
-        Mood::Good => paint::green(),
-        Mood::Warning => paint::orange(),
-        Mood::Quiet => paint::icon_muted(),
-    };
-    image.setContentTintColor(Some(&colour));
-    hide_from_voiceover(&image);
-    image
+    form::sign(mtm, status.symbol, status.mood)
 }
 
 fn nothing(mtm: MainThreadMarker) -> Retained<NSView> {
     let nothing = NSView::new(mtm);
     build::fixed_width(&nothing, 0.0);
     nothing
-}
-
-fn problem(mtm: MainThreadMarker, why: &str) -> Retained<NSView> {
-    let problem = form::problem(mtm);
-    problem.setStringValue(&ns(why));
-    problem.setHidden(false);
-    problem.into_super().into_super()
 }

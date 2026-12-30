@@ -6,6 +6,7 @@ mod request;
 #[cfg(test)]
 mod tests;
 mod tokens;
+pub(crate) mod tunnel;
 
 use std::io::{self, Read};
 use std::net::{Ipv4Addr, TcpListener, TcpStream};
@@ -156,12 +157,24 @@ impl Drop for Exit {
     fn drop(&mut self) {
         self.shared.closed.store(true, Ordering::SeqCst);
         self.shared.outward.close();
-        // A connection has the listener look at `closed`; where none comes about, the listener is gone already.
-        match &self.door {
-            Door::Socket(path) => drop(UnixStream::connect(path)),
-            Door::Port(port) => drop(TcpStream::connect((Ipv4Addr::LOCALHOST, *port))),
-        }
+        unblock(&self.door);
     }
+}
+
+/// Has the listener at `door` look whether it is closed; where no connection comes about, it is gone already.
+fn unblock(door: &Door) {
+    match door {
+        Door::Socket(path) => drop(UnixStream::connect(path)),
+        Door::Port(port) => drop(TcpStream::connect((Ipv4Addr::LOCALHOST, *port))),
+    }
+}
+
+/// What answers the connections of a session.
+trait Serves: Send + Sync + 'static {
+    fn closed(&self) -> &AtomicBool;
+    /// How many are served now.
+    fn connections(&self) -> &AtomicUsize;
+    fn serve(&self, line: &mut impl Line) -> io::Result<()>;
 }
 
 fn spawn(work: impl FnOnce() + Send + 'static) -> io::Result<()> {
@@ -169,8 +182,8 @@ fn spawn(work: impl FnOnce() + Send + 'static) -> io::Result<()> {
     thread.spawn(work).map(drop)
 }
 
-fn accept<L: Line>(shared: &Arc<Shared>, mut next: impl FnMut() -> io::Result<L>) {
-    while !shared.closed.load(Ordering::SeqCst) {
+fn accept<L: Line, S: Serves>(shared: &Arc<S>, mut next: impl FnMut() -> io::Result<L>) {
+    while !shared.closed().load(Ordering::SeqCst) {
         let line = match next() {
             Ok(line) => line,
             Err(error) => {
@@ -194,25 +207,29 @@ fn accept<L: Line>(shared: &Arc<Shared>, mut next: impl FnMut() -> io::Result<L>
 }
 
 /// One of the connections served at once, free again when dropped.
-struct Place(Arc<Shared>);
+struct Place<S: Serves>(Arc<S>);
 
-impl Place {
-    fn taken(shared: &Arc<Shared>) -> Option<Place> {
-        let before = shared.connections.fetch_add(1, Ordering::SeqCst);
+impl<S: Serves> Place<S> {
+    fn taken(shared: &Arc<S>) -> Option<Place<S>> {
+        let before = shared.connections().fetch_add(1, Ordering::SeqCst);
         let place = Place(Arc::clone(shared));
         (before < CONNECTIONS).then_some(place)
     }
 }
 
-impl Drop for Place {
+impl<S: Serves> Drop for Place<S> {
     fn drop(&mut self) {
-        self.0.connections.fetch_sub(1, Ordering::SeqCst);
+        self.0.connections().fetch_sub(1, Ordering::SeqCst);
     }
 }
 
-impl Shared {
-    fn account(&self) -> MutexGuard<'_, Account> {
-        self.account.lock_repairing("the account of a model's exit", |_| {})
+impl Serves for Shared {
+    fn closed(&self) -> &AtomicBool {
+        &self.closed
+    }
+
+    fn connections(&self) -> &AtomicUsize {
+        &self.connections
     }
 
     fn serve(&self, line: &mut impl Line) -> io::Result<()> {
@@ -238,6 +255,12 @@ impl Shared {
             ("POST", path) if path == self.dialect.path() => self.ask(line, &head, &body),
             _ => refuse(line, 403, "this session reaches nothing but its model"),
         }
+    }
+}
+
+impl Shared {
+    fn account(&self) -> MutexGuard<'_, Account> {
+        self.account.lock_repairing("the account of a model's exit", |_| {})
     }
 
     /// Whether the caller shows the session's secret where an agent puts its API key.

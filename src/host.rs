@@ -58,6 +58,7 @@ pub(crate) fn install(back: crate::window::Back) {
     ide_ui_connectors::install(host);
     ide_ui_central::install(host);
     ide_ui_mac_sources::install(host);
+    ide_ui_mac_control::install(host);
     ide_ui_containers::install(host);
     ide_ui_automation::install(host);
     ide_ui_ci::install(host);

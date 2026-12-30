@@ -2,7 +2,7 @@
 //! limits. Whatever could be read in two ways is refused, so nothing is smuggled past the exit's checks.
 
 use std::io::{self, Read, Write};
-use std::net::TcpStream;
+use std::net::{Shutdown, TcpStream};
 use std::os::unix::net::UnixStream;
 use std::time::{Duration, Instant};
 
@@ -15,6 +15,12 @@ pub(super) const BODY: usize = 32 * 1024 * 1024;
 pub(super) trait Line: Read + Write + Send + 'static {
     fn wait(&self, read: Duration) -> io::Result<()>;
     fn wait_writing(&self, write: Duration) -> io::Result<()>;
+    /// A second hold on the same connection.
+    fn twin(&self) -> io::Result<Self>
+    where
+        Self: Sized;
+    /// Ends the connection for every hold on it.
+    fn shut(&self) -> io::Result<()>;
 }
 
 impl Line for TcpStream {
@@ -25,6 +31,14 @@ impl Line for TcpStream {
     fn wait_writing(&self, write: Duration) -> io::Result<()> {
         self.set_write_timeout(Some(write))
     }
+
+    fn twin(&self) -> io::Result<Self> {
+        self.try_clone()
+    }
+
+    fn shut(&self) -> io::Result<()> {
+        self.shutdown(Shutdown::Both)
+    }
 }
 
 impl Line for UnixStream {
@@ -34,6 +48,14 @@ impl Line for UnixStream {
 
     fn wait_writing(&self, write: Duration) -> io::Result<()> {
         self.set_write_timeout(Some(write))
+    }
+
+    fn twin(&self) -> io::Result<Self> {
+        self.try_clone()
+    }
+
+    fn shut(&self) -> io::Result<()> {
+        self.shutdown(Shutdown::Both)
     }
 }
 
@@ -72,6 +94,18 @@ impl Head {
             .filter(move |(own, _)| own == name)
             .map(|(_, value)| value.as_str())
     }
+
+    /// What came after the head with it.
+    pub(super) fn begun(&self) -> &[u8] {
+        &self.begun
+    }
+}
+
+/// A request to a proxy, whose target is a host rather than a path.
+#[derive(Debug)]
+pub(super) struct Asked {
+    pub(super) head: Head,
+    pub(super) target: String,
 }
 
 /// Reads up to `buffer` of `line`, waiting no longer than `until` whatever trickles in.
@@ -85,6 +119,22 @@ fn read_some(line: &mut impl Line, buffer: &mut [u8], until: Instant) -> io::Res
 }
 
 pub(super) fn head(line: &mut impl Line, until: Instant) -> Result<Head, Unread> {
+    let (text, begun) = head_text(line, until)?;
+    parsed(&text, begun).ok_or_else(malformed)
+}
+
+/// The head of a request to a proxy.
+pub(super) fn asked(line: &mut impl Line, until: Instant) -> Result<Asked, Unread> {
+    let (text, begun) = head_text(line, until)?;
+    let is_plain = |b: u8| b.is_ascii_alphanumeric() || b"/-_.:".contains(&b);
+    let (head, target) = split(&text, begun).ok_or_else(malformed)?;
+    if !target.bytes().all(is_plain) {
+        return Err(malformed());
+    }
+    Ok(Asked { head, target })
+}
+
+fn head_text(line: &mut impl Line, until: Instant) -> Result<(String, Vec<u8>), Unread> {
     let mut bytes = Vec::new();
     let mut buffer = [0_u8; 8 * 1024];
     let end = loop {
@@ -105,7 +155,7 @@ pub(super) fn head(line: &mut impl Line, until: Instant) -> Result<Head, Unread>
     let begun = bytes.split_off(end + 4);
     bytes.truncate(end);
     let text = String::from_utf8(bytes).map_err(|_| malformed())?;
-    parsed(&text, begun).ok_or_else(malformed)
+    Ok((text, begun))
 }
 
 fn malformed() -> Unread {
@@ -113,10 +163,21 @@ fn malformed() -> Unread {
 }
 
 fn parsed(text: &str, begun: Vec<u8>) -> Option<Head> {
+    let (head, target) = split(text, begun)?;
+    let path = target.split(['?', '#']).next()?;
+    let is_plain = |b: u8| b.is_ascii_alphanumeric() || b"/-_.".contains(&b);
+    (target.starts_with('/') && path.bytes().all(is_plain)).then(|| Head {
+        path: path.to_owned(),
+        ..head
+    })
+}
+
+/// The head `text` is, without its path, and the target it names.
+fn split(text: &str, begun: Vec<u8>) -> Option<(Head, String)> {
     let mut lines = text.split("\r\n");
     let mut words = lines.next()?.split(' ');
     let (method, target, version) = (words.next()?, words.next()?, words.next()?);
-    if words.next().is_some() || version != "HTTP/1.1" || !target.starts_with('/') {
+    if words.next().is_some() || version != "HTTP/1.1" {
         return None;
     }
     let mut headers = Vec::new();
@@ -128,17 +189,16 @@ fn parsed(text: &str, begun: Vec<u8>) -> Option<Head> {
         }
         headers.push((name.to_ascii_lowercase(), value.trim().to_owned()));
     }
-    let path = target.split(['?', '#']).next()?;
-    let is_plain = |b: u8| b.is_ascii_alphanumeric() || b"/-_.".contains(&b);
-    if !path.bytes().all(is_plain) || method.is_empty() || !method.bytes().all(|b| b.is_ascii_uppercase()) {
+    if method.is_empty() || !method.bytes().all(|b| b.is_ascii_uppercase()) {
         return None;
     }
-    Some(Head {
+    let head = Head {
         method: method.to_owned(),
-        path: path.to_owned(),
+        path: String::new(),
         headers,
         begun,
-    })
+    };
+    Some((head, target.to_owned()))
 }
 
 /// The body that belongs to `head`.

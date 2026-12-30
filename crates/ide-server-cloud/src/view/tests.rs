@@ -551,3 +551,13 @@ fn speech_refuses_a_permission_and_gives_none_that_is_not_only_for_reading() {
         assert!(!takes(barred), "{barred}");
     }
 }
+
+#[test]
+fn a_question_of_the_app_shows_what_it_says_and_what_is_typed() {
+    let mut entry = permission_entry();
+    if let EntryKind::PermissionRequest(asked) = &mut entry.kind {
+        asked.request_id = format!("{}1", ide_thread::APP_REQUEST);
+        asked.description = Some("Fenster: Einkauf".into());
+    }
+    assert_eq!(request(&entry).expect("waits").detail, "Fenster: Einkauf\n\nls");
+}

@@ -1,8 +1,3 @@
-- Novo v nastavitvah: povezovalniki. Enkrat povežite storitve, kot so GitLab, Linear ali Sentry, svoj poštni predal ali podatkovno zbirko, in vaši agenti jih lahko uporabljajo. Za vsako dejanje določite, ali ga agenti smejo izvesti, morajo vprašati ali ne smejo. Povezovalnik, ki še ni preverjen s pravim računom, to navede.
-- Središče, nova vrstica na vrhu stranske vrstice, je en pogovor za vse vaše projekte. Pokaže, kaj vas čaka, in zažene agente, ko potrdite. Piše osnutke, pošljete pa jih samo vi.
-- Če dovolite, središče bere vaš koledar in opomnike. Pred vsako spremembo vpraša.
-- Avtomatizacije imajo svojo ploščo z zgodovino. Ustvarite jih iz predlog, zaženejo pa se lahko, ko se v povezani storitvi kaj zgodi.
-- Delovni nalog lahko dobi en sam agent, brez načrtovalca in pregledovalca.
-- Strežnike je mogoče povezati med seboj, središče pa se lahko preseli z enega strežnika na drugega.
-- Na strežnikih lahko agenti uporabljajo jezikovne strežnike tudi, ko Dango ni odprt.
-- Aplikacija za iPhone prikazuje središče ter tabele in povezave v sporočilih agentov.
+- Novo v nastavitvah: Upravljanje Maca. Ko ga vklopite, si lahko vaši agenti ogledajo druge aplikacije v Macu in jih upravljajo. Preden si agent ogleda aplikacijo in preden v njej kaj spremeni, dobite vprašanje, ustavite pa ga lahko kadar koli.
+- Središče odgovarja tudi z vašo naročnino na Claude ali ChatGPT, brez ključa API. Enkrat se prijavite v nastavitvah pod Središče.
+- Popravljeno: Središče lahko takoj bere vaš koledar in opomnike, tudi če to dovolite, ko Dango že teče.

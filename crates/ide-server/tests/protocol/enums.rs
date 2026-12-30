@@ -57,6 +57,7 @@ pub(crate) fn all() -> Vec<(&'static str, BTreeSet<String>)> {
         central,
         servers,
         mac_sources,
+        mac_control,
     ] {
         all.extend(of().into_iter().map(|listed| (listed.name, listed.variants)));
     }
@@ -504,6 +505,26 @@ fn servers() -> Enums {
             Condition::Running,
             Condition::Planned,
             Condition::Unknown,
+        ]),
+    ]
+}
+
+fn mac_control() -> Enums {
+    use ide_mac_control::settings::{Call, Event, What};
+    use ide_mac_control::wire::Right;
+    vec![
+        of::<Call>("method"),
+        of::<Event>("method"),
+        tolerant(&[Right::Accessibility, Right::Screen, Right::Unknown]),
+        tolerant(&[
+            What::Looked,
+            What::Clicked,
+            What::Typed,
+            What::Pressed,
+            What::Scrolled,
+            What::Dragged,
+            What::Stopped,
+            What::Unknown,
         ]),
     ]
 }

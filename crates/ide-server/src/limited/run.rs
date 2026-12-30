@@ -19,6 +19,7 @@ use splat_i18n::{t, tf};
 use super::agents::{self, Agent, SignIn};
 use super::exit::Allowance;
 use super::files::{Files, Found};
+use super::logins::Logins;
 use super::news::Given;
 use super::reader::{self, NotRead, plain};
 use super::services::{Charged, Services};
@@ -182,7 +183,7 @@ pub(crate) fn run(hub: &Hub, run: &RunId, task: &Task) -> Ending {
         let foreign_agent = match foreign_agent {
             None => None,
             Some(agent) => {
-                (agent.dialect(&SignIn::Model(access.clone()))).map_err(|why| why.to_string())?;
+                (agent.dialect(&access)).map_err(|why| why.to_string())?;
                 let program = hub.connectors().agents.ready(agent, &cancel);
                 Some((agent, program.map_err(|why| why.to_string())?))
             }
@@ -493,7 +494,10 @@ pub(super) fn hidden(hub: &Hub) -> Vec<PathBuf> {
     let connectors = hub.connectors().folder.get().cloned();
     let runs = hub.automations().runs.get();
     let book = runs.map(|runs| runs.with_file_name("server-automations.json"));
-    let mut hides: Vec<PathBuf> = connectors.into_iter().chain(runs.cloned()).chain(book).collect();
+    let logins = connectors.as_deref().map(Logins::beside);
+    let logins = logins.map(|logins| logins.root().to_owned());
+    let kept = connectors.into_iter().chain(logins);
+    let mut hides: Vec<PathBuf> = kept.chain(runs.cloned()).chain(book).collect();
     hides.push(ide_core::data_dir().join("connector-results"));
     hides.extend(hub.central().all_sealed());
     hides

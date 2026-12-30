@@ -12,15 +12,15 @@ use ide_mac_sources::settings::{Call, MacSources, ReachChange};
 use ide_mac_sources::wire::Source;
 use ide_ui_common::build::place_of;
 use ide_ui_common::panel::{out_of_view, watch_view};
-use ide_ui_common::util::{Observation, guarded, ns, observe, pin_edges};
-use ide_ui_settings::form;
+use ide_ui_common::util::{Observation, guarded, ns, observe};
+use ide_ui_settings::{Setup, form};
 use objc2::rc::{Retained, Weak};
 use objc2::runtime::{AnyObject, NSObject};
 use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send};
-use objc2_app_kit::{NSButton, NSPopUpButton, NSSwitch, NSView, NSWindow};
+use objc2_app_kit::NSView;
 use objc2_foundation::NSObjectProtocol;
 
-use crate::host::{Pane, Setup, host};
+use crate::host::{Pane, host};
 use crate::words::{Step, status};
 
 /// What the page shows.
@@ -238,47 +238,9 @@ impl SourcesPage {
         }
     }
 
-    /// Fills the page with what it knows now; the control that had the keyboard keeps it.
+    /// Fills the page with what it knows now.
     fn draw(&self) {
         let Some(body) = self.ivars().body.get() else { return };
-        let mtm = self.mtm();
-        let focused = focused(body);
-        let views = self.views(mtm);
-        for old in body.subviews().iter() {
-            old.removeFromSuperview();
-        }
-        let stack = form::stack(mtm, &views);
-        ide_ui_common::scale::follow(&stack);
-        body.addSubview(&stack);
-        pin_edges(&stack, body);
-        if let Some((place, window)) = focused
-            && let Some(control) = controls(body).get(place)
-        {
-            window.makeFirstResponder(Some(control));
-        }
+        form::redraw(body, &self.views(self.mtm()));
     }
-}
-
-/// Which of the controls in `body` has the keyboard, counted from the top.
-fn focused(body: &NSView) -> Option<(usize, Retained<NSWindow>)> {
-    let window = body.window()?;
-    let focused = window.firstResponder()?.downcast::<NSView>().ok()?;
-    let place = controls(body).iter().position(|control| *control == focused)?;
-    Some((place, window))
-}
-
-/// The switches and buttons in `view`, from the top.
-fn controls(view: &NSView) -> Vec<Retained<NSView>> {
-    let mut found = Vec::new();
-    for part in view.subviews().iter() {
-        let takes = part.downcast_ref::<NSSwitch>().is_some()
-            || part.downcast_ref::<NSButton>().is_some()
-            || part.downcast_ref::<NSPopUpButton>().is_some();
-        if takes {
-            found.push(part);
-        } else {
-            found.extend(controls(&part));
-        }
-    }
-    found
 }

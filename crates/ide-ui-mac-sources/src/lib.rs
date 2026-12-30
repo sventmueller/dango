@@ -9,7 +9,7 @@ pub mod probe;
 mod sheet;
 mod words;
 
-pub use host::{Host, Pane, Setup, Then, install};
+pub use host::{Host, Pane, Then, install};
 pub use page::SourcesPage;
 pub use sheet::show_draft;
 

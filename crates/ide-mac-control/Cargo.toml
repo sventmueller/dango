@@ -1,0 +1,25 @@
+[package]
+name = "ide-mac-control"
+version.workspace = true
+description = "How agents look at and use other apps of the user's Mac: what the server asks the program that does it, and which apps it leaves alone"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[features]
+# Artificial apps for the self-test and the server's tests.
+testing = []
+
+[dependencies]
+ide-core.workspace = true
+ide-product.workspace = true
+serde.workspace = true
+splat-i18n.workspace = true
+ide-workspace-hack.workspace = true
+
+[dev-dependencies]
+serde_json.workspace = true

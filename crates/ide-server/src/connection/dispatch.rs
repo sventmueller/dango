@@ -9,7 +9,8 @@ use ide_server_common::seats::Seats;
 use ide_session::{Command, HandleCall};
 use ide_thread::actor::{self, Actor};
 use ide_wire::capability::{
-    ACCOUNTS, AUTOMATIONS, CENTRAL, CI, CONNECTORS, MAC_SOURCES, ORDERS, PHONE, SERVERS, TERMINALS, TOOLS, WINDOW,
+    ACCOUNTS, AUTOMATIONS, CENTRAL, CI, CONNECTORS, MAC_CONTROL, MAC_SOURCES, ORDERS, PHONE, SERVERS, TERMINALS, TOOLS,
+    WINDOW,
 };
 use ide_wire::session::{Kind, Verb};
 use ide_wire::{Call, Content, FACTORY_SESSIONS, Reach, Refusal, Reply, SERVER_SESSIONS, TerminalSpec, refusal};
@@ -248,6 +249,9 @@ impl Connection {
             AddonCall::MacSources(call) => {
                 return self.answer_mac_sources(hub, &call, self.answering(Place::control(), id, false, admitted));
             }
+            AddonCall::MacControl(call) => {
+                return self.answer_mac_control(hub, &call, self.answering(Place::control(), id, false, admitted));
+            }
             AddonCall::Tools(call) => {
                 return self.answer_tools(hub, &call, self.answering(Place::control(), id, false, admitted));
             }
@@ -387,6 +391,21 @@ impl Connection {
         let served = Arc::clone(hub);
         aside(&self.aside, "server-mac-sources", answer, move || {
             reply_of(crate::mac_sources::answer(&served, call).map(Some))
+        });
+    }
+
+    /// Answers a call about the use of other apps off the reader, as their program may have to start first.
+    fn answer_mac_control(&self, hub: &Arc<Hub>, call: &Content, answer: Told) {
+        if !crate::central::reaches(hub, self.id()) {
+            return answer(Reply::Refused(calls::no_addon(MAC_CONTROL)));
+        }
+        let call = match calls::read_addon(MAC_CONTROL, call) {
+            Ok(call) => call,
+            Err(why) => return answer(Reply::Refused(why)),
+        };
+        let served = Arc::clone(hub);
+        aside(&self.aside, "server-mac-control", answer, move || {
+            reply_of(crate::mac_control::answer(&served, call).map(Some))
         });
     }
 

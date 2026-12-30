@@ -27,6 +27,9 @@ const ORDER_FEATURES_OFF: [&str; 9] = [
     "multi_agent",
 ];
 
+/// The permission profile of an order that keeps folders from being read, which no sandbox mode can.
+const PROFILE: &str = "confined-order";
+
 /// The bounds of a work order's session: a server of its own, never the shared one; no approvals, so what the sandbox
 /// refuses fails; writes only in the project folder and the write roots; no network; web search, apps, plugins, MCP
 /// servers and subagents off.
@@ -46,9 +49,44 @@ pub struct Confinement {
     /// The MCP servers of the user's configuration, each switched off by name: an empty `mcp_servers` table leaves
     /// them running, since Codex merges overrides into its configuration.
     pub mcp_servers: Vec<String>,
+    /// Folders its commands do not read either, which is more than a sandbox mode of Codex's keeps from them.
+    pub barred: Vec<PathBuf>,
 }
 
 impl Confinement {
+    /// Refuses a release that would leave the barred folders open.
+    pub(crate) fn holds_in(&self, version: crate::Version) -> Result<(), SessionError> {
+        if self.barred.is_empty() || crate::version::offers(crate::version::Feature::PermissionProfiles, version) {
+            return Ok(());
+        }
+        Err(SessionError::Own(crate::CodexError::Unsupported {
+            found: Some(version),
+            tested: crate::version::PROFILES,
+        }))
+    }
+
+    /// The profile with the bounds of [`Self::sandbox_policy`] that also shuts the barred folders.
+    fn profile(&self) -> String {
+        // As Codex itself guards them where a sandbox mode lets it write.
+        const WRITES: &str =
+            "{ \".\" = \"write\", \".git\" = \"read\", \".codex\" = \"read\", \".agents\" = \"read\" }";
+        let named = |path: &PathBuf| toml_string(&path.to_string_lossy());
+        let mut files = vec!["\":root\" = \"read\"".to_owned()];
+        if self.writes {
+            files.push(format!("\":workspace_roots\" = {WRITES}"));
+            files.extend(
+                self.write_roots
+                    .iter()
+                    .map(|root| format!("{} = {WRITES}", named(root))),
+            );
+        }
+        files.extend(self.barred.iter().map(|folder| format!("{} = \"none\"", named(folder))));
+        format!(
+            "{{ filesystem = {{ {} }}, network = {{ enabled = false }} }}",
+            files.join(", ")
+        )
+    }
+
     /// The `sandboxPolicy` every `turn/start` of the session carries, which unlike `thread/start` names write roots
     /// and the network.
     pub fn sandbox_policy(&self) -> Value {
@@ -79,7 +117,11 @@ impl Confinement {
             SandboxMode::ReadOnly
         };
         params["approvalPolicy"] = json!(ApprovalPolicy::Never.wire());
-        params["sandbox"] = json!(mode.wire());
+        if self.barred.is_empty() {
+            params["sandbox"] = json!(mode.wire());
+        } else {
+            params["permissions"] = json!(PROFILE);
+        }
         if let Some(instructions) = &self.instructions {
             params["developerInstructions"] = json!(instructions);
         }
@@ -99,6 +141,9 @@ impl Confinement {
             overrides.push((format!("mcp_servers.{name}.enabled"), "false".into()));
         }
         overrides.push(("project_doc_max_bytes".into(), "0".into()));
+        if !self.barred.is_empty() {
+            overrides.push((format!("permissions.{PROFILE}"), self.profile()));
+        }
         let mut untrusted: Vec<&Path> = self.untrusted.iter().map(PathBuf::as_path).collect();
         if !untrusted.contains(&cwd) {
             untrusted.push(cwd);
@@ -119,7 +164,11 @@ impl Confinement {
     /// Puts the bounds into the parameters of a `turn/start`, over any mode the session switched to.
     pub(crate) fn bound_turn(&self, params: &mut Value) {
         params["approvalPolicy"] = json!(ApprovalPolicy::Never.wire());
-        params["sandboxPolicy"] = self.sandbox_policy();
+        if self.barred.is_empty() {
+            params["sandboxPolicy"] = self.sandbox_policy();
+        } else {
+            params["permissions"] = json!(PROFILE);
+        }
     }
 }
 
@@ -195,6 +244,7 @@ mod tests {
             instructions: None,
             untrusted: Vec::new(),
             mcp_servers: Vec::new(),
+            barred: Vec::new(),
         });
         assert!(!launch.joins_shared());
         let args = launch.args();
@@ -224,6 +274,42 @@ mod tests {
     }
 
     #[test]
+    fn an_order_does_not_read_what_is_barred() {
+        let mut bounds = Confinement {
+            writes: true,
+            write_roots: vec!["/builds/o1".into()],
+            instructions: None,
+            untrusted: Vec::new(),
+            mcp_servers: Vec::new(),
+            barred: vec!["/data/sign \"ins\"".into()],
+        };
+        let (mut open, mut turn) = (json!({}), json!({}));
+        bounds.bound_open(&mut open);
+        bounds.bound_turn(&mut turn);
+        for params in [&open, &turn] {
+            assert_eq!(params["permissions"], PROFILE);
+            assert!(params.get("sandbox").is_none() && params.get("sandboxPolicy").is_none());
+        }
+        let profile = |bounds: &Confinement| -> toml::Table {
+            let overrides = bounds.overrides(Path::new("/work"));
+            let (_, value) = overrides
+                .iter()
+                .find(|(key, _)| key.starts_with("permissions."))
+                .unwrap();
+            toml::from_str(&format!("profile = {value}")).unwrap()
+        };
+        let files = profile(&bounds)["profile"]["filesystem"].clone();
+        assert_eq!(files["/data/sign \"ins\""].as_str(), Some("none"));
+        assert_eq!(files["/builds/o1"]["."].as_str(), Some("write"));
+        assert_eq!(files[":workspace_roots"][".git"].as_str(), Some("read"));
+        bounds.writes = false;
+        assert!(profile(&bounds)["profile"]["filesystem"].get("/builds/o1").is_none());
+        assert!(bounds.holds_in(crate::version::PROFILES).is_ok() && bounds.holds_in(crate::TESTED).is_err());
+        bounds.barred.clear();
+        assert!(bounds.holds_in(crate::TESTED).is_ok());
+    }
+
+    #[test]
     fn a_reader_of_an_order_reads_only() {
         let mut launch = Launch::new("/bin/codex", Vec::new(), "/work");
         let reader = Confinement {
@@ -232,6 +318,7 @@ mod tests {
             instructions: None,
             untrusted: Vec::new(),
             mcp_servers: Vec::new(),
+            barred: Vec::new(),
         };
         assert_eq!(
             reader.sandbox_policy(),
@@ -253,6 +340,7 @@ mod tests {
             instructions: Some("Run make check.".into()),
             untrusted: vec!["/data/worktrees/o1".into(), "/work/sh\"op.v2".into()],
             mcp_servers: Vec::new(),
+            barred: Vec::new(),
         });
         let args = launch.args();
         assert!(args.iter().any(|a| a == "project_doc_max_bytes=0"), "{args:?}");

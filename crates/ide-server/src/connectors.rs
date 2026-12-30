@@ -21,7 +21,11 @@ const LOOK: Duration = Duration::from_secs(600);
 /// Keeps the connectors of `hub` in `folder` from now on.
 pub(crate) fn start(hub: &Arc<Hub>, folder: &Path) {
     drop(hub.connectors().folder.set(folder.to_owned()));
-    ide_core::thread::detach_or_run("server-limited-leftovers", crate::limited::leftovers::sweep);
+    let logins = crate::limited::logins::Logins::beside(folder);
+    ide_core::thread::detach_or_run("server-limited-leftovers", move || {
+        crate::limited::leftovers::sweep();
+        logins.sweep();
+    });
     let agents = Arc::downgrade(hub);
     let environment = move || {
         let hub = agents.upgrade();
@@ -187,7 +191,7 @@ fn reserve<'a>(hub: &'a Hub, desk: &Desk, call: &Call) -> Result<Option<Reserved
 }
 
 /// Refuses while an order runs, whose agent could read what is about to be kept.
-fn no_order_runs(hub: &Hub, is_key: bool) -> Result<(), Refusal> {
+pub(crate) fn no_order_runs(hub: &Hub, is_key: bool) -> Result<(), Refusal> {
     let running = hub.running_or_open_orders();
     match running.filter(|orders| !(orders.is_empty() && hub.connectors().keeping.let_in_lately())) {
         Some(orders) if orders.is_empty() => Ok(()),

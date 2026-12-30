@@ -1,8 +1,3 @@
-- Újdonság a beállításokban: csatlakozók. Kapcsolj össze egyszer olyan szolgáltatásokat, mint a GitLab, a Linear vagy a Sentry, a postafiókodat vagy egy adatbázist, és az ügynökeid használhatják őket. Minden műveletnél te döntöd el, hogy az ügynökök elvégezhetik-e, kérdezniük kell-e, vagy nem tehetik meg. Ha egy csatlakozót még nem ellenőriztek valódi fiókkal, azt jelzi.
-- A központ, egy új sor az oldalsáv tetején, egyetlen beszélgetés az összes projektedről. Megmutatja, mi vár rád, és elindítja az ügynököket, amint jóváhagyod. Piszkozatokat ír, de elküldeni csak te tudod őket.
-- Ha engedélyezed, a központ olvassa a naptáradat és az emlékeztetőidet. Minden módosítás előtt megkérdez.
-- Az automatizálásoknak saját paneljük van előzményekkel. Sablonokból hozhatók létre, és akkor is lefuthatnak, amikor egy csatlakoztatott szolgáltatásban történik valami.
-- Egy munkarendelés egyetlen ügynökhöz is kerülhet, tervező és ellenőr nélkül.
-- A szerverek összekapcsolhatók egymással, és a központ átköltözhet egyik szerverről a másikra.
-- A szervereken az ügynökök akkor is használhatják a nyelvi szervereket, ha a Dango nincs megnyitva.
-- Az iPhone-app megjeleníti a központot, valamint az ügynökök üzeneteiben lévő táblázatokat és linkeket.
+- Újdonság a beállításokban: Mac vezérlése. Ha bekapcsolja, az ágensei megnézhetik és kezelhetik a Mac többi appját. Kérdést kap, mielőtt egy ágens megnéz egy appot, és mielőtt változtat benne valamit, és bármikor leállíthatja.
+- A Központ a Claude- vagy ChatGPT-előfizetésével is válaszol, API-kulcs nélkül. Jelentkezzen be egyszer a beállításokban, a Központ alatt.
+- Javítva: a Központ azonnal olvashatja a naptárát és az emlékeztetőit, akkor is, ha ezt a Dango futása közben engedélyezi.

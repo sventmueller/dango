@@ -316,6 +316,8 @@ fn changes(call: &Call) -> bool {
             | Call::Export { .. }
             | Call::EarlierVersions { .. }
             | Call::Operators {}
+            // A sign-in can be taken back at any time.
+            | Call::SignOutOperator { .. }
             | Call::CentralSources {}
             | Call::Memory { .. }
     )
@@ -385,6 +387,11 @@ fn talk_about(hub: &Arc<Hub>, call: Call) -> Result<serde_json::Result<Content>,
         Call::Operators {} => operator::offered(hub).map(|offered| Content::of(&offered)),
         Call::ChooseOperator { operator } => {
             operator::choose(hub, operator)?;
+            operator::offered(hub).map(|offered| Content::of(&offered))
+        }
+        Call::SignInOperator { agent } => operator::sign_in(hub, &agent).map(|line| Content::of(&line)),
+        Call::SignOutOperator { agent } => {
+            operator::sign_out(hub, &agent)?;
             operator::offered(hub).map(|offered| Content::of(&offered))
         }
         Call::CentralSources {} => sources::read(hub).map(|sources| Content::of(&sources)),

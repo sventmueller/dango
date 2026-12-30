@@ -20,7 +20,7 @@ mod talk;
 mod written;
 
 pub use draft::{DraftCommand, DraftView, can, perform};
-pub use host::{Away, Host, Then, install};
+pub use host::{Away, Host, Then, Unknown, install};
 pub use overview::OverviewView;
 pub use settings::CentralPage;
 pub use tabs::{is_kept, open_draft, open_plans, open_tasks, reopen};

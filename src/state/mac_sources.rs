@@ -1,5 +1,5 @@
-//! What a self-test keeps in place of macOS, which would start the program that reads the Mac's sources and open
-//! drafts in Messages and WhatsApp.
+//! What a self-test keeps in place of macOS, which would start a program with rights of its own (`helper_program`) and
+//! open System Settings, Messages and WhatsApp.
 
 use std::cell::{Cell, RefCell};
 

@@ -57,6 +57,7 @@ mod dialog_shapes;
 mod diff_inline;
 mod leitstand;
 mod look;
+mod mac_control;
 mod mac_sources;
 mod markdown;
 mod markdown_commands;

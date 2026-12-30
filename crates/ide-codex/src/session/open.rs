@@ -48,6 +48,10 @@ fn handshake(shared: &Arc<Shared>) -> Result<(), SessionError> {
         Some(known) => crate::version::check(Some(known))?,
         None => crate::version::probe(shared.core.supervisor(), &launch.program, &launch.env)?,
     };
+    #[cfg(feature = "orders")]
+    if let Some(bounds) = &launch.confinement {
+        bounds.holds_in(version)?;
+    }
     shared.core.state().caps.version = Some(version);
     ide_agent_core::version::note_unchecked("codex", version, crate::version::NEWEST_CHECKED);
     let result = shared

@@ -177,7 +177,7 @@ fn checked(hub: &Hub, project: &Path, services: &OrderServices) -> Result<(Agent
     let models = hub.connectors().models.get().ok_or(Unfit::NoConnectors)?;
     let agent = Agent::of(&services.agent).ok_or(Unfit::UnknownAgent)?;
     let access = || models.access(&services.model).map_err(Unfit::Model);
-    agent.dialect(&SignIn::Model(access()?)).map_err(Unfit::Pair)?;
+    agent.dialect(&access()?).map_err(Unfit::Pair)?;
     let uses = services.uses.iter().map(|one| (&*one.connection, &*one.action));
     let chosen = desk.chosen(project, uses).map_err(|why| {
         ide_core::diag::report("the services of an order", &why);
@@ -358,7 +358,7 @@ impl Turns for OrderAgent {
                         writes: self.writes.clone(),
                         reads: self.reads.clone(),
                         env: self.env.clone(),
-                        tools: Arc::<OrderTools>::clone(&self.tools),
+                        tools: Some(Arc::<OrderTools>::clone(&self.tools)),
                         bare: false,
                         spent: Box::new(move |spent| {
                             let _over = tell.send(spent);

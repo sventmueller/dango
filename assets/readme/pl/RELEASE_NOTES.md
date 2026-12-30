@@ -1,8 +1,3 @@
-- Nowość w ustawieniach: łączniki. Połącz raz usługi takie jak GitLab, Linear czy Sentry, swoją skrzynkę pocztową lub bazę danych, a Twoi agenci będą mogli z nich korzystać. Dla każdej czynności decydujesz, czy agenci mogą ją wykonać, muszą zapytać, czy nie mogą. Łącznik, którego nie sprawdzono jeszcze z prawdziwym kontem, informuje o tym.
-- Centrum, nowy wiersz na górze paska bocznego, to jedna rozmowa o wszystkich Twoich projektach. Pokazuje, co na Ciebie czeka, i uruchamia agentów, gdy to potwierdzisz. Pisze wersje robocze, ale wysyłasz je tylko Ty.
-- Jeśli na to pozwolisz, centrum czyta Twój kalendarz i przypomnienia. Pyta przed każdą zmianą.
-- Automatyzacje mają własny panel z historią. Tworzy się je z szablonów i mogą się uruchamiać, gdy coś się wydarzy w połączonej usłudze.
-- Zlecenie może trafić do jednego agenta, bez planisty i recenzenta.
-- Serwery można łączyć ze sobą, a centrum można przenieść z jednego serwera na inny.
-- Na serwerach agenci mogą korzystać z serwerów języka także wtedy, gdy Dango nie jest otwarte.
-- Aplikacja na iPhone’a pokazuje centrum oraz tabele i linki w wiadomościach agentów.
+- Nowość w ustawieniach: Sterowanie Makiem. Po włączeniu agenci mogą oglądać inne aplikacje na Macu i ich używać. Zanim agent obejrzy aplikację i zanim coś w niej zmieni, pojawi się pytanie, a zatrzymać go można w każdej chwili.
+- Centrum odpowiada też w ramach subskrypcji Claude lub ChatGPT, bez klucza API. Wystarczy zalogować się raz w ustawieniach w sekcji Centrum.
+- Naprawiono: Centrum może od razu czytać kalendarz i przypomnienia, nawet jeśli zezwolisz na to, gdy Dango już działa.

@@ -20,7 +20,7 @@ fn try_all() -> std::io::Result<()> {
     use std::os::unix::net::UnixStream;
     use std::path::PathBuf;
 
-    use ide_mac_sources_app::hull::{Places, enter};
+    use ide_mac_helper::hull::{Places, enter};
 
     ide_core::main_guard::blocking("trying what the hull lets through");
     let home: PathBuf = std::env::args_os().nth(1).map(PathBuf::from).unwrap_or_default();
@@ -36,6 +36,7 @@ fn try_all() -> std::io::Result<()> {
         scratch: Vec::new(),
         socket: home.join("server.sock"),
         identifier: "own".into(),
+        reads: ide_mac_sources_app::READS,
     };
     enter(&places.profile()?)?;
     let read = |path: &str| std::fs::read(home.join(path)).map(drop);

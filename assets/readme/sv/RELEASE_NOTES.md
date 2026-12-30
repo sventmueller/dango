@@ -1,8 +1,3 @@
-- Nytt i inställningarna: kopplingar. Anslut tjänster som GitLab, Linear eller Sentry, din brevlåda eller en databas en gång, så kan dina agenter använda dem. För varje åtgärd bestämmer du om agenter får utföra den, måste fråga eller inte får. En koppling som ännu inte har kontrollerats med ett riktigt konto anger det.
-- Navet, en ny rad överst i sidofältet, är en enda konversation för alla dina projekt. Det visar vad som väntar på dig och startar agenter när du bekräftar. Det skriver utkast, men bara du skickar dem.
-- Om du tillåter det läser navet din kalender och dina påminnelser. Det frågar före varje ändring.
-- Automatiseringar har en egen panel med historik. De skapas från mallar och kan köras när något händer i en ansluten tjänst.
-- En arbetsorder kan gå till en enda agent, utan planerare och granskare.
-- Servrar kan anslutas till varandra, och navet kan flytta från en server till en annan.
-- På servrar kan agenter använda språkservrarna även när Dango inte är öppet.
-- iPhone-appen visar navet samt tabeller och länkar i agenternas meddelanden.
+- Nytt i inställningarna: Mac-styrning. När du slår på det kan dina agenter titta på andra appar på din Mac och använda dem. Du får en fråga innan en agent tittar på en app och innan den ändrar något där, och du kan stoppa den när som helst.
+- Navet svarar även med ditt Claude- eller ChatGPT-abonnemang, utan API-nyckel. Logga in en gång i inställningarna under Navet.
+- Åtgärdat: Navet kan läsa din kalender och dina påminnelser direkt, även om du tillåter det medan Dango körs.

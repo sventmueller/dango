@@ -1,8 +1,3 @@
-- Novo u postavkama: konektori. Jednom povežite usluge kao što su GitLab, Linear ili Sentry, svoj poštanski sandučić ili bazu podataka i vaši ih agenti mogu koristiti. Za svaku radnju odlučujete smiju li je agenti izvršiti, moraju li pitati ili ne smiju. Konektor koji još nije provjeren sa stvarnim računom to navodi.
-- Središte, novi redak na vrhu bočne trake, jedan je razgovor za sve vaše projekte. Pokazuje što vas čeka i pokreće agente kad potvrdite. Piše skice, ali ih šaljete samo vi.
-- Ako to dopustite, središte čita vaš kalendar i podsjetnike. Pita prije svake promjene.
-- Automatizacije imaju vlastitu ploču s poviješću. Izrađuju se iz predložaka i mogu se pokrenuti kad se nešto dogodi u povezanoj usluzi.
-- Radni nalog može ići jednom agentu, bez planera i recenzenta.
-- Poslužitelji se mogu međusobno povezati, a središte se može preseliti s jednog poslužitelja na drugi.
-- Na poslužiteljima agenti mogu koristiti jezične poslužitelje i kad Dango nije otvoren.
-- Aplikacija za iPhone prikazuje središte te tablice i poveznice u porukama agenata.
+- Novo u postavkama: Upravljanje Macom. Kad ga uključite, vaši agenti mogu gledati druge aplikacije na Macu i upravljati njima. Dobit ćete upit prije nego što agent pogleda aplikaciju i prije nego što u njoj nešto promijeni, a možete ga zaustaviti u bilo kojem trenutku.
+- Središte odgovara i s vašom pretplatom na Claude ili ChatGPT, bez API ključa. Prijavite se jednom u postavkama pod Središte.
+- Ispravljeno: Središte može odmah čitati vaš kalendar i podsjetnike, čak i ako to dopustite dok Dango radi.

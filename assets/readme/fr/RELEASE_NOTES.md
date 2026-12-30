@@ -1,8 +1,3 @@
-- Nouveau dans les réglages : les connecteurs. Connectez une fois des services comme GitLab, Linear ou Sentry, votre boîte mail ou une base de données, et vos agents peuvent les utiliser. Pour chaque action, vous décidez si les agents peuvent l’exécuter, doivent demander ou n’y ont pas droit. Un connecteur pas encore vérifié avec un vrai compte l’indique.
-- Le hub, une nouvelle ligne en haut de la barre latérale, est une conversation unique pour tous vos projets. Il montre ce qui vous attend et lance des agents dès que vous confirmez. Il rédige des brouillons, mais vous seul les envoyez.
-- Si vous l’autorisez, le hub lit votre calendrier et vos rappels. Il demande votre accord avant chaque modification.
-- Les automatisations ont leur propre panneau avec un historique. Elles se créent à partir de gabarits et peuvent s’exécuter quand quelque chose se produit dans un service connecté.
-- Un ordre de travail peut être confié à un seul agent, sans planificateur ni relecteur.
-- Les serveurs peuvent être connectés entre eux, et le hub peut passer d’un serveur à un autre.
-- Sur les serveurs, les agents peuvent utiliser les serveurs de langage même quand Dango n’est pas ouvert.
-- L’app iPhone affiche le hub, ainsi que les tableaux et les liens dans les messages des agents.
+- Nouveau dans les réglages : Contrôle du Mac. Une fois activé, vos agents peuvent regarder d’autres apps de votre Mac et les utiliser. Une question vous est posée avant qu’un agent regarde une app et avant qu’il y change quelque chose, et vous pouvez l’arrêter à tout moment.
+- Le Hub répond aussi avec votre abonnement Claude ou ChatGPT, sans clé d’API. Connectez-vous une fois dans les réglages, sous Hub.
+- Corrigé : le Hub peut lire votre calendrier et vos rappels aussitôt, même si vous l’autorisez pendant que Dango est ouvert.

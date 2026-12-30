@@ -42,12 +42,14 @@ pub(super) fn card(
     if request.declinable {
         head.addArrangedSubview(&close(mtm, request, answered, choose.clone()));
     }
+    // Nobody can allow what they do not see, so a permission shows whole.
+    let shows_whole = request.kind == RequestKind::Permission;
     let title = label(
         mtm,
         &request.title,
         &Text::Subheadline.with(UIFontDescriptorSymbolicTraits::TraitBold),
         &UIColor::labelColor(),
-        2,
+        if shows_whole { 0 } else { 2 },
     );
     let column = stack(
         mtm,
@@ -63,8 +65,11 @@ pub(super) fn card(
             RequestKind::Permission => Text::Footnote.mono(),
             RequestKind::Question | RequestKind::Plan => Text::Subheadline.font(),
         };
-        let words = label(mtm, detail, &font, &UIColor::secondaryLabelColor(), 4);
-        words.setLineBreakMode(NSLineBreakMode::ByTruncatingTail);
+        let lines = if shows_whole { 0 } else { 4 };
+        let words = label(mtm, detail, &font, &UIColor::secondaryLabelColor(), lines);
+        if lines > 0 {
+            words.setLineBreakMode(NSLineBreakMode::ByTruncatingTail);
+        }
         column.addArrangedSubview(&words);
         last = words.into_super();
     }

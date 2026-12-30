@@ -51,6 +51,8 @@ pub fn ask(group: Group, caller: Caller, own: bool) -> Ask {
         Group::Browser => Ask::Once(Permit::Read),
         // Its own table decides, by what an action does and who gets the text.
         Group::Connectors => Ask::Never,
+        // Each app is asked for by itself, and each step in it.
+        Group::Mac => Ask::Never,
         Group::CodeChanges if at_home => Ask::Never,
         Group::CodeChanges | Group::Effects => Ask::EveryTime,
     }

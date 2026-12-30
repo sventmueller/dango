@@ -1,8 +1,3 @@
-- Nou în configurări: conectori. Conectați o singură dată servicii precum GitLab, Linear sau Sentry, căsuța poștală sau o bază de date, iar agenții dvs. le pot folosi. Pentru fiecare acțiune decideți dacă agenții o pot efectua, trebuie să întrebe sau nu au voie. Un conector care nu a fost încă verificat cu un cont real precizează acest lucru.
-- Centrul, un rând nou în partea de sus a barei laterale, este o singură conversație pentru toate proiectele dvs. Arată ce vă așteaptă și pornește agenți după ce confirmați. Scrie ciorne, dar numai dvs. le trimiteți.
-- Dacă permiteți, centrul vă citește calendarul și mementourile. Întreabă înainte de fiecare modificare.
-- Automatizările au un panou propriu cu istoric. Se creează din șabloane și pot rula când se întâmplă ceva într-un serviciu conectat.
-- Un ordin de lucru poate merge la un singur agent, fără planificator și revizor.
-- Serverele pot fi conectate între ele, iar centrul se poate muta de pe un server pe altul.
-- Pe servere, agenții pot folosi serverele de limbaj chiar și când Dango nu este deschis.
-- Aplicația pentru iPhone afișează centrul, precum și tabelele și linkurile din mesajele agenților.
+- Nou în configurări: Controlul Mac-ului. După ce îl activați, agenții dvs. pot vedea alte aplicații de pe Mac și le pot folosi. Sunteți întrebat înainte ca un agent să vadă o aplicație și înainte să schimbe ceva în ea și îl puteți opri oricând.
+- Centrul răspunde și cu abonamentul dvs. Claude sau ChatGPT, fără cheie API. Autentificați-vă o dată în configurări, la Centru.
+- Remediat: Centrul vă poate citi imediat calendarul și mementourile, chiar dacă permiteți acest lucru în timp ce Dango rulează.

@@ -122,7 +122,8 @@ impl Instrumented {
             .chain([
                 bundle::TOOL_SERVER,
                 bundle::server_app::PROGRAM,
-                bundle::sources_app::PROGRAM,
+                bundle::sources_app::SOURCES.program,
+                bundle::control_app::CONTROL.program,
             ]);
         let mut flags = Vec::new();
         for program in programs {

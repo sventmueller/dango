@@ -32,20 +32,17 @@ splat-i18n.workspace = true
 ide-workspace-hack.workspace = true
 
 [target.'cfg(target_os = "macos")'.dependencies]
+ide-mac-helper.workspace = true
 ide-process.workspace = true
 ide-ui-common.workspace = true
-ide-wire.workspace = true
 block2.workspace = true
 dispatch2.workspace = true
-libc.workspace = true
 serde_json.workspace = true
 objc2 = { workspace = true, features = ["catch-all"] }
 objc2-app-kit.workspace = true
 objc2-contacts = { version = "0.3.2", default-features = false, features = ["std", "block2", "CNContact", "CNContactFetchRequest", "CNContactStore", "CNFetchRequest", "CNLabeledValue", "CNPhoneNumber"] }
-objc2-core-foundation.workspace = true
 objc2-event-kit = { version = "0.3.2", default-features = false, features = ["std", "block2", "bitflags", "EKCalendar", "EKCalendarItem", "EKEvent", "EKEventStore", "EKObject", "EKReminder", "EKSource", "EKTypes"] }
 objc2-foundation.workspace = true
-objc2-service-management.workspace = true
 
 [dev-dependencies]
 ide-core = { workspace = true, features = ["testing"] }

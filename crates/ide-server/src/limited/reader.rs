@@ -83,6 +83,11 @@ pub(crate) fn read(
     }
 }
 
+/// What an agent without a tool is told, to sum up `entry` of `source`: the task, and the entry as data.
+pub(crate) fn asked((source, entry): (&str, &str)) -> (String, String) {
+    (SYSTEM.to_owned(), foreign(source, start(entry)))
+}
+
 /// The start of `entry`, whose end is what an attacker would fill to push the rest out.
 fn start(entry: &str) -> &str {
     let mut to = entry.len().min(LONGEST);
@@ -93,7 +98,7 @@ fn start(entry: &str) -> &str {
 }
 
 /// The digest `answer` holds, if it holds that and nothing beside it.
-fn digest(answer: &str) -> Result<Digest, NotRead> {
+pub(crate) fn digest(answer: &str) -> Result<Digest, NotRead> {
     let answer = answer.trim();
     let fenced = answer.strip_prefix("```json").or_else(|| answer.strip_prefix("```"));
     let answer = fenced.and_then(|inside| inside.strip_suffix("```")).unwrap_or(answer);

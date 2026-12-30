@@ -1,8 +1,8 @@
 //! One run of a foreign agent in a limited session (docs/phase-42.md, E647, E651, E652): Claude, Codex or OpenCode in
 //! a hull with a fresh home, its model behind the session's exit and no window, hook, extension or tool server.
 
-mod launch;
-mod session;
+pub(super) mod launch;
+pub(super) mod session;
 #[cfg(test)]
 mod tests;
 
@@ -16,6 +16,7 @@ use ide_core::Cancel;
 use splat_i18n::{t, tf};
 
 use super::exit::{Allowance, Dialect, Fault, Spent};
+use super::logins::Login;
 use super::toolbox::Toolbox;
 use crate::models::Access;
 pub(crate) use crate::programs::Agent;
@@ -24,9 +25,8 @@ pub(crate) use crate::programs::Agent;
 pub(crate) enum SignIn {
     /// Over a model of the server, with an API key or none.
     Model(Access),
-    /// With the user's own subscription, which the agent itself would have to hold.
-    #[cfg_attr(not(test), expect(dead_code, reason = "no role takes a subscription yet (E651)"))]
-    Subscription,
+    /// With a subscription the agent itself is signed in to, for a session that has no tool but the server's.
+    Subscription(Login),
 }
 
 pub(crate) struct Task<'a> {
@@ -54,8 +54,8 @@ pub(crate) struct Works {
     pub(crate) reads: Vec<PathBuf>,
     /// The variables its commands get.
     pub(crate) env: Vec<(String, String)>,
-    /// The only tools besides the agent's own.
-    pub(crate) tools: Arc<dyn Toolbox>,
+    /// The only tools besides the agent's own; without any there is no socket either.
+    pub(crate) tools: Option<Arc<dyn Toolbox>>,
     /// It has none of its own then, no file and no shell, and writes nothing. Its prompt is told to no other program,
     /// where one given with the start stands in the list of processes.
     pub(crate) bare: bool,
@@ -117,11 +117,8 @@ impl Agent {
         Err(NotDone::Version { agent: self, found })
     }
 
-    /// Whether it can work with `sign_in`, for the choice of agents as well: the protocol it speaks to that model.
-    pub(crate) fn dialect(self, sign_in: &SignIn) -> Result<Dialect, NotDone> {
-        let SignIn::Model(access) = sign_in else {
-            return Err(NotDone::Subscription);
-        };
+    /// The protocol it speaks to the model of `access`, for the choice of agents as well.
+    pub(crate) fn dialect(self, access: &Access) -> Result<Dialect, NotDone> {
         // Tokens of a subscription also fit where an API key is typed.
         let key = access.key.as_ref().map(ide_agent::ApiKey::expose);
         if key.is_some_and(|key| key.starts_with("sk-ant-oat") || key.starts_with("eyJ")) {
