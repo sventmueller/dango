@@ -260,6 +260,7 @@ fn write(hub: &Hub, automation: &Automation, cancel: &Cancel) -> Written {
             ending: match report(&words) {
                 Report::Nothing => Ending::done(words),
                 Report::Finding(_) => Ending::found(readable(&words)),
+                Report::Failed(_) => Ending::failed(readable(&words)),
                 Report::Missing => Ending::found(words),
             },
             seen: Some(marks),
@@ -634,6 +635,7 @@ mod tests {
         let connected = Connected {
             text: "x".into(),
             agent: None,
+            mode: None,
             model: "m".into(),
             sources: Vec::new(),
             steps: Vec::new(),

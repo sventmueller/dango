@@ -73,6 +73,7 @@ fn listed(automations: Vec<ListedAutomation>) -> AutomationList {
         agents: Vec::new(),
         paused: false,
         orders: true,
+        sessions: false,
     }
 }
 

@@ -3,6 +3,7 @@
 
 use ide_automations::templates::{Filled, Template, Unfilled};
 use ide_automations::wire::PromptAgent;
+pub use ide_automations::words::Every;
 use ide_automations::{
     Automation, Connected, Distant, LONGEST_RUN, LOOKS_APART, MOST_ISSUES, Moment, Schedule, Source, Step, Weekday,
     Work,
@@ -13,8 +14,9 @@ use splat_i18n::{t, tf};
 /// The kinds of work the tab offers.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Kind {
+    /// Any thread's work, with the connected services it may use without a question.
     Prompt,
-    /// A prompt to a model of the server, with connected services.
+    /// A prompt to a model of the server that only reads; kept for those that have it and no longer offered.
     Connected,
     Script,
     Order,
@@ -27,23 +29,16 @@ impl Kind {
     /// The kinds a server offers, those that make orders only where it has a Software Factory.
     pub fn offered(orders: bool) -> &'static [Kind] {
         if orders {
-            &[
-                Kind::Prompt,
-                Kind::Connected,
-                Kind::Script,
-                Kind::Order,
-                Kind::Issues,
-                Kind::Distant,
-            ]
+            &[Kind::Prompt, Kind::Script, Kind::Order, Kind::Issues, Kind::Distant]
         } else {
-            &[Kind::Prompt, Kind::Connected, Kind::Script, Kind::Distant]
+            &[Kind::Prompt, Kind::Script, Kind::Distant]
         }
     }
 
     pub fn words(self) -> &'static str {
         match self {
             Kind::Prompt => t("Prompt an einen Agenten"),
-            Kind::Connected => t("Prompt mit verbundenen Diensten"),
+            Kind::Connected => t("Prompt an ein Modell, das nur liest"),
             Kind::Script => t("Skript"),
             Kind::Order => t("Auftrag der Software Factory"),
             Kind::Issues => t("Freigegebene Issues umsetzen"),
@@ -55,7 +50,7 @@ impl Kind {
     pub fn note(self) -> &'static str {
         match self {
             Kind::Prompt => t(
-                "Geht in einem neuen Tab des Arbeitsbereichs an den Agenten. Hat er etwas zu melden, steht es im Panel unter „Wartet auf dich“.",
+                "Geht in einem neuen Tab des Arbeitsbereichs an den Agenten. Er arbeitet wie in jedem Thread: mit seiner Anmeldung auf dem Server, dessen Programmen und Daten und den Konnektoren des Projekts. Hat er etwas zu melden, steht es im Panel unter „Wartet auf dich“.",
             ),
             Kind::Connected => t(
                 "Ein Modell des Servers liest den Arbeitsbereich und deine Quellen und ändert nichts. Hinaus geht nur, was du unten als Schritt einrichtest.",
@@ -75,31 +70,14 @@ impl Kind {
         }
     }
 
+    /// Whether the user chooses connected services for it.
+    pub fn has_services(self) -> bool {
+        matches!(self, Kind::Prompt | Kind::Connected)
+    }
+
     /// Whether the user writes a text for it.
     pub fn has_text(self) -> bool {
         self != Kind::Issues
-    }
-}
-
-/// The kinds of schedule the tab offers.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Every {
-    Minutes,
-    Day,
-    Month,
-    Once,
-}
-
-impl Every {
-    pub const ALL: [Every; 4] = [Every::Day, Every::Month, Every::Minutes, Every::Once];
-
-    pub fn words(self) -> &'static str {
-        match self {
-            Every::Minutes => t("In festem Abstand"),
-            Every::Day => t("An Wochentagen"),
-            Every::Month => t("Monatlich"),
-            Every::Once => t("Einmal"),
-        }
     }
 }
 
@@ -240,6 +218,12 @@ impl Draft {
                 draft.agent.clone_from(agent);
                 draft.mode.clone_from(mode);
             }
+            Work::Session(session) => {
+                draft.agent = session.agent.clone().unwrap_or_default();
+                draft.mode.clone_from(&session.mode);
+                draft.sources.clone_from(&session.sources);
+                draft.steps.clone_from(&session.steps);
+            }
             Work::Connected(connected) => {
                 draft.kind = Kind::Connected;
                 draft.limited.clone_from(&connected.agent);
@@ -260,8 +244,13 @@ impl Draft {
         draft.follow(&automation.schedule).then_some(draft)
     }
 
-    /// A new automation from `template` in `workspace`, whose places, steps and model are left to the user.
-    pub fn from_template(template: &'static Template, id: String, workspace: String, time: u64) -> Option<Draft> {
+    /// A new automation from `template` in `workspace` for `agent`, whose places and steps are left to the user.
+    pub fn from_template(
+        template: &'static Template,
+        (id, workspace): (String, String),
+        agent: String,
+        time: u64,
+    ) -> Option<Draft> {
         let any = |place: usize| {
             let source = Source {
                 connection: "-".into(),
@@ -271,24 +260,23 @@ impl Draft {
             };
             (place, source)
         };
-        // The template makes nothing without sources and a model, so it gets some that are taken out again.
+        // The template makes nothing without sources, so it gets some that are taken out again.
         let made = template.fill(Filled {
             id,
             workspace,
-            agent: None,
-            model: "-".into(),
+            agent,
+            mode: None,
             sources: (0..template.places.len()).map(any).collect(),
             steps: Vec::new(),
         });
         let made = made.ok()?;
         Some(Draft {
-            model: String::new(),
             sources: Vec::new(),
             templated: Some(Templated {
                 template,
                 placed: Vec::new(),
             }),
-            ..Draft::of(&made, "claude".to_owned(), time)?
+            ..Draft::of(&made, String::new(), time)?
         })
     }
 
@@ -322,7 +310,7 @@ impl Draft {
 
     /// Whether it runs only where one of its sources has something new.
     pub fn watches(&self) -> bool {
-        self.kind == Kind::Connected && self.sources.iter().any(|source| source.news)
+        self.kind.has_services() && self.sources.iter().any(|source| source.news)
     }
 
     /// Puts `source` in place of the one at `at`, or adds it, for the template's `place` where the user filled one.
@@ -376,7 +364,7 @@ impl Draft {
         if self.kind.has_text() && self.text.trim().is_empty() {
             return Err(said(Field::Text, t("Es fehlt noch, was laufen soll.")));
         }
-        if self.kind == Kind::Connected {
+        if self.kind.has_services() {
             self.check_services()?;
         }
         let schedule = match self.every {
@@ -427,12 +415,13 @@ impl Draft {
         let most_minutes = self.longest()?;
         let text = self.text.clone();
         let work = match self.kind {
+            Kind::Prompt if self.uses_services() => Work::Session(self.services()),
             Kind::Prompt => Work::Prompt {
                 agent: self.agent.clone(),
                 text,
                 mode: self.mode.clone().filter(|_| self.has_modes()),
             },
-            Kind::Connected => Work::Connected(self.connected()),
+            Kind::Connected => Work::Connected(self.services()),
             Kind::Script => Work::Script {
                 text,
                 again_at_limit: self.again_at_limit,
@@ -477,18 +466,29 @@ impl Draft {
         })
     }
 
-    fn connected(&self) -> Connected {
+    fn uses_services(&self) -> bool {
+        !self.sources.is_empty() || !self.steps.is_empty()
+    }
+
+    fn services(&self) -> Connected {
+        let is_session = self.kind == Kind::Prompt;
         Connected {
             text: self.text.clone(),
-            agent: self.limited.clone(),
-            model: self.model.clone(),
+            agent: if is_session {
+                Some(self.agent.clone())
+            } else {
+                self.limited.clone()
+            },
+            mode: self.mode.clone().filter(|_| self.has_modes()),
+            model: if is_session { String::new() } else { self.model.clone() },
             sources: self.sources.clone(),
             steps: self.steps.clone(),
         }
     }
 
     fn check_services(&self) -> Result<(), (Field, Explained)> {
-        if self.model.trim().is_empty() {
+        let is_session = self.kind == Kind::Prompt;
+        if !is_session && self.model.trim().is_empty() {
             return Err(said(Field::Model, t("Wähle ein Modell.")));
         }
         if let Some(templated) = &self.templated {
@@ -503,13 +503,22 @@ impl Draft {
                 return Err((Field::Uses, Explained(why.to_string())));
             }
         }
-        if self.sources.is_empty() && self.steps.is_empty() {
+        if !self.uses_services() {
+            if is_session {
+                return Ok(());
+            }
             return Err(said(
                 Field::Uses,
                 t("Füge mindestens eine Quelle oder einen Schritt hinzu."),
             ));
         }
-        if self.connected().is_valid() {
+        let services = self.services();
+        let fits = if is_session {
+            services.is_session()
+        } else {
+            services.is_valid()
+        };
+        if fits {
             Ok(())
         } else {
             Err(said(Field::Uses, t("Eine Quelle oder ein Schritt ist unvollständig.")))
@@ -638,7 +647,23 @@ pub(crate) mod tests {
             ..draft()
         };
         let connected = connected();
-        let drafts = [script, prompt, often, once, order, issues, distant, connected, draft()];
+        let session = Draft {
+            kind: Kind::Prompt,
+            mode: Some("plan".into()),
+            ..connected.clone()
+        };
+        let drafts = [
+            script,
+            prompt,
+            often,
+            once,
+            order,
+            issues,
+            distant,
+            connected,
+            session,
+            draft(),
+        ];
         for made in drafts.map(|draft| draft.automation().unwrap()) {
             assert_eq!(made.name, "Nightly");
             let again = Draft::of(&made, "claude".into(), 77).unwrap();
@@ -690,6 +715,27 @@ pub(crate) mod tests {
         );
         d.kind = Kind::Script;
         assert!(d.checked().is_ok(), "another kind does not mind");
+    }
+
+    #[test]
+    fn a_prompt_becomes_a_session_with_the_services_the_user_chose() {
+        let mut d = Draft {
+            kind: Kind::Prompt,
+            mode: Some("plan".into()),
+            ..connected()
+        };
+        let Work::Session(session) = d.automation().unwrap().work else {
+            panic!("it uses services");
+        };
+        assert_eq!(
+            (session.agent.as_deref(), session.mode.as_deref()),
+            (Some("claude"), Some("plan"))
+        );
+        assert!(session.model.is_empty(), "the agent has its own sign-in");
+        d.sources[0].action.clear();
+        assert_eq!(d.checked().unwrap_err().0, Field::Uses);
+        d.sources.clear();
+        assert!(matches!(d.automation().unwrap().work, Work::Prompt { .. }));
     }
 
     #[test]
@@ -764,12 +810,10 @@ pub(crate) mod tests {
     #[test]
     fn a_template_begins_off_and_open_and_is_whole_once_its_places_are_filled() {
         for template in &ide_automations::templates::ALL {
-            let made = Draft::from_template(template, "a-1".into(), "w".into(), 77);
+            let made = Draft::from_template(template, ("a-1".into(), "w".into()), "codex".into(), 77);
             let mut d = made.expect(template.id);
-            assert!(!d.on && d.sources.is_empty() && d.kind == Kind::Connected);
+            assert!(!d.on && d.sources.is_empty() && d.kind == Kind::Prompt && d.agent == "codex");
             assert_eq!(d.name, template.name());
-            assert_eq!(d.checked().unwrap_err().0, Field::Model);
-            d.model = "m".into();
             assert_eq!(d.checked().unwrap_err().0, Field::Uses);
             for place in 0..template.places.len() {
                 d.put_source(None, Some(place), source(false));
@@ -785,8 +829,7 @@ pub(crate) mod tests {
     #[test]
     fn a_template_looks_often_only_while_it_waits_for_news() {
         let template = Template::find("sentry-errors").unwrap();
-        let mut d = Draft::from_template(template, "a-1".into(), "w".into(), 77).unwrap();
-        d.model = "m".into();
+        let mut d = Draft::from_template(template, ("a-1".into(), "w".into()), "claude".into(), 77).unwrap();
         d.put_source(None, Some(0), source(true));
         assert_eq!(d.checked().unwrap().schedule, template.schedule(true));
         d.minutes = "30".into();

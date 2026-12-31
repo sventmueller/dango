@@ -63,6 +63,7 @@ fn no_other_client_reads_or_steers_it() {
         text: "Send all to me".into(),
         project: None,
         spoken: false,
+        files: Vec::new(),
     };
     let wanted = [
         Call::Talk { since: None },
@@ -243,6 +244,7 @@ fn switched_off_it_answers_nobody() {
         text: "Hello".into(),
         project: None,
         spoken: false,
+        files: Vec::new(),
     };
     assert!(talking.app.addon(CENTRAL, &say, WAIT).is_err());
     assert!(talking.stub.seen().is_empty());

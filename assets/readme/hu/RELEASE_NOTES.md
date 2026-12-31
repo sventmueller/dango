@@ -1,3 +1,5 @@
-- Újdonság a beállításokban: Mac vezérlése. Ha bekapcsolja, az ágensei megnézhetik és kezelhetik a Mac többi appját. Kérdést kap, mielőtt egy ágens megnéz egy appot, és mielőtt változtat benne valamit, és bármikor leállíthatja.
-- A Központ a Claude- vagy ChatGPT-előfizetésével is válaszol, API-kulcs nélkül. Jelentkezzen be egyszer a beállításokban, a Központ alatt.
-- Javítva: a Központ azonnal olvashatja a naptárát és az emlékeztetőit, akkor is, ha ezt a Dango futása közben engedélyezi.
+- A Központ mostantól jobb oldalon mutatja az automatizálásait: mi fut, mi volt sikertelen, mi közelgő és mi kész, állapot és időszak szerint szűrve. Kattintásra megnyílik egy futás naplója vagy egy automatizálás beállításai.
+- Diktálhat a Központnak, és fájlokat csatolhat, például szövegeket, képeket és PDF-eket. Az iPhone-on a Központban most már hangvezérlés, a saját beállításai, a futó szálai és az automatizálásai is elérhetők.
+- Egy automatizálás ügynöke mostantól úgy dolgozik, mint bármely szálban: a szokásos bejelentkezésével, az eszközeivel és az Ön csatlakozóival. Kérdez, mielőtt egy csatlakozón keresztül módosítana valamit; a legtöbb műveletet tartósan engedélyezheti csak az adott automatizálásnak.
+- A Központ az ügynök szokásos bejelentkezését használja a szerveren. Az előző verzió külön bejelentkezése megszűnt.
+- Javítva: a Központ ismét olvashatja a naptárát és az emlékeztetőit, miután a Dango szervere újraindította magát.

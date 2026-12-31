@@ -26,7 +26,7 @@ use serde::{Deserialize, Serialize};
 use splat_i18n::{t, tf};
 
 use crate::draft::{Draft, Field};
-use crate::host::{Answer, Place, host, new_id};
+use crate::host::{Answer, Place, host, new_id, no_services};
 use crate::services::Services;
 use crate::shared::Shared;
 
@@ -542,7 +542,7 @@ impl AutomationTab {
                 agents: listed.agents.clone(),
                 orders: listed.orders,
                 on_this_mac: place.as_ref().is_some_and(|place| place.server.is_none()),
-                no_services: place.as_ref().and_then(|place| host().refuses_services(place)),
+                no_services: place.as_ref().and_then(|place| no_services(place, listed)),
             }
         };
         let form = Form::new(self, &draft, &about);

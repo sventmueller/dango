@@ -31,6 +31,14 @@ pub(crate) fn open_palette(
 pub(in crate::window) fn documents_came_forward(controller: &WindowController) {
     ide_ui_agent::show_pending(controller.context().agent(), controller);
     controller.tabs().came_forward();
+    front_of_central_changed(controller);
+}
+
+/// The overview in the sidebar marks its row of the conversation while that is in front.
+fn front_of_central_changed(controller: &WindowController) {
+    if controller.workspace().is_central() {
+        ide_ui_central::front_changed();
+    }
 }
 
 /// Gives the keyboard focus to the document in front of `tab` as its window shows for the first time, to the text to
@@ -227,6 +235,7 @@ impl Tabs<'_> {
         focus_first_time(tab);
         self.controller.restoring().load_editors_of(tab);
         self.list_fronts();
+        front_of_central_changed(self.controller);
     }
 
     /// Another tab may have come to the front or on screen: a question whether the user trusts the folder that waited

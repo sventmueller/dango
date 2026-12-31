@@ -141,6 +141,9 @@ pub struct AutomationList {
     /// Whether the server has a Software Factory, which does the work that makes orders.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub orders: bool,
+    /// Whether the server's agents work with connected services in sessions ([`crate::Work::Session`]).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub sessions: bool,
 }
 
 /// The kept runs of an automation, the latest first, each with the end of its output alone.

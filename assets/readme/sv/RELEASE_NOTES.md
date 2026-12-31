@@ -1,3 +1,5 @@
-- Nytt i inställningarna: Mac-styrning. När du slår på det kan dina agenter titta på andra appar på din Mac och använda dem. Du får en fråga innan en agent tittar på en app och innan den ändrar något där, och du kan stoppa den när som helst.
-- Navet svarar även med ditt Claude- eller ChatGPT-abonnemang, utan API-nyckel. Logga in en gång i inställningarna under Navet.
-- Åtgärdat: Navet kan läsa din kalender och dina påminnelser direkt, även om du tillåter det medan Dango körs.
+- Navet visar nu dina automatiseringar till höger: vad som körs, vad som misslyckades, vad som kommer och vad som är klart, filtrerat efter status och period. Ett klick öppnar loggen för en körning eller inställningarna för en automatisering.
+- Du kan diktera till Navet och bifoga filer, till exempel texter, bilder och PDF:er. På iPhone har Navet nu även röststyrning, sina inställningar, dina pågående trådar och dina automatiseringar.
+- Agenten i en automatisering arbetar nu som i vilken tråd som helst: med sin vanliga inloggning, sina verktyg och dina kopplingar. Den frågar innan den ändrar något via en koppling; de flesta åtgärder kan du tillåta permanent för just den automatiseringen.
+- Navet använder agentens vanliga inloggning på servern. Den separata inloggningen från förra versionen är borttagen.
+- Åtgärdat: Navet kan åter läsa din kalender och dina påminnelser efter att Dangos server har startat om sig själv.

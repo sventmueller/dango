@@ -1,10 +1,13 @@
-//! What the app shows of the overview, without AppKit: the pinned row above its workspaces, the three groups, and what
-//! stands in their place while there are none.
+//! What the app shows of the overview, without AppKit: the three groups, and what stands in their place
+//! while there are none.
 
 pub mod card;
 pub mod draft;
 pub mod memory;
 pub mod operator;
+pub mod plans;
+pub mod runs;
+pub mod settings;
 pub mod talk;
 pub mod tasks;
 mod time;
@@ -15,47 +18,8 @@ pub use time::{When, Written};
 
 use crate::wire::{CentralOverview, EntryPlace, NextEntry, RunningEntry, RunningKind, WaitingEntry, WaitsFor};
 
-/// The SF Symbol of the central workspace: of its row, its tab and its page in the settings.
+/// The SF Symbol of the central workspace: of its panel, its tab and its page in the settings.
 pub const SYMBOL: &str = "tray";
-
-/// The row that stands above the workspaces.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct CentralRow {
-    pub label: &'static str,
-    /// How many entries wait for the user.
-    pub waiting: usize,
-    /// The name of an SF Symbol.
-    pub symbol: &'static str,
-    /// What VoiceOver reads after the label; empty where nothing waits.
-    pub spoken: String,
-}
-
-impl CentralRow {
-    /// The row while the server is away: it stays, but says no number that may be wrong by now.
-    pub fn away() -> CentralRow {
-        CentralRow {
-            label: t("Zentrale"),
-            waiting: 0,
-            symbol: SYMBOL,
-            spoken: String::new(),
-        }
-    }
-
-    /// The row of `overview`; none while the workspace is switched off.
-    pub fn of(overview: &CentralOverview) -> Option<CentralRow> {
-        let waiting = overview.waiting.len();
-        overview.on.then(|| CentralRow {
-            label: t("Zentrale"),
-            waiting,
-            symbol: SYMBOL,
-            spoken: if waiting == 0 {
-                String::new()
-            } else {
-                tf("{} warten auf dich", &[&waiting.to_string()])
-            },
-        })
-    }
-}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum GroupKind {
@@ -66,6 +30,9 @@ pub enum GroupKind {
     Failed,
     /// Tasks that are through or rest.
     Rest,
+    /// Automations alone have the two: those with a next time and the runs that did not fail.
+    Planned,
+    Done,
 }
 
 impl GroupKind {
@@ -76,6 +43,8 @@ impl GroupKind {
             GroupKind::Next => t("Als Nächstes"),
             GroupKind::Failed => t("Fehlgeschlagen"),
             GroupKind::Rest => t("Fertig oder geschlossen"),
+            GroupKind::Planned => t("Anstehend"),
+            GroupKind::Done => t("Erledigt"),
         }
     }
 }
@@ -337,18 +306,6 @@ mod tests {
             }],
             ..CentralOverview::default()
         }
-    }
-
-    #[test]
-    fn the_row_counts_what_waits_and_goes_with_the_workspace() {
-        let row = CentralRow::of(&overview()).expect("on");
-        assert_eq!(row.waiting, 1);
-        assert!(row.spoken.starts_with('1'));
-        let off = CentralOverview {
-            on: false,
-            ..overview()
-        };
-        assert_eq!(CentralRow::of(&off), None);
     }
 
     fn lines(overview: &CentralOverview) -> Vec<Line> {

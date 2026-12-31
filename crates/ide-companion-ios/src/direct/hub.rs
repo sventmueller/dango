@@ -55,9 +55,9 @@ pub(crate) fn read<T: DeserializeOwned>(server: &Server, version: &str, call: &A
     pool::with(server, version, |connection| connection.central(call)).map_err(|why| failure(&why))
 }
 
-/// Has `server` carry out `call`, which changes the conversation. It goes on a connection of its own, as the server
+/// Has `server` carry out `call`, which changes something. It goes on a connection of its own, as the server
 /// may take a while to start an agent, and is never sent twice from here.
-pub(crate) fn change(server: &Server, version: &str, call: &Asked) -> Result<Talk, Failure> {
+pub(crate) fn change<T: DeserializeOwned>(server: &Server, version: &str, call: &Asked) -> Result<T, Failure> {
     let changed = pool::alone(server, version, |connection| {
         connection.exchange.stream().set_read_timeout(Some(START))?;
         connection.central(call)

@@ -15,6 +15,8 @@ use crate::workspace_host::{AsWorkspace, WindowId, Workspace, WorkspaceId};
 /// What the panel beside the activity bar shows.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Panel {
+    /// What waits, runs and comes next in every project.
+    Central,
     /// The folder windows that share one place on screen.
     Workspaces,
     Files,
@@ -35,7 +37,8 @@ pub enum Panel {
 
 impl Panel {
     /// Every panel in the activity bar's order.
-    pub const ALL: [Panel; 12] = [
+    pub const ALL: [Panel; 13] = [
+        Panel::Central,
         Panel::Workspaces,
         Panel::Files,
         Panel::Search,
@@ -65,6 +68,7 @@ impl Panel {
             Panel::Workspaces => 10,
             Panel::Problems => 11,
             Panel::Automation => 12,
+            Panel::Central => 13,
         }
     }
 
@@ -87,6 +91,7 @@ impl Panel {
             Panel::Workspaces => t("Arbeitsbereiche"),
             Panel::Problems => t("Probleme"),
             Panel::Automation => t("Automation"),
+            Panel::Central => t("Zentrale"),
         }
     }
 
@@ -105,6 +110,7 @@ impl Panel {
             Panel::Workspaces => "workspaces",
             Panel::Problems => "problems",
             Panel::Automation => "automation",
+            Panel::Central => "central",
         }
     }
 
@@ -123,6 +129,7 @@ impl Panel {
             Panel::Workspaces => "square.stack",
             Panel::Problems => "exclamationmark.triangle",
             Panel::Automation => "clock.arrow.2.circlepath",
+            Panel::Central => "tray",
         }
     }
 }

@@ -1,0 +1,6 @@
+[
+{"method":"say","params":{"once":"a","text":"","files":[{"name":"text","content":"dGV4dA=="}]}},
+{"method":"read_said_file","params":{"entry":1,"file":"a"}},
+{"method":"automation_runs","params":{"since":1}},
+{"method":"read_run","params":{"automation":"a","started":1}}
+]

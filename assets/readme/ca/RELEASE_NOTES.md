@@ -1,3 +1,5 @@
-- Novetat a la configuració: Control del Mac. Quan l’actives, els teus agents poden veure altres apps del Mac i fer-les servir. Se’t pregunta abans que un agent miri una app i abans que hi canviï res, i el pots aturar en qualsevol moment.
-- El Centre també respon amb la teva subscripció de Claude o ChatGPT, sense clau d’API. Inicia la sessió una vegada a la configuració, a Centre.
-- Corregit: el Centre pot llegir el calendari i els recordatoris de seguida, encara que ho permetis amb Dango en marxa.
+- El Centre mostra ara a la dreta les teves automatitzacions: què s’està executant, què ha fallat, què està pendent i què s’ha acabat, amb filtres per estat i període. Un clic obre el registre d’una execució o la configuració d’una automatització.
+- Pots dictar al Centre i adjuntar-hi fitxers, com ara textos, imatges i PDF. A l’iPhone, el Centre també té ara control per veu, la seva configuració, els fils en curs i les teves automatitzacions.
+- L’agent d’una automatització treballa ara com en qualsevol fil: amb la seva sessió normal, les seves eines i les teves integracions. Pregunta abans de canviar res mitjançant una integració; pots permetre la majoria d’accions de manera permanent només per a aquella automatització.
+- El Centre fa servir la sessió normal de l’agent al servidor. L’inici de sessió separat de la versió anterior desapareix.
+- Corregit: el Centre torna a poder llegir el calendari i els recordatoris després que el servidor de Dango s’hagi reiniciat sol.

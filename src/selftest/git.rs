@@ -372,7 +372,7 @@ fn listed(root: PathBuf, ok: bool) {
         tip == (Some(splat_i18n::tf("{}, {} Änderungen", &[Panel::Git.title(), "3"])), 0),
         format!("{tip:?}"),
     );
-    let count = crate::probe::git_symbol_count(&controller);
+    let count = crate::probe::symbol_count(&controller, crate::window::Panel::Git);
     check(
         "the Git symbol shows the number of changed files beside it",
         count.as_deref() == Some("3"),
@@ -690,7 +690,7 @@ fn untrusted(root: PathBuf, ok: bool) {
         tip == (Some(Panel::Git.title().to_string()), 0),
         format!("{tip:?}"),
     );
-    let count = crate::probe::git_symbol_count(&controller);
+    let count = crate::probe::symbol_count(&controller, crate::window::Panel::Git);
     check(
         "an untrusted folder shows no number beside the Git symbol",
         count.is_none(),

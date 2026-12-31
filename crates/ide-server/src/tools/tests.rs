@@ -12,8 +12,8 @@ use std::time::Duration;
 
 use ide_agent_core::language::Cancellation;
 use ide_agent_host::notify::{Notice, Notifier};
+use ide_core::LockIgnoringPoison;
 use ide_core::testing::{Scratch, scratch};
-use ide_core::{LockIgnoringPoison, LockRepairing};
 use ide_mcp::catalog;
 use ide_mcp::link::{Hello, Outcome, Part};
 use ide_mcp::policy::Permit;

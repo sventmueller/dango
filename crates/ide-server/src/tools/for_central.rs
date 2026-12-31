@@ -14,6 +14,7 @@ use ide_mcp::link::{Hello, Part, Reason};
 use ide_mcp::policy::Caller;
 use ide_mcp::reading::transcript;
 use ide_server_cloud::catalogue;
+use ide_thread::Attachment;
 use ide_thread::actor::Actor;
 use serde_json::{Value, json};
 use splat_i18n::t;
@@ -52,6 +53,7 @@ pub(crate) enum NotGiven {
 
 pub(crate) struct Order<'a> {
     pub(crate) text: &'a str,
+    pub(crate) files: Vec<Attachment>,
     /// Whose content its words may hold, which the thread takes over.
     pub(crate) marks: Marks,
     /// Asked right before it takes effect.
@@ -215,7 +217,7 @@ fn give(hub: &Hub, session: u64, tab: String, order: &Order<'_>) -> Result<Given
     if let Some(desk) = hub.connectors().desk() {
         desk.threads().add(&thread, order.marks);
     }
-    match threads::send_by(hub, session, order.text, &by(None)) {
+    match threads::send_by(hub, session, (order.text, order.files.clone()), &by(None)) {
         Ok(()) => Ok(Given { tab, thread }),
         Err((why, true)) => Err(NotGiven::Unclear(why.into())),
         Err((why, false)) => Err(NotGiven::Not(why.into())),
@@ -249,6 +251,7 @@ pub(crate) fn read(hub: &Hub, folder: &Path, id: &str, messages: u64) -> Result<
     let who = Who {
         caller: Caller::Thread,
         role: Role::Central,
+        works_for: None,
         key: LEADER.to_owned(),
         name: t("Zentrale").to_owned(),
         cwd: folder.to_owned(),

@@ -84,8 +84,7 @@ impl agents::Host for Hub {
 
     fn tools(&self, thread: &ide_thread::ThreadId, folder: &Path) -> Option<ide_session::ToolServer> {
         let mut tools = crate::tool_book::for_thread(self.tool_server(), self.tabs(), thread, folder)?;
-        tools.known =
-            crate::known_services::to_thread(self.tool_server(), self.connectors(), self.tabs(), (thread, folder));
+        tools.known = crate::known_services::to_thread(self.connectors(), self.tabs(), folder);
         Some(tools)
     }
 

@@ -3,23 +3,43 @@
 
 use std::time::Duration;
 
-use ide_central::model::{GroupKind, Page, Tone, When, Written};
-use ide_central::wire::{EntryPlace, Said, TalkEntry, Task, TaskState};
+use ide_central::model::card::TaskFace;
+use ide_central::model::talk::marked;
+use ide_central::model::{GroupKind, Line, Page, Tone, When, Written};
+use ide_central::wire::{
+    CentralOverview, DraftAttachment, EntryPlace, Said, SettingsPage, TalkEntry, Task, TaskState, WaitsFor,
+};
 use ide_companion::outbox::{Entry, Note};
 use splat_i18n::{t, tf};
 
 use super::Hub;
 use super::cards::CardView;
+use super::pages::Area;
 
 /// How many of the latest entries show at first, and how many more each time the user asks for earlier ones.
 pub(crate) const PAGE: usize = 20;
+/// How many of what runs and of what comes next stand above the conversation; their pages list all.
+const RUNNING: usize = 5;
+const NEXT: usize = 3;
 
 /// How a line looks beside its words.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Look {
     Asks,
     Failed,
+    Works,
     Quiet,
+}
+
+/// Where a tap on a row leads.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum To {
+    /// To what the entry names in a project or in the conversation.
+    Place(Box<EntryPlace>),
+    /// To a page of the central workspace, or what of it has this id.
+    Area(Area, Option<String>),
+    /// Nowhere on the iPhone, for this reason.
+    Told(String),
 }
 
 /// How far something the user wrote came.
@@ -35,14 +55,19 @@ pub(crate) enum Going {
 pub(crate) enum Row {
     /// Nothing here is confirmed by the Mac.
     Stale(String),
-    Waiting {
+    /// Something that opens: an entry of the overview, or one of the conversation by its id.
+    Lead {
+        id: Option<u64>,
         symbol: &'static str,
         look: Look,
         title: String,
         below: String,
-        place: EntryPlace,
+        to: To,
     },
     NothingWaits,
+    NothingRuns,
+    /// Leads to the page with all of a kind.
+    All(Area),
     /// Leads to what was said before.
     Earlier,
     /// What the user or an agent said, or a service brought.
@@ -52,6 +77,13 @@ pub(crate) enum Row {
         own: bool,
         text: String,
     },
+    /// A file the user attached to what they said.
+    File {
+        id: u64,
+        file: String,
+        name: String,
+        size: u64,
+    },
     /// Something that happened, in a line.
     Small {
         id: u64,
@@ -60,22 +92,14 @@ pub(crate) enum Row {
         text: String,
     },
     Card(CardView),
-    /// Work an agent in a project does.
-    Task {
-        id: u64,
-        symbol: &'static str,
-        look: Look,
-        title: String,
-        below: String,
-        line: String,
-        place: EntryPlace,
-    },
     Going {
         id: String,
         text: String,
         going: Going,
     },
     Works,
+    /// Whose content the agent has before it.
+    Marked(&'static str),
     /// Nobody said anything yet.
     Silence,
 }
@@ -84,7 +108,8 @@ impl Row {
     /// The entry of the conversation it shows.
     pub(crate) fn entry(&self) -> Option<u64> {
         match self {
-            Row::Text { id, .. } | Row::Small { id, .. } | Row::Task { id, .. } => Some(*id),
+            Row::Text { id, .. } | Row::Small { id, .. } => Some(*id),
+            Row::Lead { id, .. } => *id,
             Row::Card(card) => Some(card.id),
             _ => None,
         }
@@ -123,14 +148,7 @@ pub(crate) fn sections(hub: &Hub, seen: &Seen<'_>) -> Vec<Section> {
             rows: vec![Row::Stale(stale(hub.silent(), held.read, seen))],
         });
     }
-    let mut waiting = waiting(&held.overview, seen);
-    if waiting.is_empty() {
-        waiting.push(Row::NothingWaits);
-    }
-    sections.push(Section {
-        title: Some(GroupKind::Waiting.title()),
-        rows: waiting,
-    });
+    sections.extend(overview(&held.overview, seen));
     sections.push(Section {
         title: Some(t("Gespräch")),
         rows: talk(hub, seen),
@@ -157,31 +175,102 @@ fn stale(silent: Option<&str>, read: f64, seen: &Seen<'_>) -> String {
     }
 }
 
-fn waiting(overview: &ide_central::wire::CentralOverview, seen: &Seen<'_>) -> Vec<Row> {
-    let Page::Groups(groups) = Page::of(Some(overview), seen.named) else {
-        return Vec::new();
+/// What waits, runs and comes next. What waits always has its section, as an answer to what the user opens the app for.
+fn overview(overview: &CentralOverview, seen: &Seen<'_>) -> Vec<Section> {
+    let page = Page::of(Some(overview), seen.named);
+    let nobody = page == Page::NoProjects;
+    let mut groups = match page {
+        Page::Groups(groups) => groups,
+        _ => Vec::new(),
     };
-    (groups.into_iter())
-        .filter(|group| group.kind == GroupKind::Waiting)
-        .flat_map(|group| group.lines)
-        .map(|line| {
-            let mut below = line.below(seen.now, seen.written);
-            if !line.detail.is_empty() {
-                below = format!("{}\n{below}", line.detail);
-            }
-            Row::Waiting {
-                symbol: line.symbol,
-                look: if line.tone == Tone::Fails {
-                    Look::Failed
-                } else {
-                    Look::Asks
-                },
-                title: line.title,
-                below,
-                place: line.place,
-            }
-        })
-        .collect()
+    let mut rows_of = |kind: GroupKind, most: usize| {
+        let group = groups.iter().position(|group| group.kind == kind);
+        let lines = group.map_or_else(Vec::new, |at| groups.swap_remove(at).lines);
+        let more = lines.len() > most;
+        let rows = lines.into_iter().take(most).map(|line| lead(line, overview, seen));
+        (rows.collect::<Vec<Row>>(), more)
+    };
+    let (mut waiting, _) = rows_of(GroupKind::Waiting, usize::MAX);
+    if waiting.is_empty() {
+        waiting.push(Row::NothingWaits);
+    }
+    if nobody {
+        waiting.push(Row::Lead {
+            id: None,
+            symbol: "eye.slash",
+            look: Look::Quiet,
+            title: t("Kein Projekt ausgewählt").to_owned(),
+            below: t("Wähle die Projekte, die die Zentrale sehen darf.").to_owned(),
+            to: To::Area(Area::Settings, None),
+        });
+    }
+    let mut sections = vec![Section {
+        title: Some(GroupKind::Waiting.title()),
+        rows: waiting,
+    }];
+    for (kind, most, area) in [
+        (GroupKind::Running, RUNNING, Area::Tasks),
+        (GroupKind::Next, NEXT, Area::Plans),
+    ] {
+        let (mut rows, more) = rows_of(kind, most);
+        // Threads that rest are open as well, and automations failed, so the ways to all stand with nothing before them.
+        let leads = more || !nobody;
+        if rows.is_empty() && leads && kind == GroupKind::Running {
+            rows.push(Row::NothingRuns);
+        }
+        rows.extend(leads.then_some(Row::All(area)));
+        if rows.is_empty() {
+            continue;
+        }
+        sections.push(Section {
+            title: Some(kind.title()),
+            rows,
+        });
+    }
+    sections
+}
+
+fn lead(line: Line, overview: &CentralOverview, seen: &Seen<'_>) -> Row {
+    let mut below = line.below(seen.now, seen.written);
+    if !line.detail.is_empty() {
+        below = format!("{}\n{below}", line.detail);
+    }
+    let signs_in = |entry: &&ide_central::wire::WaitingEntry| entry.id == line.id && entry.why == WaitsFor::SignIn;
+    let to = if overview.waiting.iter().any(|entry| signs_in(&entry)) {
+        let why = t("Melde dich am Mac in den Einstellungen unter „Konnektoren“ neu an.");
+        below = format!("{below}\n{why}");
+        To::Told(why.to_owned())
+    } else {
+        to(line.place, &overview.central)
+    };
+    Row::Lead {
+        id: None,
+        symbol: line.symbol,
+        look: look(line.tone),
+        title: line.title,
+        below,
+        to,
+    }
+}
+
+pub(crate) fn look(tone: Tone) -> Look {
+    match tone {
+        Tone::Asks | Tone::Tells => Look::Asks,
+        Tone::Fails => Look::Failed,
+        Tone::Works => Look::Works,
+        Tone::Quiet => Look::Quiet,
+    }
+}
+
+/// Where `place` leads, which may be a page of the workspace `central` itself.
+pub(crate) fn to(place: EntryPlace, central: &str) -> To {
+    if let Some(draft) = place.draft {
+        return To::Area(Area::Drafts, Some(draft));
+    }
+    match &place.automation {
+        Some(automation) if place.workspace == central => To::Area(Area::Plans, Some(automation.automation.clone())),
+        _ => To::Place(Box::new(place)),
+    }
 }
 
 fn talk(hub: &Hub, seen: &Seen<'_>) -> Vec<Row> {
@@ -193,7 +282,10 @@ fn talk(hub: &Hub, seen: &Seen<'_>) -> Vec<Row> {
     if from > 0 || held.earlier {
         rows.push(Row::Earlier);
     }
-    rows.extend(held.entries[from..].iter().map(|entry| row(&held.prefix, entry)));
+    for entry in &held.entries[from..] {
+        rows.push(row(&held.prefix, entry));
+        rows.extend(files(entry));
+    }
     let writes = |entry: &TalkEntry| matches!(entry.said, Said::Agent { writes: true, .. });
     if held.works && !held.entries.last().is_some_and(writes) {
         rows.push(Row::Works);
@@ -208,13 +300,15 @@ fn talk(hub: &Hub, seen: &Seen<'_>) -> Vec<Row> {
     if rows.is_empty() {
         rows.push(Row::Silence);
     }
+    rows.extend(marked(held.marks).map(Row::Marked));
     rows
 }
 
 /// Whether `known` is what the user wrote with `entry`, which a look may bring before the answer to it.
 fn is_same(known: &TalkEntry, entry: &Entry) -> bool {
     let after = Duration::from_secs(known.at + 1).as_secs_f64() * 1000.0 >= entry.command.sent;
-    after && matches!(&known.said, Said::User { text, .. } if text.trim() == entry.text().trim())
+    after
+        && matches!(&known.said, Said::User { text, files, .. } if files.is_empty() && text.trim() == entry.text().trim())
 }
 
 fn going(entry: &Entry, sending: &dyn Fn(&str) -> bool) -> Row {
@@ -231,6 +325,19 @@ fn going(entry: &Entry, sending: &dyn Fn(&str) -> bool) -> Row {
     }
 }
 
+fn files(entry: &TalkEntry) -> Vec<Row> {
+    let Said::User { files, .. } = &entry.said else {
+        return Vec::new();
+    };
+    let row = |file: &DraftAttachment| Row::File {
+        id: entry.id,
+        file: file.id.clone(),
+        name: file.name.clone(),
+        size: file.size,
+    };
+    files.iter().map(row).collect()
+}
+
 /// How `entry` of the server with the ids `server` reads.
 fn row(server: &str, entry: &TalkEntry) -> Row {
     let id = entry.id;
@@ -241,7 +348,9 @@ fn row(server: &str, entry: &TalkEntry) -> Row {
         text,
     };
     match &entry.said {
-        Said::User { text, project, spoken } => Row::Text {
+        Said::User {
+            text, project, spoken, ..
+        } => Row::Text {
             id,
             who: match (project, spoken) {
                 (Some(project), true) => tf("Du, gesprochen für {}", &[&project.name]),
@@ -272,15 +381,26 @@ fn row(server: &str, entry: &TalkEntry) -> Row {
         },
         Said::Card(card) => Row::Card(CardView::of(server, id, card)),
         Said::Task(task) => of_task(id, task),
-        Said::Noted { text, proposed, .. } if *proposed => small(
-            "note.text.badge.plus",
-            tf("Vorschlag für eine Notiz, den du am Mac übernehmen kannst: {}", &[text]),
-        ),
+        Said::Noted { text, proposed, .. } if *proposed => Row::Lead {
+            id: Some(id),
+            symbol: "note.text.badge.plus",
+            look: Look::Asks,
+            title: t("Vorschlag für eine Notiz").to_owned(),
+            below: text.clone(),
+            to: To::Area(Area::Memory, None),
+        },
         Said::Noted { text, .. } => small("note.text", tf("Gemerkt: {}", &[text])),
         Said::Anew { summary } if summary.is_empty() => small("sunrise", t("Neuer Tag").to_owned()),
         Said::Anew { summary } => small("sunrise", summary.clone()),
-        Said::Drafted { title, .. } => small("square.and.pencil", tf("Entwurf am Mac: {}", &[title])),
-        Said::Barred { text, .. } => small("lock", text.clone()),
+        Said::Drafted { draft, title } => Row::Lead {
+            id: Some(id),
+            symbol: "square.and.pencil",
+            look: Look::Quiet,
+            title: title.clone(),
+            below: t("Entwurf").to_owned(),
+            to: To::Area(Area::Drafts, Some(draft.clone())),
+        },
+        Said::Barred { text, page } => barred(id, text, *page),
         Said::Notice { text } => small("info.circle", text.clone()),
         Said::Unknown => small(
             "macbook",
@@ -289,29 +409,66 @@ fn row(server: &str, entry: &TalkEntry) -> Row {
     }
 }
 
-fn of_task(id: u64, task: &Task) -> Row {
-    let (symbol, look, state) = match task.state {
-        TaskState::Running => ("play.circle", Look::Quiet, t("Läuft")),
-        TaskState::Waits => ("hand.raised", Look::Asks, t("Wartet auf dich")),
-        TaskState::Failed => ("exclamationmark.triangle", Look::Failed, t("Fehlgeschlagen")),
-        TaskState::Done => ("checkmark.circle", Look::Quiet, t("Erledigt")),
-        TaskState::Closed => ("xmark.circle", Look::Quiet, t("Geschlossen")),
-        TaskState::Unknown => ("questionmark.circle", Look::Quiet, t("Unbekannter Stand")),
+/// What it could not look at, and where that can be changed.
+fn barred(id: u64, text: &str, page: SettingsPage) -> Row {
+    let (below, to) = match page {
+        SettingsPage::Central => (t("Zentrale einstellen …"), To::Area(Area::Settings, None)),
+        SettingsPage::Connectors => {
+            let why = t("Dienste verbindest du am Mac in den Einstellungen unter „Konnektoren“.");
+            (why, To::Told(why.to_owned()))
+        }
+        SettingsPage::MacSources => {
+            let why = t("Das erlaubst du am Mac in den Einstellungen unter „Mac-Quellen“.");
+            (why, To::Told(why.to_owned()))
+        }
+        SettingsPage::Unknown => {
+            return Row::Small {
+                id,
+                symbol: "lock",
+                look: Look::Quiet,
+                text: text.to_owned(),
+            };
+        }
     };
-    let title = if task.title.is_empty() { &task.text } else { &task.title };
-    Row::Task {
-        id,
-        symbol,
-        look,
-        title: title.clone(),
-        below: format!("{} · {} · {state}", task.project.name, task.agent),
-        line: task.line.clone(),
-        place: EntryPlace {
-            workspace: task.project.workspace.clone(),
-            project: task.project.name.clone(),
-            tab: Some(task.tab.clone()),
-            thread: Some(task.thread.clone()),
-            ..EntryPlace::default()
+    Row::Lead {
+        id: Some(id),
+        symbol: "lock",
+        look: Look::Quiet,
+        title: text.to_owned(),
+        below: below.to_owned(),
+        to,
+    }
+}
+
+fn of_task(id: u64, task: &Task) -> Row {
+    let face = TaskFace::of(task);
+    let below = [face.below, face.line].into_iter().filter(|line| !line.is_empty());
+    Row::Lead {
+        id: Some(id),
+        symbol: match task.state {
+            TaskState::Waits => "hand.raised",
+            TaskState::Done => "checkmark.circle",
+            TaskState::Closed => "xmark.circle",
+            _ => face.symbol,
+        },
+        look: match task.state {
+            TaskState::Running => Look::Works,
+            TaskState::Waits => Look::Asks,
+            TaskState::Failed => Look::Failed,
+            _ => Look::Quiet,
+        },
+        title: face.title,
+        below: below.collect::<Vec<_>>().join("\n"),
+        to: if face.opens {
+            To::Place(Box::new(EntryPlace {
+                workspace: task.project.workspace.clone(),
+                project: task.project.name.clone(),
+                tab: Some(task.tab.clone()),
+                thread: Some(task.thread.clone()),
+                ..EntryPlace::default()
+            }))
+        } else {
+            To::Told(t("Dieser Thread ist geschlossen. Seinen Verlauf zeigt der Mac.").to_owned())
         },
     }
 }

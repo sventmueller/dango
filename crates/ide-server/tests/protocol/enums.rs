@@ -439,6 +439,7 @@ fn central() -> Enums {
         tolerant(&[
             SettingsPage::MacSources,
             SettingsPage::Connectors,
+            SettingsPage::Central,
             SettingsPage::Unknown,
         ]),
         listed(

@@ -204,6 +204,9 @@ pub(crate) const KINDS: &[(&str, Read)] = &[
     ("central_plans", |text| {
         content::<ide_central::wire::Plans>(text, CENTRAL)
     }),
+    ("central_runs", |text| {
+        content::<ide_central::wire::AutomationRuns>(text, CENTRAL)
+    }),
     ("central_tasks", |text| {
         content::<ide_central::wire::Tasks>(text, CENTRAL)
     }),

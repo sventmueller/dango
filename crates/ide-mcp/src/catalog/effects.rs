@@ -96,7 +96,7 @@ pub(super) const TOOLS: &[Tool] = &[
             takes(
                 "prompt",
                 Kind::Text,
-                "Instead of a script: the whole task for an agent.",
+                "Instead of a script: the whole task for an agent, which has the project's programs and connected services like any thread.",
             ),
             takes("agent", Kind::Text, "The agent for the prompt, from `workspaces`."),
             takes(

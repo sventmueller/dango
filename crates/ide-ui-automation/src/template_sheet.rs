@@ -1,4 +1,4 @@
-//! The sheet that begins an automation with a template: what each does, what it needs and how much a run asks for.
+//! The sheet that begins an automation with a template: what each does and what it needs.
 
 use std::cell::{Cell, OnceCell, RefCell};
 use std::path::PathBuf;
@@ -46,7 +46,6 @@ struct Fields {
     about: Retained<NSTextField>,
     needs: Retained<NSStackView>,
     sends: Retained<NSTextField>,
-    extent: Retained<NSTextField>,
     problem: Retained<NSTextField>,
     spinner: Retained<NSProgressIndicator>,
 }
@@ -174,7 +173,6 @@ impl TemplateSheet {
         let Some(fields) = ivars.fields.get() else { return };
         let template = ivars.template.get();
         fields.about.setStringValue(&ns(template.about()));
-        fields.extent.setStringValue(&ns(template.extent()));
         fields.sends.setHidden(!template.sends);
         let needs =
             (ivars.services.borrow().as_ref()).map(|services| needs(template, services, ivars.project.as_deref()));
@@ -210,11 +208,7 @@ impl TemplateSheet {
         sign.setContentTintColor(Some(&colour));
         hide_from_voiceover(&sign);
         let button = (!need.is_there).then(|| {
-            let title = if need.is_model {
-                t("Einrichten …")
-            } else {
-                t("Verbinden …")
-            };
+            let title = t("Verbinden …");
             let button = build::push_button(mtm, title, self, sel!(ideTemplateConnect:));
             set_label(&button, Some(&format!("{title}, {}", need.what)));
             build::hug(&button);
@@ -294,10 +288,14 @@ impl Fields {
             t("Auf Wunsch schickt ein Schritt den Bericht danach an einen deiner Dienste."),
             WIDTH,
         );
-        let extent = page::note_field(mtm, "", WIDTH);
+        let extent = page::note_field(
+            mtm,
+            t("Jeder Lauf ist eine Sitzung des Agenten auf dem Server und verbraucht dessen Abo oder Guthaben."),
+            WIDTH,
+        );
         let off = page::note_field(
             mtm,
-            t("Danach wählst du Quellen und Modell. Die Automation bleibt aus, bis du sie einschaltest."),
+            t("Danach wählst du Quellen und Agent. Die Automation bleibt aus, bis du sie einschaltest."),
             WIDTH,
         );
         let problem = page::problem(mtm);
@@ -327,7 +325,6 @@ impl Fields {
             about,
             needs,
             sends,
-            extent,
             problem,
             spinner,
         }

@@ -4,12 +4,14 @@
 //!
 //! 1. `gather` puts the overview together;
 //! 2. `kept` holds the conversation, the memory and what the user released, sealed;
-//! 3. `talk` takes what the user says, `turn` has the agent answer it, whom `operator` asks;
+//! 3. `talk` takes what the user says, `attached` the files with it, `turn` has the agent answer it, whom `operator` asks;
 //! 4. `tools` is all that agent can do: `reading`, `services`, `mac` and `work`, which puts `cards` before the user;
 //! 5. `drafts` holds what it wrote for others until the user sends it;
 //! 6. `moving` stops it for another server and takes one in (docs/phase-44.md, E639);
-//! 7. `plans` runs its reminders and has `briefs` write its reports; `lists` shows what all projects do.
+//! 7. `plans` runs its reminders and has `briefs` write its reports; `lists` shows what all projects do and
+//!    `runs` what ran by itself.
 
+mod attached;
 mod briefs;
 mod cards;
 pub(crate) mod crossing;
@@ -23,6 +25,7 @@ pub(crate) mod moving;
 mod operator;
 mod plans;
 mod reading;
+mod runs;
 mod services;
 mod sources;
 mod talk;
@@ -155,6 +158,8 @@ fn own_folder(folder: &Path) -> std::io::Result<()> {
     }
 }
 
+pub use attached::pdf::COMMAND as READ_PDF;
+
 pub(crate) use crate::tools::reaches_central as reaches;
 
 /// Whether client `client` is an iPhone paired with this server, which reads and steers the conversation as
@@ -166,18 +171,53 @@ pub(crate) fn talks(hub: &Hub, client: u64) -> bool {
     hub.connected().get(client).is_some_and(phone) && hub.central().is_kept()
 }
 
-/// Whether an iPhone may make `call`; the settings, the memory and what the agent may read stay with the app.
+/// Whether an iPhone may make `call`. What needs the Mac itself stays with its app: a terminal to sign an agent in, the
+/// folder panel, the export's files and the setup behind the switch.
 pub(crate) fn is_for_phones(call: &Call) -> bool {
-    matches!(
-        call,
+    match call {
         Call::Overview {}
-            | Call::Talk { .. }
-            | Call::EarlierTalk { .. }
-            | Call::Say { .. }
-            | Call::StopTalk {}
-            | Call::ChangeCard { .. }
-            | Call::AnswerCard { .. }
-    )
+        | Call::CentralSettings {}
+        | Call::ChooseProjects { .. }
+        | Call::Talk { .. }
+        | Call::EarlierTalk { .. }
+        | Call::SearchTalk { .. }
+        | Call::Say { .. }
+        | Call::ReadSaidFile { .. }
+        | Call::StopTalk {}
+        | Call::ChangeCard { .. }
+        | Call::AnswerCard { .. }
+        | Call::ClearTalk {}
+        | Call::Memory { .. }
+        | Call::SetInstructions { .. }
+        | Call::SaveNote { .. }
+        | Call::AcceptNote { .. }
+        | Call::DeleteNote { .. }
+        | Call::EarlierVersions { .. }
+        | Call::Operators {}
+        | Call::ChooseOperator { .. }
+        | Call::CentralSources {}
+        | Call::ChooseConnections { .. }
+        | Call::KeepTalk { .. }
+        | Call::Drafts {}
+        | Call::UseDraft { .. }
+        | Call::ReadAttachment { .. }
+        | Call::KeepQuiet { .. }
+        | Call::Plans {}
+        | Call::SetPlan { .. }
+        | Call::SwitchPlan { .. }
+        | Call::RemovePlan { .. }
+        | Call::RunPlan { .. }
+        | Call::SeePlan { .. }
+        | Call::ReadPlan { .. }
+        | Call::AutomationRuns { .. }
+        | Call::ReadRun { .. }
+        | Call::Tasks {} => true,
+        Call::SwitchCentral { .. }
+        | Call::SignInOperator { .. }
+        | Call::SignOutOperator { .. }
+        | Call::ChooseFolders { .. }
+        | Call::Export { .. } => false,
+    }
 }
 
 /// Refuses what came by speech while that is off.
@@ -291,6 +331,8 @@ pub(crate) fn answer(hub: &Arc<Hub>, call: Call) -> Result<Content, Refusal> {
         | Call::RunPlan { .. }
         | Call::SeePlan { .. }
         | Call::ReadPlan { .. }
+        | Call::AutomationRuns { .. }
+        | Call::ReadRun { .. }
         | Call::Tasks {}) => planned(hub, call)?,
         call => talk_about(hub, call)?,
     };
@@ -307,8 +349,11 @@ fn changes(call: &Call) -> bool {
             | Call::SwitchCentral { .. }
             | Call::Drafts {}
             | Call::ReadAttachment { .. }
+            | Call::ReadSaidFile { .. }
             | Call::Plans {}
             | Call::ReadPlan { .. }
+            | Call::AutomationRuns { .. }
+            | Call::ReadRun { .. }
             | Call::Tasks {}
             | Call::Talk { .. }
             | Call::EarlierTalk { .. }
@@ -316,7 +361,7 @@ fn changes(call: &Call) -> bool {
             | Call::Export { .. }
             | Call::EarlierVersions { .. }
             | Call::Operators {}
-            // A sign-in can be taken back at any time.
+            | Call::SignInOperator { .. }
             | Call::SignOutOperator { .. }
             | Call::CentralSources {}
             | Call::Memory { .. }
@@ -349,6 +394,10 @@ fn planned(hub: &Arc<Hub>, call: Call) -> Result<serde_json::Result<Content>, Re
         Call::SeePlan { plan, started } => plans::see(hub, &plan, started)?,
         Call::ReadPlan { plan, started } => return plans::ran(hub, &plan, started).map(|run| Content::of(&run)),
         Call::Tasks {} => return lists::tasks(hub).map(|tasks| Content::of(&tasks)),
+        Call::AutomationRuns { since } => return runs::read(hub, since).map(|runs| Content::of(&runs)),
+        Call::ReadRun { automation, started } => {
+            return runs::one(hub, &automation, started).map(|run| Content::of(&run));
+        }
         _ => {}
     }
     plans::read(hub).map(|plans| Content::of(&plans))
@@ -366,7 +415,9 @@ fn talk_about(hub: &Arc<Hub>, call: Call) -> Result<serde_json::Result<Content>,
             text,
             project,
             spoken,
-        } => talk::say(hub, &once, (&text, spoken), project.as_deref()).map(|talk| Content::of(&talk)),
+            files,
+        } => talk::say(hub, &once, (&text, spoken), (project.as_deref(), files)).map(|talk| Content::of(&talk)),
+        Call::ReadSaidFile { entry, file } => attached::content(hub, entry, &file).map(|file| Content::of(&file)),
         Call::StopTalk {} => talked(talk::stop(hub)),
         Call::ClearTalk {} => talked(talk::clear(hub)),
         Call::ChangeCard {
@@ -389,11 +440,7 @@ fn talk_about(hub: &Arc<Hub>, call: Call) -> Result<serde_json::Result<Content>,
             operator::choose(hub, operator)?;
             operator::offered(hub).map(|offered| Content::of(&offered))
         }
-        Call::SignInOperator { agent } => operator::sign_in(hub, &agent).map(|line| Content::of(&line)),
-        Call::SignOutOperator { agent } => {
-            operator::sign_out(hub, &agent)?;
-            operator::offered(hub).map(|offered| Content::of(&offered))
-        }
+        Call::SignInOperator { agent } | Call::SignOutOperator { agent } => Err(operator::signs_nobody(&agent)),
         Call::CentralSources {} => sources::read(hub).map(|sources| Content::of(&sources)),
         Call::ChooseConnections { connections } => {
             sources::choose_connections(hub, connections).map(|sources| Content::of(&sources))

@@ -18,12 +18,12 @@ use splat_i18n::{t, tf};
 use super::AutomationTab;
 use super::services::state_symbol;
 use crate::host::{Answer, host, new_id};
-use crate::model::{Words, detail, heading, sent, wants, would_send};
-use crate::switch::{self, Chosen};
+use crate::model::{Words, detail, heading, sent, wants, why, would_send};
+use crate::switch::{self, Chosen, session_trial_words};
 use crate::when::{day_and_time, weekdays};
 
 /// How the automation stands, whether it is on, whether it can have a trial, and its runs.
-type Shown = (String, bool, bool, Vec<Run>);
+type Shown = (String, bool, Option<&'static str>, Vec<Run>);
 
 /// How many of a run's steps a button's tag tells apart, more than an automation has.
 const STEPS: usize = 16;
@@ -35,6 +35,15 @@ pub(super) struct History {
     turn: RefCell<Option<Retained<NSSwitch>>>,
     /// What it shows, so the same again leaves the buttons as they are.
     shown: RefCell<Option<Shown>>,
+}
+
+/// What a trial of `work` shows; none for work that has no trial.
+fn trial_of(work: &Work) -> Option<&'static str> {
+    match work {
+        Work::Session(_) => Some(session_trial_words()),
+        Work::Connected(_) => Some(t("Zeigt, was die Schritte senden würden. Gesendet wird nichts.")),
+        _ => None,
+    }
 }
 
 impl History {
@@ -73,8 +82,8 @@ impl History {
         };
         let stands = entry.map(|entry| detail(entry, paused, &words)).unwrap_or_default();
         let is_on = entry.is_some_and(|entry| entry.automation.on);
-        let is_connected = entry.is_some_and(|entry| matches!(entry.automation.work, Work::Connected(_)));
-        let now = Some((stands.clone(), is_on, is_connected, runs.to_vec()));
+        let trial = entry.and_then(|entry| trial_of(&entry.automation.work));
+        let now = Some((stands.clone(), is_on, trial, runs.to_vec()));
         if *self.shown.borrow() == now {
             return;
         }
@@ -88,7 +97,7 @@ impl History {
             return;
         }
         let mtm = tab.mtm();
-        let next = page::flexible_grid(mtm, &self.starts_of(tab, &stands, is_on, is_connected));
+        let next = page::flexible_grid(mtm, &self.starts_of(tab, &stands, is_on, trial));
         let rows: Vec<Row> = (runs.iter().enumerate())
             .flat_map(|(place, run)| {
                 let steps =
@@ -109,20 +118,19 @@ impl History {
     }
 
     /// The rows that start a run, and for work with connected services the trial first and what switches it on.
-    fn starts_of(&self, tab: &AutomationTab, stands: &str, is_on: bool, is_connected: bool) -> Vec<Row> {
+    fn starts_of(&self, tab: &AutomationTab, stands: &str, is_on: bool, trial: Option<&'static str>) -> Vec<Row> {
         let mtm = tab.mtm();
         let run = build::push_button(mtm, t("Jetzt ausführen"), tab, sel!(ideAutomationRunNow:));
         self.starts.borrow_mut().push(run.clone());
-        if !is_connected {
+        let Some(shows) = trial else {
             return vec![Row::new(mtm, t("Probelauf"), &run).detail(mtm, stands)];
-        }
+        };
         let trial = build::push_button(mtm, t("Probelauf starten"), tab, sel!(ideAutomationTrial:));
         self.starts.borrow_mut().push(trial.clone());
         let turn = page::switch(mtm, tab, sel!(ideAutomationTurn:), is_on);
         *self.turn.borrow_mut() = Some(turn.clone());
         vec![
-            Row::new(mtm, t("Probelauf"), &trial)
-                .detail(mtm, t("Zeigt, was die Schritte senden würden. Gesendet wird nichts.")),
+            Row::new(mtm, t("Probelauf"), &trial).detail(mtm, shows),
             Row::new(mtm, t("Eingeschaltet"), &turn).detail(mtm, stands),
             Row::new(mtm, t("Ausführen"), &run).detail(mtm, t("Führt auch die Schritte nach dem Lauf aus.")),
         ]
@@ -231,7 +239,8 @@ fn said(run: &Run) -> Option<String> {
         };
         return Some(run.orders.iter().map(line).collect::<Vec<_>>().join(", "));
     }
-    (matches!(run.outcome, Outcome::Failed | Outcome::Skipped) && !run.output.trim().is_empty()).then(|| wants(run))
+    let is_cut = matches!(run.outcome, Outcome::Failed | Outcome::Skipped | Outcome::Stopped);
+    why(run).filter(|_| is_cut)
 }
 
 /// The runs of the tab's automation, and what starts one.

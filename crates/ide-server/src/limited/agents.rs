@@ -25,7 +25,7 @@ pub(crate) use crate::programs::Agent;
 pub(crate) enum SignIn {
     /// Over a model of the server, with an API key or none.
     Model(Access),
-    /// With a subscription the agent itself is signed in to, for a session that has no tool but the server's.
+    /// With the agent's normal sign-in, for a session that has no tool but the server's.
     Subscription(Login),
 }
 

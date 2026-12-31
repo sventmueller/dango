@@ -44,14 +44,6 @@ pub(crate) fn knows_services(controller: &WindowController) -> bool {
     automation::knows_services(controller.context().automation())
 }
 
-pub(crate) fn pick_limited(controller: &WindowController, name: &str) -> bool {
-    automation::pick_limited(controller.context().automation(), name)
-}
-
-pub(crate) fn pick_model(controller: &WindowController, title: &str) -> bool {
-    automation::pick_model(controller.context().automation(), title)
-}
-
 pub(crate) fn add_use(controller: &WindowController, step: bool) {
     automation::add_use(controller.context().automation(), step);
 }

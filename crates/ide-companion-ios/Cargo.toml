@@ -12,6 +12,7 @@ workspace = true
 
 [dependencies]
 base64.workspace = true
+ide-automations = { path = "../ide-automations", default-features = false }
 ide-central = { path = "../ide-central", default-features = false }
 ide-cloud.workspace = true
 ide-companion = { path = "../ide-companion" }

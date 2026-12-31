@@ -1,3 +1,5 @@
-- Ayarlarda yeni: Mac Denetimi. Açtığınızda ajanlarınız Mac’inizdeki diğer uygulamalara bakabilir ve onları kullanabilir. Bir ajan bir uygulamaya bakmadan ve orada bir şey değiştirmeden önce size sorulur; ajanı istediğiniz zaman durdurabilirsiniz.
-- Merkez, API anahtarı olmadan Claude veya ChatGPT aboneliğinizle de yanıt verir. Ayarlarda Merkez altında bir kez giriş yapın.
-- Düzeltildi: Dango çalışırken izin verseniz bile Merkez takviminizi ve anımsatıcılarınızı hemen okuyabilir.
+- Merkez artık otomasyonlarınızı sağda gösteriyor: çalışanlar, başarısız olanlar, yaklaşanlar ve tamamlananlar; duruma ve döneme göre filtreleyebilirsiniz. Tıkladığınızda bir çalıştırmanın günlüğü veya bir otomasyonun ayarları açılır.
+- Merkez’e dikte edebilir ve metin, görüntü ve PDF gibi dosyalar ekleyebilirsiniz. iPhone’da Merkez’de artık sesle denetim, Merkez ayarları, çalışan sohbetleriniz ve otomasyonlarınız da var.
+- Bir otomasyonun ajanı artık her sohbetteki gibi çalışır: normal girişiyle, kendi araçlarıyla ve sizin bağlayıcılarınızla. Bir bağlayıcı üzerinden bir şey değiştirmeden önce sorar; çoğu işleme yalnızca o otomasyon için kalıcı olarak izin verebilirsiniz.
+- Merkez, ajanın sunucudaki normal girişini kullanır. Önceki sürümün ayrı girişi kaldırıldı.
+- Düzeltildi: Dango’nun sunucusu kendini yeniden başlattıktan sonra Merkez takviminizi ve anımsatıcılarınızı yeniden okuyabilir.

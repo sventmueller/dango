@@ -56,8 +56,9 @@ pub(crate) fn symbol_tip(controller: &WindowController, panel: Panel) -> (Option
     activity.as_ref().map_or((None, 0), |a| (a.tip(panel), a.marks()))
 }
 
-pub(crate) fn git_symbol_count(controller: &WindowController) -> Option<String> {
-    controller.sidebar().state.activity.borrow().as_ref()?.git_count()
+/// The number beside `panel`'s symbol, while it shows.
+pub(crate) fn symbol_count(controller: &WindowController, panel: Panel) -> Option<String> {
+    controller.sidebar().state.activity.borrow().as_ref()?.count_of(panel)
 }
 
 pub(crate) fn sidebar_window(controller: &WindowController) -> Option<Retained<objc2_app_kit::NSWindow>> {

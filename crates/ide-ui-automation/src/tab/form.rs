@@ -62,6 +62,8 @@ pub(super) struct Form {
     criteria_scroll: Retained<NSScrollView>,
     pub(super) target: TargetForm,
     pub(super) services: ServicesForm,
+    /// Whether the server can connect services for its agents.
+    pub(super) has_services: bool,
     pub(super) consent: Consent,
     pub(super) schedule: ScheduleForm,
     most: Retained<NSTextField>,
@@ -228,6 +230,7 @@ impl Form {
             criteria_scroll,
             target: TargetForm::new(tab, draft),
             services,
+            has_services: about.no_services.is_none(),
             consent: Consent::new(tab),
             schedule: ScheduleForm::new(tab, draft),
             most: field(tab, &draft.most, 80.0),
@@ -248,20 +251,7 @@ impl Form {
         form.again.setControlSize(NSControlSize::Mini);
         form.most.setPlaceholderString(Some(&ns(&LONGEST_RUN.to_string())));
         form.views = form.lay_out(tab, about, limited);
-        if let Some(why) = &about.no_services {
-            form.refuse_services(why);
-        }
         form
-    }
-
-    fn refuse_services(&self, why: &str) {
-        let place = self.kinds.iter().position(|kind| *kind == Kind::Connected);
-        let place = place.and_then(|place| isize::try_from(place).ok());
-        if let Some(entry) = place.and_then(|place| self.kind.itemAtIndex(place)) {
-            self.kind.setAutoenablesItems(false);
-            entry.setEnabled(false);
-            entry.setToolTip(Some(&ns(why)));
-        }
     }
 
     #[cfg(feature = "selftest")]
@@ -306,7 +296,7 @@ impl Form {
     fn work(&self, mtm: MainThreadMarker, about: &About, [limited, model, goes_to]: [Row; 3]) -> Retained<NSView> {
         let kind = Row::new(mtm, t("Was läuft"), &self.kind);
         let kind = match &about.no_services {
-            Some(why) => kind.detail(mtm, &format!("{}: {why}", Kind::Connected.words())),
+            Some(why) => kind.detail(mtm, &format!("{}: {why}", t("Konnektoren"))),
             None => kind,
         };
         page::flexible_grid(

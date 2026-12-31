@@ -1,21 +1,38 @@
 //! The start page of the app while a paired Mac has a central workspace (docs/phase-43.md, E632): what waits for the
-//! user, the conversation with the central agent and the field to write to it. `cells` draws the rows, `menus` offers what a swipe and a long press do, `field` is
-//! the field; what they show comes from `hub_model`, and `hub_link` talks to the server.
+//! user, the conversation with the central agent and the field to write to it. `cells` draws the rows, `menus` offers what a swipe and a long press do,
+//! `writing` is the field; what they show comes from `hub_model`, and `hub_link` talks to the server. `areas` opens the
+//! pages beside the conversation, which stand on `page`.
 
+mod areas;
 mod cells;
-mod field;
+mod draft;
+mod drafts;
+mod end;
+mod files;
+mod inputs;
+mod memory;
 mod menus;
+mod page;
+mod plan;
+mod plan_form;
+mod plans;
+mod run;
+mod runs;
+mod search;
+mod settings;
 mod speaking;
+mod tasks;
+mod writing;
 
 use std::cell::{Cell, OnceCell, RefCell};
+use std::rc::Rc;
 use std::time::Duration;
 
 use block2::StackBlock;
 use ide_central::model::{SYMBOL, Written};
 use ide_central::wire::{Call, EntryPlace};
 use ide_companion::deliver::Failure;
-use ide_companion::outbox::Entry;
-use ide_companion::{Action, server_target};
+use ide_companion::server_target;
 use objc2::rc::{Retained, Weak};
 use objc2::runtime::{AnyObject, NSObject, ProtocolObject};
 use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send, sel};
@@ -25,31 +42,35 @@ use objc2_foundation::{
     NSObjectProtocol, NSString,
 };
 use objc2_ui_kit::{
-    NSIndexPathUIKitAdditions, UIApplication, UIApplicationState, UIColor, UIContentSizeCategoryDidChangeNotification,
-    UIContextMenuConfiguration, UINavigationController, UINavigationItemLargeTitleDisplayMode, UIResponder,
-    UIScrollViewDelegate, UIScrollViewKeyboardDismissMode, UISwipeActionsConfiguration, UITableView, UITableViewCell,
-    UITableViewDataSource, UITableViewDelegate, UITableViewRowAnimation, UITableViewScrollPosition, UITableViewStyle,
-    UITextView, UITextViewDelegate, UIView, UIViewController,
+    NSIndexPathUIKitAdditions, UIApplication, UIApplicationState, UIBarButtonItem, UIColor,
+    UIContentSizeCategoryDidChangeNotification, UIContextMenuConfiguration, UINavigationController,
+    UINavigationItemLargeTitleDisplayMode, UIResponder, UIScrollView, UIScrollViewDelegate,
+    UIScrollViewKeyboardDismissMode, UISwipeActionsConfiguration, UITableView, UITableViewCell, UITableViewDataSource,
+    UITableViewDelegate, UITableViewRowAnimation, UITableViewScrollPosition, UITableViewStyle, UITextView,
+    UITextViewDelegate, UIView, UIViewController,
 };
 use splat_i18n::t;
 
 use self::cells::Hand;
-use self::field::Field;
+use self::end::End;
+use self::page::At;
 use self::speaking::Speaking;
+use self::writing::Writing;
 use crate::appearance::{agent_name, guarded, ns};
-use crate::context::launched_with;
 use crate::hub_model::cards::CardView;
-use crate::hub_model::rows::{self, Change, PAGE, Row, Section, Seen};
-use crate::outbox::going::{Storing, Unkept};
-use crate::ui_helpers::{action, alert, front};
+use crate::hub_model::pages::Area;
+use crate::hub_model::rows::{self, Change, PAGE, Row, Section, Seen, To};
+use crate::outbox::going::Storing;
+use crate::preview::{Origin, PreviewController};
+use crate::ui_helpers::{alert, front};
 use crate::view_kit::activate;
-use crate::{clock, deliver, hub_link, later, link, prompts, screen, write_sheet};
+use crate::{clock, deliver, hub_link, later, prompts, screen, write_sheet};
 
 /// How often the page looks for what is new while it shows, and while the agent works.
 const LOOK: Duration = Duration::from_secs(2);
 const LOOK_WORKING: Duration = Duration::from_secs(1);
-/// How near the end of the list counts as at it.
-const NEAR: f64 = 60.0;
+/// What the field's dictation counts as among those of the threads.
+const DICTATION: &str = "hub";
 /// Until a sheet that closes is gone, as UIKit shows no alert before.
 const CLOSED: Duration = Duration::from_millis(600);
 
@@ -57,6 +78,8 @@ const CLOSED: Duration = Duration::from_millis(600);
 pub(crate) trait Opens {
     /// Pushes what `place` on the server of `prefix` names onto `onto`; `false` where the iPhone knows nothing of it.
     fn open(&self, place: &EntryPlace, prefix: &str, onto: &UINavigationController) -> bool;
+    /// Pushes the settings of the app onto `onto`.
+    fn settings(&self, onto: &UINavigationController);
 }
 
 /// What a button of a card does.
@@ -69,9 +92,13 @@ pub(crate) enum Tap {
 }
 
 pub(crate) struct Ivars {
-    opens: Box<dyn Opens>,
+    opens: Rc<dyn Opens>,
+    areas: OnceCell<Retained<UIBarButtonItem>>,
     table: OnceCell<Retained<UITableView>>,
-    field: OnceCell<Field>,
+    writing: Writing,
+    end: End,
+    /// The app's own voice control, as above the list of workspaces.
+    voice: OnceCell<Retained<UIBarButtonItem>>,
     speaking: Speaking,
     sections: RefCell<Vec<Section>>,
     hand: RefCell<Hand>,
@@ -123,7 +150,10 @@ define_class!(
             // SAFETY: calling the superclass's implementation of the same method.
             let _: () = unsafe { msg_send![super(self), viewDidDisappear: animated] };
             self.ivars().round.set(self.ivars().round.get() + 1);
-            guarded((), || crate::voice::leave_hub(self.mtm()));
+            guarded((), || {
+                crate::voice::leave_hub(self.mtm());
+                crate::voice::cancel_dictation(self.mtm(), DICTATION);
+            });
         }
 
         #[unsafe(method(viewDidLayoutSubviews))]
@@ -131,9 +161,8 @@ define_class!(
             // SAFETY: calling the superclass's implementation of the same method.
             let _: () = unsafe { msg_send![super(self), viewDidLayoutSubviews] };
             guarded((), || {
-                if let Some(field) = self.ivars().field.get() {
-                    field.fit();
-                }
+                self.fit_field();
+                self.keep_end();
             });
         }
 
@@ -148,11 +177,27 @@ define_class!(
                 if let Some(table) = self.ivars().table.get() {
                     table.reloadData();
                 }
+                self.settle();
             });
         }
     }
 
-    unsafe impl UIScrollViewDelegate for HubController {}
+    unsafe impl UIScrollViewDelegate for HubController {
+        #[unsafe(method(scrollViewDidScroll:))]
+        fn did_scroll(&self, _scroll: &UIScrollView) {
+            guarded((), || self.scrolled());
+        }
+
+        #[unsafe(method(scrollViewDidEndScrollingAnimation:))]
+        fn scrolled_there(&self, _scroll: &UIScrollView) {
+            guarded((), || self.settle());
+        }
+
+        #[unsafe(method(scrollViewDidScrollToTop:))]
+        fn scrolled_to_top(&self, _scroll: &UIScrollView) {
+            guarded((), || self.leave_end());
+        }
+    }
 
     unsafe impl UITextViewDelegate for HubController {
         #[unsafe(method(textViewDidChange:))]
@@ -204,7 +249,10 @@ define_class!(
         fn highlights(&self, _table: &UITableView, path: &NSIndexPath) -> bool {
             guarded(false, || {
                 let row = self.row_at(path);
-                matches!(row, Some(Row::Waiting { .. } | Row::Task { .. } | Row::Earlier))
+                matches!(
+                    row,
+                    Some(Row::Lead { .. } | Row::File { .. } | Row::All(_) | Row::Earlier)
+                )
             })
         }
 
@@ -213,7 +261,9 @@ define_class!(
             guarded((), || {
                 table.deselectRowAtIndexPath_animated(path, true);
                 match self.row_at(path) {
-                    Some(Row::Waiting { place, .. } | Row::Task { place, .. }) => self.open(&place),
+                    Some(Row::Lead { to, .. }) => self.lead(&to),
+                    Some(Row::All(area)) => self.show_area(area, None, true),
+                    Some(Row::File { id, file, name, .. }) => self.show_file(id, &file, &name),
                     Some(Row::Earlier) => self.earlier(),
                     _ => {}
                 }
@@ -238,11 +288,14 @@ define_class!(
 );
 
 impl HubController {
-    pub(crate) fn new(mtm: MainThreadMarker, opens: Box<dyn Opens>) -> Retained<Self> {
+    pub(crate) fn new(mtm: MainThreadMarker, opens: Rc<dyn Opens>) -> Retained<Self> {
         let this = Self::alloc(mtm).set_ivars(Ivars {
             opens,
+            areas: OnceCell::new(),
             table: OnceCell::new(),
-            field: OnceCell::new(),
+            writing: Writing::default(),
+            end: End::default(),
+            voice: OnceCell::new(),
             speaking: Speaking::new(mtm),
             sections: RefCell::default(),
             hand: RefCell::default(),
@@ -256,6 +309,15 @@ impl HubController {
         });
         // SAFETY: `init` calls UIViewController's designated initializer and the ivars are set.
         let this: Retained<Self> = unsafe { msg_send![super(this), init] };
+        let weak = Weak::from(&*this);
+        let settings = screen::bar_item(mtm, t("Einstellungen"), Some("gearshape"), false, move || {
+            if let Some(this) = weak.load()
+                && let Some(navigation) = this.navigationController()
+            {
+                this.ivars().opens.settings(&navigation);
+            }
+        });
+        this.navigationItem().setLeftBarButtonItem(Some(&settings));
         this.setTitle(Some(&ns(t("Zentrale"))));
         this.navigationItem()
             .setLargeTitleDisplayMode(UINavigationItemLargeTitleDisplayMode::Always);
@@ -310,16 +372,14 @@ impl HubController {
                 this.end_refresh();
             }
         });
-        let tapped = action(self, Self::button_tapped);
-        let field = Field::new(mtm, ProtocolObject::from_ref(self), &tapped);
+        let root = self.field();
         let strip = &self.ivars().speaking.strip;
         self.ivars().speaking.follow(mtm);
-        let parts: [&UIView; 3] = [&table, strip, &field.root];
+        let parts: [&UIView; 3] = [&table, strip, &root];
         for part in parts {
             part.setTranslatesAutoresizingMaskIntoConstraints(false);
             view.addSubview(part);
         }
-        let root = &field.root;
         activate(&[
             table.topAnchor().constraintEqualToAnchor(&view.topAnchor()),
             table.leadingAnchor().constraintEqualToAnchor(&view.leadingAnchor()),
@@ -334,7 +394,6 @@ impl HubController {
                 .constraintEqualToAnchor(&view.keyboardLayoutGuide().topAnchor()),
         ]);
         let _ = self.ivars().table.set(table);
-        let _ = self.ivars().field.set(field);
     }
 
     /// The pull's own spinner goes soon, as the page keeps looking anyway.
@@ -392,7 +451,7 @@ impl HubController {
                 outbox: &outbox,
                 sending: &|id| prompts::is_sending(mtm, id),
                 most: ivars.most.get(),
-                now: Duration::from_secs_f64(clock::now().max(0.0) / 1000.0).as_secs(),
+                now: now(),
                 written: &written,
                 named: &|agent| agent_name(agent).to_string(),
             };
@@ -408,14 +467,15 @@ impl HubController {
             Change::None | Change::Rows { .. } if !same_hand => Change::Whole,
             change => change,
         };
-        let at_end = is_at_end(table);
         ivars.hand.replace(hand);
         self.set(table, sections, &change);
         self.show_head();
         self.update_field();
         let grew = matches!(&change, Change::Whole) || matches!(&change, Change::Rows { new, .. } if !new.is_empty());
-        if grew && (ivars.follow.replace(false) || at_end) {
+        if grew && (ivars.follow.replace(false) || self.is_stuck()) {
             self.scroll_to_end(true);
+        } else if !matches!(change, Change::None) {
+            self.settle();
         }
     }
 
@@ -453,6 +513,7 @@ impl HubController {
         });
         let Some((shown, servers)) = state else { return };
         let item = self.navigationItem();
+        let voice = self.ivars().voice.get_or_init(|| crate::voice::button(mtm)).clone();
         let several = servers.len() > 1;
         let name = shown.as_ref().filter(|_| several).map(|(_, name)| name.as_str());
         screen::subtitle(&item, name);
@@ -460,29 +521,18 @@ impl HubController {
             Some((prefix, _)) => {
                 screen::clear(self);
                 let menu = several.then(|| menus::servers(mtm, prefix, &servers));
-                let items: Vec<_> = menu.into_iter().chain(self.ivars().speaking.button(mtm)).collect();
+                let areas = self.ivars().areas.get_or_init(|| menus::areas(self)).clone();
+                let items: Vec<_> = [Some(voice), Some(areas), menu, self.ivars().speaking.button(mtm)]
+                    .into_iter()
+                    .flatten()
+                    .collect();
                 item.setRightBarButtonItems(Some(&NSArray::from_retained_slice(&items)));
             }
-            None => screen::loading(self),
+            None => {
+                item.setRightBarButtonItem(Some(&voice));
+                screen::loading(self);
+            }
         }
-    }
-
-    fn update_field(&self) {
-        if let Some(field) = self.ivars().field.get() {
-            field.root.setHidden(self.prefix().is_none());
-            field.update(self.works());
-        }
-    }
-
-    pub(crate) fn scroll_to_end(&self, animated: bool) {
-        let last = {
-            let sections = self.ivars().sections.borrow();
-            let Some(section) = sections.len().checked_sub(1) else {
-                return;
-            };
-            (section, sections[section].rows.len().saturating_sub(1))
-        };
-        self.scroll_to(last, UITableViewScrollPosition::Bottom, animated);
     }
 
     fn scroll_to(&self, at: (usize, usize), position: UITableViewScrollPosition, animated: bool) {
@@ -522,11 +572,12 @@ impl HubController {
     }
 
     /// Scrolls to the card of entry `id`, fetching the entries before until it is there.
-    fn seek(&self, id: u64) {
+    pub(crate) fn seek(&self, id: u64) {
         let ivars = self.ivars();
         ivars.sought.set(None);
         let found = rows::find(&ivars.sections.borrow(), id);
         if let Some(at) = found {
+            self.leave_end();
             return self.scroll_to(at, UITableViewScrollPosition::Top, true);
         }
         let more = hub_link::with_hub(self.mtm(), |hub| {
@@ -548,6 +599,39 @@ impl HubController {
         }
     }
 
+    fn lead(&self, to: &To) {
+        match to {
+            To::Place(place) => self.open(place),
+            To::Area(area, id) => self.show_area(*area, id.as_deref(), true),
+            To::Told(why) => alert(self, t("Am Mac erledigen"), why),
+        }
+    }
+
+    /// Pushes the page of `area`, or what of it has the id `id`.
+    pub(crate) fn show_area(&self, area: Area, id: Option<&str>, animated: bool) {
+        let (Some(prefix), Some(navigation)) = (self.prefix(), self.navigationController()) else {
+            return;
+        };
+        let at = At {
+            prefix,
+            opens: self.ivars().opens.clone(),
+        };
+        navigation.pushViewController_animated(&areas::page(self.mtm(), &at, area, id), animated);
+    }
+
+    /// Shows the file `file` of what the user said in entry `id`, as Quick Look does.
+    fn show_file(&self, id: u64, file: &str, name: &str) {
+        let (Some(prefix), Some(navigation)) = (self.prefix(), self.navigationController()) else {
+            return;
+        };
+        let call = Call::ReadSaidFile {
+            entry: id,
+            file: file.to_owned(),
+        };
+        let page = PreviewController::new(self.mtm(), name, Origin::Hub(prefix, Box::new(call)));
+        navigation.pushViewController_animated(&page, true);
+    }
+
     fn open(&self, place: &EntryPlace) {
         if let Some(card) = place.card {
             return self.seek(card);
@@ -555,6 +639,13 @@ impl HubController {
         let (Some(prefix), Some(navigation)) = (self.prefix(), self.navigationController()) else {
             return;
         };
+        let at = At {
+            prefix: prefix.clone(),
+            opens: self.ivars().opens.clone(),
+        };
+        if let Some(page) = areas::automation(self.mtm(), &at, place) {
+            return navigation.pushViewController_animated(&page, true);
+        }
         if !self.ivars().opens.open(place, &prefix, &navigation) {
             let why = t("Das iPhone kennt diesen Arbeitsbereich noch nicht, oder er ist am Mac nicht mehr offen.");
             alert(self, t("Nicht gefunden"), why);
@@ -601,13 +692,8 @@ impl HubController {
     }
 
     fn failed(&self, why: &Failure) {
-        match why {
-            Failure::Refused(why) => self.tell(t("Nicht ausgeführt"), why),
-            Failure::Unclear(why) | Failure::Lost(why) => {
-                let then = t("Ob der Mac es noch erhalten hat, zeigt die Zentrale, sobald er wieder antwortet.");
-                self.tell(t("Keine Antwort vom Mac"), &format!("{why}\n\n{then}"));
-            }
-        }
+        let (title, words) = page::explained(why);
+        self.tell(title, &words);
     }
 
     /// Shows an alert over whatever the app shows, as the page may have left with its server.
@@ -633,85 +719,21 @@ impl HubController {
         });
     }
 
-    fn button_tapped(&self) {
-        let Some(field) = self.ivars().field.get() else { return };
-        if !field.stops() {
-            return self.say(None, field.typed());
-        }
-        let Some(prefix) = self.prefix() else { return };
-        let weak = Weak::from(self);
-        hub_link::change(self.mtm(), &prefix, Call::StopTalk {}, move |_, done| {
-            if let (Some(this), Err(why)) = (weak.load(), &done) {
-                this.failed(why);
-            }
-        });
-    }
-
-    /// Puts `text` into the outbox, in place of what the command `old` said, from where it goes out once.
-    fn say(&self, old: Option<String>, text: String) {
-        let mtm = self.mtm();
-        let Some(prefix) = self.prefix().filter(|_| !text.is_empty()) else {
-            return;
-        };
-        if !self.ivars().storing.begin() {
-            return;
-        }
-        self.ivars().follow.set(true);
-        let weak = Weak::from(self);
-        let said = text.clone();
-        let kept = move |mtm: MainThreadMarker, kept: Result<(), Unkept>| {
-            if let Some(this) = weak.load() {
-                this.ivars().storing.end();
-                match kept {
-                    Ok(()) => this.said(&said),
-                    Err(why) => alert(&this, t("Nicht gesendet"), why.reason()),
-                }
-            }
-            deliver::pump(mtm);
-        };
-        if launched_with("-demo") {
-            let call = Call::Say {
-                once: String::new(),
-                text,
-                project: None,
-                spoken: false,
-            };
-            return hub_link::change(mtm, &prefix, call, move |mtm, _| kept(mtm, Ok(())));
-        }
-        let server = server_target(&prefix);
-        let entry = Entry::new(link::command(Action::Say { server, text }), Vec::new());
-        prompts::keep_instead(mtm, old, entry, kept);
-    }
-
-    /// The outbox has `text`, so the field lets go of it unless the user typed on.
-    fn said(&self, text: &str) {
-        if let Some(field) = self.ivars().field.get()
-            && field.typed() == text
-        {
-            field.set("");
-        }
-        self.show();
-    }
-
-    /// Takes back what the command `id` says, unless it is on its way.
-    fn take_back(&self, id: &str, text: &str) {
-        if prompts::is_sending(self.mtm(), id) {
-            return;
-        }
-        prompts::settle(&[id.to_owned()]);
-        if let Some(field) = self.ivars().field.get()
-            && field.typed().is_empty()
-        {
-            field.set(text);
-        }
-        self.show();
-    }
-
     /// Whether the text of `card` may be changed now.
     fn may_reword(&self, card: &CardView) -> bool {
         let hand = self.ivars().hand.borrow();
         hand.current && hand.busy.is_none() && card.can_change()
     }
+}
+
+/// The settings of the central workspace, while the app shows one.
+pub(crate) fn settings_page(mtm: MainThreadMarker) -> Option<Retained<UIViewController>> {
+    let prefix = hub_link::with_hub(mtm, |hub| hub.held().map(|held| held.prefix.clone())).flatten()?;
+    let at = At {
+        prefix,
+        opens: Rc::new(areas::Nowhere),
+    };
+    Some(areas::page(mtm, &at, Area::Settings, None))
 }
 
 /// The item of the hub in the tab bar: its name and symbol.
@@ -728,11 +750,9 @@ fn paths(at: &[(usize, usize)]) -> Retained<NSArray<NSIndexPath>> {
     NSArray::from_retained_slice(&paths)
 }
 
-/// Whether `table` was scrolled to its end, rather than resting at its start.
-fn is_at_end(table: &UITableView) -> bool {
-    let (offset, inset) = (table.contentOffset().y, table.adjustedContentInset());
-    let left = table.contentSize().height + inset.bottom - table.bounds().size.height - offset;
-    offset > NEAR - inset.top && left < NEAR
+/// In seconds since 1970.
+fn now() -> u64 {
+    Duration::from_secs_f64(clock::now().max(0.0) / 1000.0).as_secs()
 }
 
 /// `at`, in seconds since 1970, as the user's locale writes it.
@@ -748,6 +768,8 @@ fn written(at: u64) -> Written {
     let days = match () {
         () if calendar.isDateInToday(&date) => 0,
         () if calendar.isDateInYesterday(&date) => -1,
+        () if calendar.isDateInTomorrow(&date) => 1,
+        () if at > now() => 2,
         () => -2,
     };
     Written {

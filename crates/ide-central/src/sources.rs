@@ -36,7 +36,15 @@ impl Default for Chosen {
 /// What `content` keeps, as it goes to another server: neither the model nor a connection or a folder is the same there.
 pub(crate) fn carried(content: &[u8]) -> serde_json::Result<Vec<u8>> {
     let chosen: Chosen = serde_json::from_slice(content)?;
+    // Whoever left a service out would find it released there.
+    let connections = match chosen.connections {
+        VisibleConnections::All { except } if except.is_empty() => VisibleConnections::default(),
+        _ => VisibleConnections::Only {
+            connections: Vec::new(),
+        },
+    };
     serde_json::to_vec(&Chosen {
+        connections,
         days: chosen.days,
         ..Chosen::default()
     })

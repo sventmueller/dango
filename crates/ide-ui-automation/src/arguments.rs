@@ -12,8 +12,10 @@ use splat_i18n::{t, tf};
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Shape {
     Text,
-    /// A statement such as one in SQL, over several lines, which only the user may write.
-    Statement,
+    /// A statement such as one in SQL, over several lines; only the user writes it unless it is `open` to the agent.
+    Statement {
+        open: bool,
+    },
     Number {
         whole: bool,
     },
@@ -112,7 +114,7 @@ fn entries(value: &Value) -> Option<Vec<String>> {
 fn fits(shape: &Shape, value: &Value) -> bool {
     match shape {
         // An empty text cannot be told from an empty field.
-        Shape::Text | Shape::Statement => value.as_str().is_some_and(|text| !text.is_empty()),
+        Shape::Text | Shape::Statement { .. } => value.as_str().is_some_and(|text| !text.is_empty()),
         Shape::Number { whole } => value.is_i64() || value.is_u64() || (!whole && value.is_number()),
         Shape::Choice(values) => values.contains(value),
         Shape::List(known) => {
@@ -135,8 +137,9 @@ fn is_of(value: &Value, name: &str) -> bool {
 }
 
 /// The arguments an action with `schema` takes, the required ones first; what `kept` holds beyond them stays to be
-/// seen, as nothing the user fixed may vanish unnoticed. `statement` names the one that holds a statement.
-pub fn arguments(schema: &Value, kept: &Map<String, Value>, statement: Option<&str>) -> Vec<Argument> {
+/// seen, as nothing the user fixed may vanish unnoticed. `statement` names the one that holds a statement, and whether
+/// the agent may write it.
+pub fn arguments(schema: &Value, kept: &Map<String, Value>, statement: Option<(&str, bool)>) -> Vec<Argument> {
     let required = |name: &str| {
         let names = schema.get("required").and_then(Value::as_array);
         names.is_some_and(|names| names.iter().any(|one| one.as_str() == Some(name)))
@@ -146,17 +149,18 @@ pub fn arguments(schema: &Value, kept: &Map<String, Value>, statement: Option<&s
         .into_iter()
         .flatten()
         .map(|(name, schema)| {
-            let is_statement = statement == Some(name);
-            let own = if is_statement { Shape::Statement } else { shape(schema) };
+            let open = statement.filter(|(one, _)| one == name).map(|(_, open)| open);
+            let own = open.map_or_else(|| shape(schema), |open| Shape::Statement { open });
             let is_odd = kept.get(name).is_some_and(|value| !fits(&own, value));
             let about = match schema.get("description").and_then(Value::as_str) {
-                _ if is_statement => t("Der Agent kann sie nicht ändern."),
+                _ if open == Some(true) => t("Bleibt sie leer, schreibt der Agent sie selbst."),
+                _ if open.is_some() => t("Der Agent kann sie nicht ändern."),
                 about => about.unwrap_or_default().trim(),
             };
             Argument {
                 name: name.clone(),
                 about: about.to_owned(),
-                required: is_statement || required(name),
+                required: open == Some(false) || required(name),
                 shape: if is_odd { Shape::Json(Vec::new()) } else { own },
             }
         })
@@ -212,21 +216,21 @@ pub fn unstated_words() -> &'static str {
 impl Argument {
     pub fn title(&self) -> &str {
         match self.shape {
-            Shape::Statement => statement_title(),
+            Shape::Statement { .. } => statement_title(),
             _ => &self.name,
         }
     }
 
     /// Whether the action goes without it neither here nor in a run; `whole` where nobody adds what is missing.
     pub fn is_needed(&self, whole: bool) -> bool {
-        self.shape == Shape::Statement || (whole && self.required)
+        self.shape == Shape::Statement { open: false } || (whole && self.required)
     }
 
     /// What is said where it is needed and missing.
     pub fn missing(&self) -> String {
         match self.shape {
-            Shape::Statement => unstated_words().to_owned(),
-            _ => tf("„{}“ fehlt noch.", &[&self.name]),
+            Shape::Statement { open: false } => unstated_words().to_owned(),
+            _ => tf("„{}“ fehlt noch.", &[self.title()]),
         }
     }
 
@@ -235,7 +239,9 @@ impl Argument {
         match &self.shape {
             Shape::Choice(values) => Typed::Picked(value.and_then(|value| values.iter().position(|one| one == value))),
             Shape::List(_) => Typed::Entries(value.and_then(entries).unwrap_or_default()),
-            Shape::Text | Shape::Statement => Typed::Text(value.and_then(Value::as_str).unwrap_or_default().to_owned()),
+            Shape::Text | Shape::Statement { .. } => {
+                Typed::Text(value.and_then(Value::as_str).unwrap_or_default().to_owned())
+            }
             Shape::Number { .. } | Shape::Json(_) => Typed::Text(value.map(Value::to_string).unwrap_or_default()),
         }
     }
@@ -252,7 +258,9 @@ impl Argument {
             return Ok(None);
         }
         match &self.shape {
-            Shape::Text | Shape::Statement | Shape::Choice(_) | Shape::List(_) => Ok(Some(Value::String(text.clone()))),
+            Shape::Text | Shape::Statement { .. } | Shape::Choice(_) | Shape::List(_) => {
+                Ok(Some(Value::String(text.clone())))
+            }
             Shape::Number { whole } => number(text.trim(), *whole).map(Some).ok_or_else(|| {
                 Explained(if *whole {
                     tf("„{}“ ist eine ganze Zahl.", &[&self.name])
@@ -500,8 +508,11 @@ mod tests {
             "required": ["sql"],
             "properties": {"sql": {"type": "string"}, "values": {"type": ["array", "string"]}},
         });
-        let all = arguments(&schema, &Map::new(), Some("sql"));
-        assert_eq!((&all[0].shape, all[0].required), (&Shape::Statement, true));
+        let all = arguments(&schema, &Map::new(), Some(("sql", false)));
+        assert_eq!(
+            (&all[0].shape, all[0].required),
+            (&Shape::Statement { open: false }, true)
+        );
         assert_ne!(all[0].title(), "sql");
         assert_eq!(
             (texts(&all, &BTreeMap::new()), likely_text(&all, &BTreeMap::new())),
@@ -515,7 +526,16 @@ mod tests {
         let words = "SELECT *\nFROM a";
         assert_eq!(read(words).expect("a statement")["sql"], json!(words));
         let kept = json!({"sql": 5});
-        let odd = arguments(&schema, kept.as_object().expect("an object"), Some("sql"));
+        let odd = arguments(&schema, kept.as_object().expect("an object"), Some(("sql", false)));
         assert_eq!(odd[0].shape, Shape::Json(Vec::new()));
+    }
+
+    #[test]
+    fn a_statement_open_to_the_agent_is_needed_only_where_nobody_adds_what_is_missing() {
+        let schema = json!({"required": ["sql"], "properties": {"sql": {"type": "string"}}});
+        let all = arguments(&schema, &Map::new(), Some(("sql", true)));
+        assert!(!all[0].is_needed(false) && all[0].is_needed(true));
+        assert_eq!(fixed(&all, &[text(" ")], None, false), Ok(Map::new()));
+        assert!(all[0].missing().contains(statement_title()));
     }
 }

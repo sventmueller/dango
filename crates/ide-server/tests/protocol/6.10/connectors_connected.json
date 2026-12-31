@@ -1,0 +1,3 @@
+[
+{"listed":{"id":"a","name":"text","address":"u","kind":"mcp","state":"connected"},"actions":[{"name":"n","title":"text","description":"text","class":"write","judged":true,"setting":"usual"}],"permits":[{"role":"automation","project":"/w","target":"u","action":"n","automation":"text"}],"uses":[]}
+]

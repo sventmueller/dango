@@ -7,7 +7,7 @@ use block2::RcBlock;
 use objc2::rc::Retained;
 use objc2::runtime::ProtocolObject;
 use objc2::{MainThreadMarker, MainThreadOnly, sel};
-use objc2_core_foundation::{CGFloat, CGPoint, CGRect};
+use objc2_core_foundation::{CGFloat, CGRect};
 use objc2_foundation::{NSArray, NSIndexPath, NSInteger};
 use objc2_ui_kit::{
     NSIndexPathUIKitAdditions, UIContentUnavailableConfiguration, UIContentUnavailableView, UIControlEvents, UIImage,
@@ -18,6 +18,7 @@ use objc2_ui_kit::{
 use super::ThreadController;
 use crate::appearance::ns;
 use crate::feed::Row;
+use crate::screen;
 use crate::staleness::footer::Footer;
 use crate::thread_model::reading::Behind;
 use crate::thread_model::rows::{Change, ESTIMATE, Rows, Tap};
@@ -225,20 +226,8 @@ impl History {
         }
     }
 
-    /// Moves the table to its true end: scrolling to the last row goes by estimated heights of rows not laid out yet,
-    /// which fall short once those rows get their real heights.
     pub(super) fn settle_at_end(&self) {
-        let table = &self.table;
-        for _ in 0..3 {
-            table.layoutIfNeeded();
-            let inset = table.adjustedContentInset();
-            let end = (table.contentSize().height + inset.bottom - table.bounds().size.height).max(-inset.top);
-            let offset = table.contentOffset();
-            if (offset.y - end).abs() < 0.5 {
-                return;
-            }
-            table.setContentOffset_animated(CGPoint { x: offset.x, y: end }, false);
-        }
+        screen::settle_at_end(&self.table);
     }
 
     /// Keeps the newest line in view when the keyboard or the bar changed the table's height.

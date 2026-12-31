@@ -1,17 +1,17 @@
 //! The pieces the entries of the conversation are drawn with.
 
 use ide_ui_agent_kit::{markdown, style, ui};
-use ide_ui_common::util::{activate, set_label, symbol};
+use ide_ui_common::util::{activate, ns, set_label, symbol};
 use ide_ui_common::{build, paint};
 use objc2::MainThreadMarker;
 use objc2::rc::Retained;
 use objc2::runtime::{AnyObject, Sel};
 use objc2_app_kit::{
-    NSAccessibility, NSAttributedStringNSStringDrawing, NSButton, NSColor, NSControlSize, NSFont, NSStackView,
-    NSTextField, NSView,
+    NSAccessibility, NSAttributedStringNSStringDrawing, NSButton, NSColor, NSControlSize, NSFont,
+    NSLayoutConstraintOrientation, NSLineBreakMode, NSStackView, NSTextField, NSView,
 };
 use objc2_foundation::NSAttributedString;
-use splat_i18n::tf;
+use splat_i18n::{t, tf};
 
 use ide_ui_agent_cards::text::CardText;
 
@@ -74,24 +74,48 @@ pub(crate) fn bubble(mtm: MainThreadMarker, words: &str) -> Retained<NSView> {
     let words = markdown::plain(words, &style::chat_body(), &paint::text());
     let natural = width_of(&words);
     let text = CardText::new(mtm, &words, natural, true);
-    let frame = ui::framed(
-        mtm,
-        &text,
-        &NSColor::clearColor(),
-        Some(&paint::fill()),
-        BUBBLE,
-        ui::insets(8.0, 12.0, 8.0, 12.0),
-    );
-    let holder = NSView::new(mtm);
-    holder.addSubview(&frame);
-    frame.setTranslatesAutoresizingMaskIntoConstraints(false);
+    let insets = ui::insets(8.0, 12.0, 8.0, 12.0);
+    let clear = NSColor::clearColor();
+    let frame = ui::framed(mtm, &text, &clear, Some(&paint::fill()), BUBBLE, insets);
     let wanted = text.widthAnchor().constraintEqualToConstant(natural);
     wanted.setPriority(700.0);
+    let holder = trailing(mtm, &frame);
+    activate([wanted]);
+    holder
+}
+
+/// A file the user attached, by its name and size, at the trailing edge; a click has `target` do `action`.
+pub(crate) fn file(
+    mtm: MainThreadMarker,
+    (name, size): (&str, String),
+    (target, action): (&AnyObject, Sel),
+    tag: isize,
+) -> Retained<NSView> {
+    let icon = ui::icon(mtm, "paperclip", "", style::chat(style::SMALL), &paint::icon_muted());
+    icon.setAccessibilityElement(false);
+    let link = ui::link(mtm, name, target, action, tag);
+    link.setLineBreakMode(NSLineBreakMode::ByTruncatingMiddle);
+    link.setToolTip(Some(&ns(name)));
+    link.setContentCompressionResistancePriority_forOrientation(250.0, NSLayoutConstraintOrientation::Horizontal);
+    set_label(&link, Some(&tf("{}: {}", &[t("Datei öffnen"), name])));
+    let size = ui::label(mtm, &size, &style::chat_small(), &paint::text_muted());
+    ui::hug(&size);
+    let row = ui::row(mtm, 6.0, &[&icon, &link, &size]);
+    trailing(
+        mtm,
+        &ui::framed(mtm, &row, &paint::border(), None, 6.0, ui::insets(4.0, 8.0, 4.0, 8.0)),
+    )
+}
+
+/// `frame` at the trailing edge of a view that leaves some of its width free before it.
+fn trailing(mtm: MainThreadMarker, frame: &NSView) -> Retained<NSView> {
+    let holder = NSView::new(mtm);
+    holder.addSubview(frame);
+    frame.setTranslatesAutoresizingMaskIntoConstraints(false);
     let most = frame
         .widthAnchor()
         .constraintLessThanOrEqualToAnchor_multiplier(&holder.widthAnchor(), 1.0 - FREE);
     activate([
-        wanted,
         most,
         frame.trailingAnchor().constraintEqualToAnchor(&holder.trailingAnchor()),
         frame.topAnchor().constraintEqualToAnchor(&holder.topAnchor()),

@@ -1,14 +1,37 @@
 //! The central workspace of a paired Mac as the iPhone holds it (docs/phase-43.md, E632), without UIKit: which server's
 //! it shows, what the last look brought and whether that still counts. `kept` is what stays over a relaunch, `rows`
-//! what the screen lists, `cards` what a card offers and `place` where an entry leads.
+//! what the screen lists, `cards` what a card offers and `place` where an entry leads. `pages` names the pages beside the
+//! conversation, whose content `drafts`, `plans` and `settings` hold.
 
 pub(crate) mod cards;
 pub(crate) mod demo;
+#[cfg_attr(
+    not(target_os = "ios"),
+    expect(dead_code, reason = "the pages that use it build for iOS only")
+)]
+pub(crate) mod drafts;
 pub(crate) mod kept;
+pub(crate) mod pages;
 pub(crate) mod place;
+#[cfg_attr(
+    not(target_os = "ios"),
+    expect(dead_code, reason = "the pages that use it build for iOS only")
+)]
+pub(crate) mod plans;
 pub(crate) mod rows;
 #[cfg(target_os = "ios")]
 pub(crate) mod run;
+pub(crate) mod runs;
+#[cfg_attr(
+    not(target_os = "ios"),
+    expect(dead_code, reason = "the pages that use it build for iOS only")
+)]
+pub(crate) mod settings;
+#[cfg_attr(
+    not(target_os = "ios"),
+    expect(dead_code, reason = "the pages that use it build for iOS only")
+)]
+pub(crate) mod uploads;
 
 use ide_central::wire::{CentralOverview, Entries, Talk};
 use splat_i18n::t;

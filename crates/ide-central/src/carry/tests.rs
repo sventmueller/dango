@@ -94,8 +94,10 @@ fn filled() -> Place {
         text: "a question".into(),
         project: None,
         spoken: false,
+        files: Vec::new(),
     };
-    history.say("a", question, NOW).unwrap();
+    let file = ("b.txt".to_owned(), b"said words".to_vec());
+    history.say_with("a", question, vec![file], NOW).unwrap();
     history.add(card(CardState::Open), NOW).unwrap();
     history.add(card(CardState::Taken), NOW).unwrap();
     history.mark(BOTH).unwrap();
@@ -105,7 +107,9 @@ fn filled() -> Place {
     sources
         .change(|chosen| {
             chosen.operator = Some(Operator::default());
-            chosen.connections = VisibleConnections::All { except: vec![] };
+            chosen.connections = VisibleConnections::All {
+                except: vec!["private".into()],
+            };
             chosen.folders = vec!["/private".into()];
             chosen.days = 30;
         })
@@ -161,6 +165,9 @@ fn all_of_it_arrives_and_nothing_open_or_allowed_with_it() {
     };
     assert_eq!(states(history.entries()), [CardState::Discarded, CardState::Unclear]);
     assert_eq!((history.marks(), history.follows().len()), (BOTH, 0));
+    let said = history.last_input().unwrap().files.remove(0);
+    let (_, content) = history.file(said.entry, &said.file.id).unwrap().unwrap();
+    assert_eq!(content, b"said words");
     let memory = Memory::open(Arc::clone(&vault)).unwrap();
     assert_eq!(memory.instructions(), "be brief");
     let sources = Sources::open(Arc::clone(&vault)).unwrap();
@@ -208,7 +215,15 @@ fn only_known_files_go_and_come() {
     let (from, to) = (filled(), Place::new());
     let vault = from.vault();
     let mut arrived = Arrived::open(to.vault(), true).unwrap();
-    for name in ["../right", "talk-1", "notes", "arrival", "draft-a/b-c", "draft-x"] {
+    for name in [
+        "../right",
+        "talk-1",
+        "notes",
+        "arrival",
+        "draft-a/b-c",
+        "draft-x",
+        "said-1-a",
+    ] {
         let content = b"{}".to_vec();
         let is = hash(&content);
         assert!(

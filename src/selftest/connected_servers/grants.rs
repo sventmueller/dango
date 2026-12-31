@@ -21,6 +21,7 @@ fn news() -> Connected {
             name: name.to_owned(),
         }),
         action: action.map(str::to_owned),
+        automation: None,
     };
     Connected {
         listed: Listed {

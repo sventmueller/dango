@@ -669,12 +669,11 @@ impl AutomationPanel {
         match subject {
             Subject::Automation(id) => {
                 let entry = self.entry(&id);
-                let is_connected = (entry.as_ref())
-                    .is_some_and(|entry| matches!(entry.automation.work, ide_automations::Work::Connected(_)));
+                let has_trial = (entry.as_ref()).is_some_and(|entry| entry.automation.work.services().is_some());
                 let running = (entry.and_then(|entry| entry.last)).is_some_and(|run| run.is_running());
                 add(t("Öffnen"), sel!(ideAutomationOpen:), true);
                 add(t("Jetzt ausführen"), sel!(ideAutomationRun:), !running);
-                if is_connected {
+                if has_trial {
                     add(t("Probelauf starten"), sel!(ideAutomationTrial:), !running);
                 }
                 menu.addItem(&separator(mtm));

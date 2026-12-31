@@ -9,6 +9,7 @@
 mod accounts;
 pub mod attach;
 mod automation_book;
+mod automation_rights;
 mod automations;
 pub mod bridge;
 mod build_stamp;
@@ -70,7 +71,7 @@ pub use ide_server_client::{
 };
 pub use ide_server_net::{self as net, grant};
 #[doc(hidden)]
-pub use limited::{inside, logins};
+pub use limited::inside;
 pub use restart_gate::Running;
 pub use serve::serve;
 
@@ -146,6 +147,8 @@ pub fn keep_stand_in_mac_sources(
     }
 }
 
+#[doc(hidden)]
+pub use central::READ_PDF;
 pub use home::HOME_VAR;
 #[doc(hidden)]
 pub use limited::{FILES as LIMITED_FILES, serve_files as serve_limited_files};

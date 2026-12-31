@@ -25,6 +25,7 @@ const WORK: &str = "Ergänze Tests für den Login. Ändere sonst nichts.";
 const PROPOSES: &str = "Dafür würde ich diese Anweisung geben:";
 const CHANGED: &str = "Ergänze nur einen Test für den Login.";
 const MEETS: &str = "Termin im Kalender „Arbeit“ eintragen?";
+const ATTACHED: &str = "rechnung.txt";
 const NOTE: &str = "Rechnungen gehen immer freitags raus.";
 
 fn streamed(delta: &serde_json::Value, reason: &str) -> Answer {
@@ -111,7 +112,7 @@ pub(super) fn run(of: Projects, c: Window) {
         move || says(&probe, t("Zentrale einrichten")),
         move |invites| {
             check(
-                "without an agent the tab invites to set it up, beside the overview",
+                "without an agent the tab invites to set it up, between the overview and the automations",
                 invites && !texts(&at.of.a).is_empty() && crate::probe::inspector_shown(&at.central),
                 format!("{:?}", page::said(&at.hub)),
             );
@@ -164,6 +165,15 @@ fn set_up(at: Stage, address: String) {
 }
 
 fn talk(at: Stage) {
+    let file = super::super::helpers::folder("central-a").join(ATTACHED);
+    let written = std::fs::write(&file, "Rechnung 4711");
+    let can = page::attach(&at.hub, file);
+    check(
+        "a file can go with a message and shows above its text",
+        written.is_ok() && can && page::notes(&at.hub).contains(ATTACHED),
+        page::notes(&at.hub),
+    );
+    at.picture("central-talk-attached");
     page::send(&at.hub, HELLO);
     let probe = at.hub.clone();
     wait_until(
@@ -174,6 +184,12 @@ fn talk(at: Stage) {
                 "after sending the message field shows again what it is for",
                 invites,
                 "",
+            );
+            let opens = format!("{}: {ATTACHED}", t("Datei öffnen"));
+            check(
+                "the file went along and can be opened from the message",
+                page::attached(&at.hub) == 0 && page::button(&at.hub, &opens).is_some(),
+                format!("{:?}", page::said(&at.hub)),
             );
             check(
                 "the user's message and the answer show",
@@ -269,6 +285,7 @@ fn stands_in(at: Stage) {
             title: String::new(),
             way: Way::Start,
             text: WORK.to_owned(),
+            files: Vec::new(),
         },
         marks: Marks::default(),
         note: String::new(),
@@ -331,7 +348,7 @@ fn narrow(at: Stage) {
     wait_until(
         move || !crate::probe::inspector_shown(&probe),
         move |folded| {
-            check("the overview folds away first in a narrow window", folded, "");
+            check("the automations fold away first in a narrow window", folded, "");
             window.setContentSize(small);
             window.layoutIfNeeded();
             snapshot(&window, "central-talk-narrow");
@@ -340,7 +357,7 @@ fn narrow(at: Stage) {
             wait_until(
                 move || crate::probe::inspector_shown(&probe),
                 move |back| {
-                    check("it comes back in a wide one", back, "");
+                    check("they come back in a wide one", back, "");
                     memory(at);
                 },
             );

@@ -35,8 +35,16 @@ const MOST: usize = 240;
 
 impl Found {
     pub fn of(entry: &TalkEntry, sought: &str) -> Option<Found> {
+        let said;
         let (who, text) = match &entry.said {
-            Said::User { text, .. } => (t("Du").to_owned(), text),
+            Said::User { text, files, .. } => {
+                let names = files.iter().map(|file| file.name.as_str());
+                said = std::iter::once(text.as_str())
+                    .chain(names)
+                    .collect::<Vec<_>>()
+                    .join(" ");
+                (t("Du").to_owned(), &said)
+            }
             Said::Agent { text, agent, .. } => (agent.clone(), text),
             Said::Card(card) => match &card.ask {
                 CardAsk::Work { text, agent_name, .. } => (tf("Karte für {}", &[agent_name]), text),

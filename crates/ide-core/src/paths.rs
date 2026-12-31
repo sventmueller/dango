@@ -30,14 +30,6 @@ pub fn tools_dir() -> PathBuf {
     data_dir().join("tools")
 }
 
-/// Where the server's agents keep the subscriptions the user signed them in to; there once the first one is.
-pub fn sign_ins_dir() -> PathBuf {
-    data_dir().join(SIGN_INS)
-}
-
-/// The name of [`sign_ins_dir`] in the data folder.
-pub const SIGN_INS: &str = "limited-logins";
-
 /// What can be rebuilt, such as pasted images and downloaded tools' archives: `~/Library/Caches/<bundle id>`.
 pub fn cache_dir() -> PathBuf {
     identity().cache_dir(&home())

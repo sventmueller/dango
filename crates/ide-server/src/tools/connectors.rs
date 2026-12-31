@@ -154,20 +154,29 @@ fn carry_out(hub: &Hub, desk: &Desk, call: &Call, who: &Who) -> Result<Outcome, 
             Reason::from(denied)
         })
     };
+    let own = who.works_for.as_deref();
     match rights::ask(who.role, &wanted.used) {
         Ask::Refused(why) => return Err(why.into()),
         Ask::Never => {}
+        _ if own.is_some_and(|own| own.chose(&wanted) || own.may(desk, &wanted)) => {}
         Ask::Once(scope) if desk.allows(&wanted.need(scope.clone())) => {}
         Ask::Once(scope) => {
-            let words = words(who, &wanted, Some(&scope))?;
+            let words = words(who, &wanted, Lasts::Scope(&scope))?;
             if agree(words)? == Agreed::Always {
                 desk.allow(wanted.permit(scope))
                     .unwrap_or_else(|why| ide_core::diag::report("keeping what agents may do", why));
             }
         }
         Ask::EveryTime => {
-            let words = words(who, &wanted, None)?;
-            agree(words)?;
+            let automation =
+                (own.and_then(|own| own.automation.as_ref())).filter(|_| rights::lasts_in_automation(&wanted.used));
+            let lasts = automation.map_or(Lasts::Never, |one| Lasts::Automation(&one.name));
+            if agree(words(who, &wanted, lasts)?)? == Agreed::Always
+                && let Some(automation) = automation
+            {
+                desk.allow(wanted.permit_automation(automation))
+                    .unwrap_or_else(|why| ide_core::diag::report("keeping what an automation may do", why));
+            }
         }
     }
     call.go_on()?;
@@ -245,8 +254,17 @@ fn keep(folder: &Path, text: &str) -> std::io::Result<PathBuf> {
     Ok(file)
 }
 
-/// The question before `wanted` runs, with all that is sent; `scope` is what the user can allow for good.
-fn words(who: &Who, wanted: &Wanted, scope: Option<&Scope>) -> Result<Words, Reason> {
+/// What the user can allow for good.
+#[derive(Clone, Copy)]
+enum Lasts<'a> {
+    Never,
+    Scope(&'a Scope),
+    /// The action, for the automation of this name.
+    Automation(&'a str),
+}
+
+/// The question before `wanted` runs, with all that is sent.
+fn words(who: &Who, wanted: &Wanted, lasts: Lasts<'_>) -> Result<Words, Reason> {
     let sent = serde_json::to_string_pretty(&wanted.arguments).unwrap_or_default();
     let command = format!("{}\n{sent}", wanted.action.name);
     let long = command.chars().count();
@@ -265,26 +283,34 @@ fn words(who: &Who, wanted: &Wanted, scope: Option<&Scope>) -> Result<Words, Rea
             &[name, connection],
         ),
     };
-    let detail = match scope {
-        Some(Scope::Connection) => t(
+    let detail = match lasts {
+        Lasts::Scope(Scope::Connection) => t(
             "„Immer erlauben“ gilt in diesem Projekt für alles, was in dieser Verbindung nur liest, bis du es in den Einstellungen zurücknimmst.",
         )
         .to_owned(),
-        Some(Scope::Target(_)) => tf(
+        Lasts::Scope(Scope::Target(_)) => tf(
             "Der Text geht an {}. „Immer erlauben“ gilt in diesem Projekt für lesende Anfragen dorthin, bis du es in den Einstellungen zurücknimmst.",
             &[target],
         ),
-        None if wanted.used.class == Class::Read && wanted.used.context.private => tf(
+        Lasts::Automation(automation) => tf(
+            "Das geht an {}. „Immer erlauben“ gilt nur für die Automation „{}“ und für diese Aktion, dann aber mit jedem Inhalt und Empfänger, bis du die Automation änderst oder es in den Einstellungen zurücknimmst.",
+            &[target, automation],
+        ),
+        Lasts::Never if wanted.used.class == Class::Read && wanted.used.context.private => tf(
             "Der Text geht an {}. In diesem Thread stehen private Inhalte aus einem verbundenen Dienst, deshalb wirst du jedes Mal gefragt.",
             &[target],
         ),
-        None => tf("Das geht an {}. Du wirst jedes Mal gefragt.", &[target]),
+        Lasts::Never => tf("Das geht an {}. Du wirst jedes Mal gefragt.", &[target]),
     };
     Ok(Words {
         title,
         detail,
         command: Some(command),
-        always: scope.map(|_| connection.to_owned()),
+        always: match lasts {
+            Lasts::Never => None,
+            Lasts::Scope(_) => Some(connection.to_owned()),
+            Lasts::Automation(automation) => Some(automation.to_owned()),
+        },
     })
 }
 

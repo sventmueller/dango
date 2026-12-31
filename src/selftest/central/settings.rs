@@ -6,7 +6,6 @@ use ide_ui_settings::probe::{CENTRAL_TAB, page_view, select_page, window as sett
 use objc2::MainThreadMarker;
 use objc2::rc::Retained;
 use objc2_app_kit::NSView;
-use splat_i18n::{t, tf};
 
 use super::super::helpers::{on_screen, wait_until};
 use super::super::{check, finish, snapshot};
@@ -43,34 +42,19 @@ pub(super) fn run(of: Projects, c: Window) {
                 is_on() == Some(true) && names.iter().any(|name| name == "central-b"),
                 format!("{names:?}"),
             );
-            subscriptions(of, c);
+            operators(of, c);
         },
     );
 }
 
-/// Every coding agent can sign in to a subscription for the central workspace, once the server said so.
-fn subscriptions(of: Projects, c: Window) {
-    let offers = |agent: &str| {
-        let label = tf("{}: {}", &[agent, t("Anmelden …")]);
-        shown().is_some_and(|view| page::button(&view, &label).is_some())
-    };
-    let missing = move || {
-        let mut agents = vec!["Claude", "Codex", "OpenCode"];
-        agents.retain(|agent| !offers(agent));
-        agents
-    };
-    wait_until(
-        move || missing().is_empty(),
-        move |all| {
-            check(
-                "all agents can sign in to a subscription",
-                all,
-                format!("{:?}", missing()),
-            );
-            picture("central-settings");
-            quiet(of, c);
-        },
-    );
+/// Who answers in the central workspace, once the server said so.
+fn operators(of: Projects, c: Window) {
+    let named = || shown().is_some_and(|view| page::names_operator(&view));
+    wait_until(named, move |there| {
+        check("the page says who answers", there, "");
+        picture("central-settings");
+        quiet(of, c);
+    });
 }
 
 /// The quiet hours, which the server keeps and the app's own notices follow.

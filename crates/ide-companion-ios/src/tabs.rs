@@ -14,11 +14,13 @@ use splat_i18n::t;
 use crate::appearance::{guarded, ns};
 use crate::hub::{self, HubController};
 use crate::hub_model::Standing;
+use crate::hub_model::pages::Area;
 use crate::signals::{BECAME_ACTIVE, HUB_CHANGED, REFRESH_MACS};
 use crate::workspaces::WorkspacesController;
 use crate::{hub_link, later};
 
-/// What `-open` names the hub by; a slash after it opens the hub at its end.
+/// What `-open` names the hub by; after a slash come one of its pages, `entry/<id>` for an entry
+/// of its conversation, or `end` for the end of it.
 const HUB: &str = "hub";
 
 /// Until a page that just opened has its rows laid out.
@@ -163,9 +165,15 @@ impl TabsController {
             .map_or((path, None), |(first, rest)| (first, Some(rest)));
         if first == HUB && self.has_hub() {
             self.select_hub();
-            if let (Some(_), Some(parts)) = (rest, self.ivars().parts.get()) {
-                let page = parts.page.clone();
-                later::after(self.mtm(), LAID_OUT, move |_| page.scroll_to_end(false));
+            if let (Some(rest), Some(parts)) = (rest, self.ivars().parts.get()) {
+                let (page, rest) = (parts.page.clone(), rest.to_owned());
+                later::after(self.mtm(), LAID_OUT, move |_| match Area::named(&rest) {
+                    Some((area, id)) => page.show_area(area, id, false),
+                    None => match rest.strip_prefix("entry/").and_then(|id| id.parse().ok()) {
+                        Some(id) => page.seek(id),
+                        None => page.show_end(),
+                    },
+                });
             }
         } else if let Some(list) = self.workspaces() {
             if let Some(navigation) = list.navigationController() {

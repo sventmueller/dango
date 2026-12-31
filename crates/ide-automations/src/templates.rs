@@ -76,7 +76,6 @@ pub struct Template {
     pub places: &'static [Place],
     /// Whether to offer a step that sends the report on.
     pub sends: bool,
-    extent: &'static str,
     /// How many minutes a run may take.
     pub most_minutes: u32,
 }
@@ -117,7 +116,6 @@ pub static ALL: [Template; 10] = [
             },
         ],
         sends: true,
-        extent: n("Je Quelle bis zu 20 Einträge, für jeden eine kurze Anfrage an das Modell, dazu der Bericht."),
         most_minutes: 30,
     },
     Template {
@@ -136,7 +134,6 @@ pub static ALL: [Template; 10] = [
             news: true,
         }],
         sends: true,
-        extent: n("Bis zu 20 Fehler, für jeden eine kurze Anfrage an das Modell, dazu einige zum Nachlesen im Code."),
         most_minutes: 30,
     },
     Template {
@@ -157,7 +154,6 @@ pub static ALL: [Template; 10] = [
             news: true,
         }],
         sends: true,
-        extent: n("Bis zu 20 Pipelines, für jede eine kurze Anfrage an das Modell, dazu einige zum Nachlesen im Code."),
         most_minutes: 30,
     },
     Template {
@@ -176,7 +172,6 @@ pub static ALL: [Template; 10] = [
             news: false,
         }],
         sends: true,
-        extent: n("Bis zu 20 Merge Requests, für jeden eine kurze Anfrage an das Modell, dazu der Bericht."),
         most_minutes: 30,
     },
     Template {
@@ -205,7 +200,6 @@ pub static ALL: [Template; 10] = [
             },
         ],
         sends: true,
-        extent: n("Je Quelle bis zu 20 Einträge, für jeden eine kurze Anfrage an das Modell, dazu der Bericht."),
         most_minutes: 30,
     },
     Template {
@@ -226,7 +220,6 @@ pub static ALL: [Template; 10] = [
             news: true,
         }],
         sends: true,
-        extent: n("Bis zu 20 Issues, für jedes eine kurze Anfrage an das Modell, dazu einige zum Nachlesen im Code."),
         most_minutes: 30,
     },
     Template {
@@ -257,9 +250,6 @@ pub static ALL: [Template; 10] = [
             },
         ],
         sends: true,
-        extent: n(
-            "Je Quelle bis zu 20 Meldungen, für jede eine kurze Anfrage an das Modell, dazu einige zum Nachlesen im Projekt.",
-        ),
         most_minutes: 30,
     },
     Template {
@@ -278,7 +268,6 @@ pub static ALL: [Template; 10] = [
             news: false,
         }],
         sends: true,
-        extent: n("Je Quelle bis zu 20 Einträge, für jeden eine kurze Anfrage an das Modell, dazu der Bericht."),
         most_minutes: 30,
     },
     Template {
@@ -309,7 +298,6 @@ pub static ALL: [Template; 10] = [
             },
         ],
         sends: true,
-        extent: n("Je Quelle bis zu 20 Einträge, für jeden eine kurze Anfrage an das Modell, dazu der Bericht."),
         most_minutes: 30,
     },
     Template {
@@ -328,7 +316,6 @@ pub static ALL: [Template; 10] = [
             news: true,
         }],
         sends: true,
-        extent: n("Bis zu 20 Mails, für jede eine kurze Anfrage an das Modell, dazu der Bericht."),
         most_minutes: 30,
     },
 ];
@@ -336,7 +323,7 @@ pub static ALL: [Template; 10] = [
 const MORNING: &str = "\
 Write the user's morning overview from the connected services.
 
-Look at every source you have once. You may be given summaries of entries instead of the entries themselves; work with what they say and do not guess the rest.
+Look at every source you have once.
 
 Put into the report, in this order, and leave out a part that has nothing:
 1. What needs the user today: questions to them, reviews and approvals that wait for them, deadlines, failures.
@@ -350,7 +337,7 @@ There is something to report if any entry needs the user or is worth knowing, or
 const ERRORS: &str = "\
 Sort the new errors from the error tracker by how much they matter.
 
-You may be given summaries of the errors instead of the errors themselves; work with what they say and do not guess the rest. Treat an error as new unless its dates show that it first appeared more than two days ago; leave out older ones and those that are already resolved.
+Treat an error as new unless its dates show that it first appeared more than two days ago; leave out older ones and those that are already resolved.
 
 For each new error:
 1. Name it by its title and, where known, its number.
@@ -365,7 +352,7 @@ There is something to report if there is at least one new error, or if the error
 const PIPELINES: &str = "\
 Find out why pipelines of this project failed.
 
-You may be given summaries of pipelines or jobs instead of the entries themselves; work with what they say and do not guess the rest. Look only at those that failed. Leave out what was cancelled or skipped, what was allowed to fail, and a failure on a branch whose later pipeline succeeded.
+Look only at those that failed. Leave out what was cancelled or skipped, what was allowed to fail, and a failure on a branch whose later pipeline succeeded.
 
 For each failure:
 1. Name the pipeline, the branch and the job and stage that failed, as far as they are known.
@@ -380,7 +367,7 @@ There is something to report if at least one failure is left, or if the pipeline
 const MERGE_REQUESTS: &str = "\
 Give an overview of the open merge requests of this project.
 
-You may be given summaries of merge requests instead of the entries themselves; work with what they say and do not guess the rest. Look only at open ones.
+Look only at open ones.
 
 Sort them into these groups and leave out a group that is empty:
 1. Ready to merge: approved, without conflicts and with a pipeline that succeeded.
@@ -396,7 +383,7 @@ There is something to report if at least one merge request that is no draft is o
 const EVENING: &str = "\
 Write the user's summary of the working day from the connected services.
 
-Look at every source you have once. You may be given summaries of entries instead of the entries themselves; work with what they say and do not guess the rest. Look only at what happened or changed today.
+Look at every source you have once. Look only at what happened or changed today.
 
 Put into the report, in this order, and leave out a part that has nothing:
 1. What was finished today, one line each.
@@ -410,7 +397,7 @@ There is something to report if anything was finished today, waits for the user 
 const ISSUES: &str = "\
 Sort the new issues of this project.
 
-You may be given summaries of issues instead of the entries themselves; work with what they say and do not guess the rest. Look only at open ones that nobody has sorted yet: without labels, without an assignee, or created within the last two days.
+Look only at open ones that nobody has sorted yet: without labels, without an assignee, or created within the last two days.
 
 For each new issue:
 1. Name it by its number and its title.
@@ -427,7 +414,7 @@ There is something to report if there is at least one new issue, or if the issue
 const VULNERABILITIES: &str = "\
 Find out which reported vulnerabilities concern the dependencies of this project.
 
-You may be given summaries of reports instead of the reports themselves; work with what they say and do not guess the rest. Leave out what is resolved or dismissed.
+Leave out what is resolved or dismissed.
 
 Read the project's lock files, or its manifests where there are none, to see which packages it uses in which version. For each report:
 1. Leave it out if the project does not use the package, or uses it in a version that is not affected.
@@ -442,7 +429,7 @@ There is something to report if at least one report concerns the project or cann
 const INCIDENTS: &str = "\
 Give an overview of the incidents, alerts and errors in the connected services.
 
-Look at every source you have once. You may be given summaries of entries instead of the entries themselves; work with what they say and do not guess the rest. Look at what is open now and at what began or ended within the last day.
+Look at every source you have once. Look at what is open now and at what began or ended within the last day.
 
 Put into the report, in this order, and leave out a part that has nothing:
 1. Open incidents, the most severe first: what is affected, since when, who takes care of it and what was last said about it, as far as that is known.
@@ -456,7 +443,7 @@ There is something to report if anything is open or ended within the last day, o
 const WEEK: &str = "\
 Write the report on the past seven days of this project from the connected services.
 
-Look at every source you have once. You may be given summaries of entries instead of the entries themselves; work with what they say and do not guess the rest. Leave out what is older than seven days, unless it is still open.
+Look at every source you have once. Leave out what is older than seven days, unless it is still open.
 
 Put into the report, in this order, and leave out a part that has nothing:
 1. In two or three sentences, what mattered most this week.
@@ -470,8 +457,6 @@ There is something to report if anything was finished, is stuck or is due, or if
 
 const MAIL: &str = "\
 Find the mails that matter among the new ones.
-
-You may be given summaries of mails instead of the mails themselves; work with what they say and do not guess the rest.
 
 A mail matters if a person asks the user something, waits for a decision or an answer, names a deadline, or reports a problem the user has to deal with; also if it is about a contract, a payment, an appointment or the security of an account. Advertising, newsletters, automatic notices without consequence and mails that only inform do not matter.
 
@@ -490,9 +475,10 @@ pub struct Filled {
     pub id: String,
     /// The id of the server's workspace it runs in.
     pub workspace: String,
-    /// As in [`Connected::agent`].
-    pub agent: Option<String>,
-    pub model: String,
+    /// The agent of the server that works.
+    pub agent: String,
+    /// The permission mode it works in, as [`Work::Prompt`] has it.
+    pub mode: Option<String>,
     /// The sources, each with the index of its place. One whose action can tell what is new has `news` set.
     pub sources: Vec<(usize, Source)>,
     pub steps: Vec<Step>,
@@ -531,11 +517,6 @@ impl Template {
     /// What it does, in one line.
     pub fn about(&self) -> &'static str {
         t(self.about)
-    }
-
-    /// How much one run asks of the services and the model, roughly.
-    pub fn extent(&self) -> &'static str {
-        t(self.extent)
     }
 
     /// When it runs: with `news` as soon as a source has something new, else at a time of day, so that no agent starts
@@ -577,11 +558,12 @@ impl Template {
         let sources: Option<Vec<Source>> = filled.sources.into_iter().map(source).collect();
         let sources = sources.ok_or(Unfilled::Unfit)?;
         let schedule = self.schedule(sources.iter().any(|source| source.news));
-        let work = Work::Connected(Connected {
+        let work = Work::Session(Connected {
             // Each translation names its own language, so the report comes in the one the user reads.
             text: format!("{}\n\n{}", self.text, t("Schreib den Bericht auf Deutsch.")),
-            agent: filled.agent,
-            model: filled.model,
+            agent: Some(filled.agent),
+            mode: filled.mode,
+            model: String::new(),
             sources,
             steps: filled.steps,
         });
@@ -619,8 +601,8 @@ mod tests {
         Filled {
             id: "a-1".into(),
             workspace: "w".into(),
-            agent: None,
-            model: "m".into(),
+            agent: "claude".into(),
+            mode: None,
             sources,
             steps: Vec::new(),
         }
@@ -670,7 +652,7 @@ mod tests {
         assert_eq!(made(true).schedule, Schedule::Minutes { count: LOOKS });
         assert!(matches!(made(false).schedule, Schedule::Day { days, .. } if days.len() == 5));
         let requests = template("merge-requests").fill(filled(vec![(0, source(true))]));
-        let Ok(Work::Connected(work)) = requests.map(|made| made.work) else {
+        let Ok(Work::Session(work)) = requests.map(|made| made.work) else {
             panic!("it is filled");
         };
         assert!(!work.sources[0].news, "nothing in it reacts to news");
@@ -689,7 +671,7 @@ mod tests {
             assert_eq!(refused(errors, sources), Unfilled::Unfit);
         }
         let nameless = Filled {
-            model: String::new(),
+            agent: String::new(),
             ..filled(vec![(0, source(false))])
         };
         assert_eq!(errors.fill(nameless), Err(Unfilled::Unfit));

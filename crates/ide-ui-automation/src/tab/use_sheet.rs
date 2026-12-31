@@ -29,7 +29,7 @@ use super::AutomationTab;
 use super::services::state_symbol;
 use crate::arguments::{Argument, Shape, Typed, arguments, fixed, likely_text, texts};
 use crate::host::{Place, ServicesAnswer, host, unexpected};
-use crate::services::{Purpose, Use, action_title, beforehand_words, foreign_words, gaps_words, is_whole};
+use crate::services::{Purpose, Reading, Use, action_title, beforehand_words, foreign_words, gaps_words, is_whole};
 use control::{Control, control, start};
 
 /// The room above and below the arguments, which their scroll view would else cut the edges and focus rings of.
@@ -39,8 +39,7 @@ const HIGHEST: f64 = 260.0;
 /// What the automation around the use says about it.
 #[derive(Clone, Copy)]
 pub(super) struct Setting {
-    /// The sources are read before the run, so no agent adds what is open.
-    pub(super) beforehand: bool,
+    pub(super) reading: Reading,
     /// Another source starts the run already.
     pub(super) watched: bool,
     /// The place of a template it fills.
@@ -284,7 +283,7 @@ impl UseSheet {
     /// Whether nobody but the user says what the action is called with.
     fn is_whole(&self, action: &ActionView) -> bool {
         let ivars = self.ivars();
-        ivars.purpose == Purpose::Step || is_whole(action, ivars.setting.beforehand, self.news())
+        ivars.purpose == Purpose::Step || is_whole(action, ivars.setting.reading, self.news())
     }
 
     /// Shows the chosen action with a control for each argument.
@@ -323,7 +322,8 @@ impl UseSheet {
             .as_ref()
             .map(|action| {
                 let statement = listed.and_then(|listed| own::statement(&listed.kind, &action.name));
-                arguments(&action.schema, &used.arguments, statement)
+                let is_open = ivars.purpose.leaves_statements(ivars.setting.reading);
+                arguments(&action.schema, &used.arguments, statement.map(|name| (name, is_open)))
             })
             .unwrap_or_default();
         let wordings = action
@@ -487,7 +487,7 @@ fn about(purpose: Purpose, setting: Setting) -> &'static str {
         return place.action();
     }
     match purpose {
-        Purpose::Source if setting.beforehand => beforehand_words(),
+        Purpose::Source if setting.reading == Reading::Beforehand => beforehand_words(),
         Purpose::Source => {
             t("Was du hier festlegst, kann der Agent nicht ändern. Was du offen lässt, bestimmt er selbst.")
         }
@@ -521,7 +521,7 @@ impl Fields {
         frame::add_line(&grid, t("Verbindung"), &connection);
         let chosen = build::column(mtm, space::XXS, &[&action, &described]);
         frame::add_line(&grid, t("Aktion"), &chosen);
-        let warning = build::wrapping(mtm, foreign_words());
+        let warning = build::wrapping(mtm, foreign_words(ivars.setting.reading));
         warning.setPreferredMaxLayoutWidth(WIDTH - 36.0);
         let sign = state_symbol(mtm, "person.2.badge.gearshape", &paint::orange());
         let foreign = build::row(mtm, space::M, &[&sign, &warning]);
@@ -633,7 +633,7 @@ impl Fields {
                 argument.is_needed(whole),
             );
             frame::add_line(&grid, argument.title(), &view);
-            if argument.shape == Shape::Statement {
+            if matches!(argument.shape, Shape::Statement { .. }) {
                 let row = grid.rowAtIndex(grid.numberOfRows() - 1);
                 row.setRowAlignment(NSGridRowAlignment::None);
                 row.setYPlacement(NSGridCellPlacement::Top);

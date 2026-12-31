@@ -1,3 +1,5 @@
-- Uutta asetuksissa: Macin ohjaus. Kun otat sen käyttöön, agenttisi voivat katsoa muita Macin appeja ja käyttää niitä. Sinulta kysytään, ennen kuin agentti katsoo appia ja ennen kuin se muuttaa siinä jotain, ja voit pysäyttää sen milloin tahansa.
-- Keskus vastaa myös Claude- tai ChatGPT-tilauksellasi ilman API-avainta. Kirjaudu kerran asetusten kohdassa Keskus.
-- Korjattu: Keskus voi lukea kalenterisi ja muistutuksesi heti, vaikka sallisit sen Dangon ollessa käynnissä.
+- Keskus näyttää nyt automaatiosi oikealla: mikä on käynnissä, mikä epäonnistui, mitä on tulossa ja mikä on valmis, tilan ja ajanjakson mukaan suodatettuna. Napsautus avaa ajon lokin tai automaation asetukset.
+- Voit sanella Keskukselle ja liittää tiedostoja, kuten tekstejä, kuvia ja PDF-tiedostoja. iPhonessa Keskuksessa on nyt myös ääniohjaus, sen asetukset, käynnissä olevat ketjusi ja automaatiosi.
+- Automaation agentti toimii nyt kuin missä tahansa ketjussa: tavallisella kirjautumisellaan, työkaluillaan ja sinun liittimilläsi. Se kysyy, ennen kuin se muuttaa jotain liittimen kautta; useimmat toiminnot voit sallia pysyvästi vain kyseiselle automaatiolle.
+- Keskus käyttää agentin tavallista kirjautumista palvelimella. Edellisen version erillinen kirjautuminen on poistettu.
+- Korjattu: Keskus voi taas lukea kalenterisi ja muistutuksesi sen jälkeen, kun Dangon palvelin on käynnistänyt itsensä uudelleen.

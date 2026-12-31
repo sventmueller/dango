@@ -7,11 +7,21 @@ use objc2_app_kit::{NSAccessibility, NSButton, NSControl, NSLineBreakMode, NSTex
 use objc2_foundation::{NSPoint, NSRect, NSSize};
 
 use crate::memory::MemorySheet;
-use crate::{CentralPage, DraftView, HubView, OverviewView};
+use crate::{AutomationsView, CentralPage, DraftView, HubView, OverviewView};
 
-/// The overview `view` is.
+/// The list `view` is, or that of the automations.
 fn overview(view: &NSView) -> Option<&OverviewView> {
-    view.downcast_ref::<OverviewView>()
+    match view.downcast_ref::<AutomationsView>() {
+        Some(automations) => Some(automations.list()),
+        None => view.downcast_ref::<OverviewView>(),
+    }
+}
+
+/// Picks the filter at `filter` over the automations `view`.
+pub fn filter(view: &NSView, filter: usize) {
+    if let Some(automations) = view.downcast_ref::<AutomationsView>() {
+        automations.pick_filter(filter);
+    }
 }
 
 /// What the overview says row by row, a group's heading marked with "#"; what stands in its place without entries.
@@ -27,6 +37,26 @@ pub fn pick(view: &NSView, title: &str) -> bool {
 /// The title of the selected entry.
 pub fn picked(view: &NSView) -> Option<String> {
     overview(view)?.picked()
+}
+
+/// Clicks the first entry titled `title`; whether there is one.
+pub fn click(view: &NSView, title: &str) -> bool {
+    overview(view).is_some_and(|overview| overview.click_on(title))
+}
+
+/// Opens the conversation from the overview `view`, as Return on its first row does.
+pub fn open_talk(view: &NSView) -> bool {
+    overview(view).is_some_and(OverviewView::open_talk)
+}
+
+/// Whether the overview `view` marks the conversation as what shows.
+pub fn is_talk_picked(view: &NSView) -> bool {
+    overview(view).is_some_and(OverviewView::is_talk_picked)
+}
+
+/// Where the content of each row of the overview `view` begins, from the leading edge of its list.
+pub fn leading_edges(view: &NSView) -> Vec<f64> {
+    overview(view).map(OverviewView::leading_edges).unwrap_or_default()
 }
 
 /// Presses Return on the selected entry; whether something was selected.
@@ -58,6 +88,11 @@ fn page(view: &NSView) -> Option<Retained<CentralPage>> {
 /// The settings the page in `view` shows; none before the server answered.
 pub fn settings(view: &NSView) -> Option<CentralSettings> {
     page(view)?.shown()
+}
+
+/// Whether the page in `view` names an agent that answers.
+pub fn names_operator(view: &NSView) -> bool {
+    page(view).is_some_and(|page| page.names_operator())
 }
 
 /// Switches the central workspace on or off on the page in `view`; whether it shows the switch.
@@ -167,6 +202,16 @@ pub fn send(view: &NSView, text: &str) {
     }
 }
 
+/// Attaches the file at `path` in the message field in `view`; whether the button for that can be used.
+pub fn attach(view: &NSView, path: std::path::PathBuf) -> bool {
+    hub(view).is_some_and(|hub| hub.attach(path))
+}
+
+/// How many attachments wait in the message field in `view`.
+pub fn attached(view: &NSView) -> usize {
+    hub(view).map_or(0, HubView::attached)
+}
+
 /// Empties the message field in `view`; whether it shows its placeholder then.
 pub fn clear_message(view: &NSView) -> bool {
     hub(view).is_some_and(HubView::clear)
@@ -236,7 +281,7 @@ pub fn invites_message(view: &NSView) -> bool {
     shows_label(view, splat_i18n::t("Nachricht an die Zentrale"))
 }
 
-/// How far below the window's bars the first row of the overview `view` begins; negative where they cover it.
+/// How far below the window's bars the first row of the list `view` begins; negative where they cover it.
 pub fn room_above(view: &NSView) -> Option<f64> {
     let window = view.window()?;
     let first = overview(view)?.first_row()?;

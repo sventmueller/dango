@@ -505,6 +505,9 @@ pub struct PermitView {
     /// The one action it is for, by its name; none for every reading one, and for one that is gone or changed.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub action: Option<String>,
+    /// The name of the one automation it is for; none for every agent.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub automation: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

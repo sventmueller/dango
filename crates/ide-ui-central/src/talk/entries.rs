@@ -1,8 +1,9 @@
 //! The entries of the conversation as views, but for the cards the user decides on, which `card` draws.
 
 use ide_central::model::card::TaskFace;
+use ide_central::model::draft::size;
 use ide_central::model::talk::{Remark, remark};
-use ide_central::wire::{ProjectRef, Said, SettingsPage, TalkEntry, Task};
+use ide_central::wire::{DraftAttachment, ProjectRef, Said, SettingsPage, TalkEntry, Task};
 use ide_ui_agent_cards::text::CardText;
 use ide_ui_agent_kit::markdown::{self, Tone};
 use ide_ui_agent_kit::{State, format, style, ui};
@@ -14,7 +15,7 @@ use objc2::{MainThreadMarker, sel};
 use objc2_app_kit::{NSAccessibility, NSFont, NSTextAlignment, NSView};
 use splat_i18n::{t, tf};
 
-use super::{HubView, parts};
+use super::{HubView, items, parts};
 
 /// What an entry is drawn with.
 pub(super) struct Ctx<'a> {
@@ -49,7 +50,9 @@ fn tag(entry: &TalkEntry) -> isize {
 /// The view of `entry`; none for one that says nothing yet and for a card.
 pub(super) fn draw(ctx: &Ctx<'_>, entry: &TalkEntry) -> Option<Drawn> {
     let drawn: Drawn = match &entry.said {
-        Said::User { text, project, .. } => user(ctx, text, project.as_ref()).into(),
+        Said::User {
+            text, project, files, ..
+        } => user(ctx, entry.id, (text, files), project.as_ref()).into(),
         Said::Agent { text, .. } if text.is_empty() => return None,
         Said::Agent { text, agent, writes } => answer(ctx, text, agent, *writes),
         Said::Task(task) => self::task(ctx, tag(entry), task).into(),
@@ -69,14 +72,36 @@ pub(super) fn draw(ctx: &Ctx<'_>, entry: &TalkEntry) -> Option<Drawn> {
     Some(drawn)
 }
 
-fn user(ctx: &Ctx<'_>, text: &str, project: Option<&ProjectRef>) -> Retained<NSView> {
-    let bubble = parts::bubble(ctx.mtm, text);
-    ui::group(&bubble, &tf("Du: {}", &[text]));
-    let Some(project) = project else { return bubble };
-    let words = tf("Für {}", &[&project.name]);
-    let label = ui::label(ctx.mtm, &words, &style::chat_small(), &paint::text_muted());
-    label.setAlignment(NSTextAlignment::Right);
-    Retained::into_super(ui::column(ctx.mtm, 3.0, &[&bubble, &label]))
+/// What the user said, what they attached below it and the project they picked, each at the trailing edge.
+fn user(
+    ctx: &Ctx<'_>,
+    entry: u64,
+    (text, files): (&str, &[DraftAttachment]),
+    project: Option<&ProjectRef>,
+) -> Retained<NSView> {
+    let mut parts: Vec<Retained<NSView>> = Vec::new();
+    // A message of files alone has no words.
+    if !text.is_empty() {
+        let bubble = parts::bubble(ctx.mtm, text);
+        ui::group(&bubble, &tf("Du: {}", &[text]));
+        parts.push(bubble);
+    }
+    for (place, file) in files.iter().enumerate() {
+        let action: (&AnyObject, _) = (ctx.target, sel!(ideHubFile:));
+        let named = (file.name.as_str(), size(file.size));
+        parts.push(parts::file(ctx.mtm, named, action, items::file_tag(entry, place)));
+    }
+    if let Some(project) = project {
+        let words = tf("Für {}", &[&project.name]);
+        let label = ui::label(ctx.mtm, &words, &style::chat_small(), &paint::text_muted());
+        label.setAlignment(NSTextAlignment::Right);
+        parts.push(up(label));
+    }
+    let views: Vec<&NSView> = parts.iter().map(|part| &**part).collect();
+    match views.as_slice() {
+        [_] => parts.remove(0),
+        _ => Retained::into_super(ui::column(ctx.mtm, 3.0, &views)),
+    }
 }
 
 fn answer(ctx: &Ctx<'_>, text: &str, agent: &str, writes: bool) -> Drawn {
@@ -187,6 +212,7 @@ fn noted(ctx: &Ctx<'_>, tag: isize, said: &Said, remark: &Remark) -> Retained<NS
         let title = match page {
             SettingsPage::MacSources => Some(t("Quellen des Macs einstellen …")),
             SettingsPage::Connectors => Some(t("Dienste einstellen …")),
+            SettingsPage::Central => Some(t("Zentrale einstellen …")),
             SettingsPage::Unknown => None,
         };
         ways.extend(title.map(|title| ui::link(mtm, title, ctx.target, sel!(ideHubBarred:), tag)));

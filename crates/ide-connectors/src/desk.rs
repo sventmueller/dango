@@ -255,7 +255,10 @@ impl Desk {
         let permits = permits.of(id).map(|permit| PermitView {
             role: permit.role,
             project: permit.project.clone(),
-            action: (permit.server.is_some()).then(|| named(permit)).flatten(),
+            action: (permit.server.is_some() || permit.automation.is_some())
+                .then(|| named(permit))
+                .flatten(),
+            automation: permit.automation.as_ref().map(|one| one.name.clone()),
             server: permit.server.as_ref().map(|id| PermitServer {
                 id: id.clone(),
                 name: String::new(),
@@ -409,6 +412,14 @@ impl Desk {
 
     pub fn allows(&self, permit: &Permit) -> bool {
         self.permits().is_ok_and(|permits| permits.allow(permit))
+    }
+
+    /// Takes back what the automation `id` may do without a question, but for what it was allowed as it is with `mark`.
+    pub fn forget_automation(&self, id: &str, mark: Option<&str>) -> Result<(), Why> {
+        if !self.permits()?.has_automation(id) {
+            return Ok(());
+        }
+        self.change_permits(|permits| permits.take_from_automation(id, mark))
     }
 
     pub fn allow(&self, permit: Permit) -> Result<(), Why> {

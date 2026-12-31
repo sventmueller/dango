@@ -5,24 +5,25 @@ use std::fmt;
 use std::sync::Arc;
 
 use ide_automations::wire::{AutomationList, Call};
-use ide_automations::{Automation, Ending, Marks, Work};
+use ide_automations::{Automation, Ending, Marks, Run, Work};
 use ide_core::LockRepairing;
 use ide_secrets::SecretError;
 use ide_wire::{Refusal, refusal};
 use splat_i18n::{t, tf};
 
-use super::{By, place_of};
+use super::{By, place_of, prompt};
 use crate::automation_book::{Agreements, RunId, now};
+use crate::automation_rights::{Own, automated};
 use crate::hub::Hub;
 use crate::limited::agents::Agent;
-use crate::limited::{news, run as task};
+use crate::limited::{news, run as task, session};
 use crate::tabs::place::Place;
 
 /// The account of what the user agreed to, which stands among the secrets so that no other program changes it.
 const AGREED: &str = "automation-agreements";
 
-fn is_limited(automation: &Automation) -> bool {
-    matches!(automation.work, Work::Connected(_))
+fn has_services(automation: &Automation) -> bool {
+    automation.work.services().is_some()
 }
 
 /// Takes up what the user agreed to before this server started, once its secrets can be read.
@@ -111,11 +112,11 @@ pub(super) fn keep(hub: &Hub) {
 pub(super) fn show(hub: &Hub, listed: &mut AutomationList, by: By) {
     let By::Client { proven, .. } = by else { return };
     if !proven {
-        listed.automations.retain(|one| !is_limited(&one.automation));
+        listed.automations.retain(|one| !has_services(&one.automation));
         return;
     }
     for one in &mut listed.automations {
-        if one.waits && is_limited(&one.automation) {
+        if one.waits && has_services(&one.automation) {
             let place = place_of(hub, &one.automation).map_err(|why| task::Failed::from(why.0));
             let stands = place.and_then(|place| task::mark(hub, &one.automation, &place.folder, false));
             // Agreeing tells the user why it cannot be.
@@ -132,13 +133,13 @@ pub(super) fn may(hub: &Hub, call: &Call, by: By) -> Result<(), Refusal> {
         let why = t("Erinnerungen und Berichte für dich setzt du in der Zentrale.");
         return Err(Refusal::coded(refusal::FAILED, why));
     }
-    let kept = |id: &str| hub.automations().state().book.get(id).is_some_and(is_limited);
+    let kept = |id: &str| hub.automations().state().book.get(id).is_some_and(has_services);
     let has_any = || {
         let listed = hub.automations().state().book.listed(0);
-        listed.automations.iter().any(|one| is_limited(&one.automation))
+        listed.automations.iter().any(|one| has_services(&one.automation))
     };
     let is_about = match call {
-        Call::Set { automation } => is_limited(automation) || kept(&automation.id),
+        Call::Set { automation } => has_services(automation) || kept(&automation.id),
         Call::Agree { .. } => true,
         Call::Remove { id }
         | Call::Switch { id, .. }
@@ -157,7 +158,7 @@ pub(super) fn may(hub: &Hub, call: &Call, by: By) -> Result<(), Refusal> {
         return Err("only the user's own app reaches automations with connected services".into());
     }
     let touches = match call {
-        Call::Set { automation } => is_limited(automation) || kept(&automation.id),
+        Call::Set { automation } => has_services(automation) || kept(&automation.id),
         Call::Switch { id, on: true } | Call::Run { id, .. } => kept(id),
         _ => false,
     };
@@ -171,7 +172,7 @@ pub(super) fn may(hub: &Hub, call: &Call, by: By) -> Result<(), Refusal> {
 
 /// Keeps that the user agreed to `automation`, which their app just set or showed them as it was when `seen` was its mark.
 pub(super) fn agree(hub: &Hub, automation: &Automation, seen: Option<&str>) -> Result<(), Refusal> {
-    if !is_limited(automation) {
+    if !has_services(automation) {
         return Ok(());
     }
     // As the book keeps it.
@@ -232,7 +233,13 @@ pub(super) enum How {
     Trial,
 }
 
-pub(super) fn run(hub: &Hub, run: &RunId, (place, automation): (&Place, &Automation), how: How) {
+/// Carries out the run of `automation` after the run `before`.
+pub(super) fn run(
+    hub: &Arc<Hub>,
+    run: &RunId,
+    (place, automation): (&Place, &Automation),
+    (how, before): (How, Option<Run>),
+) {
     let automations = hub.automations();
     let task = match task_of(hub, (place, automation), run.started) {
         Ok(task) => task::Task {
@@ -246,22 +253,66 @@ pub(super) fn run(hub: &Hub, run: &RunId, (place, automation): (&Place, &Automat
         How::Asked => news::look(hub, &automation.id, &task).map(drop),
         How::Found | How::Trial => Ok(()),
     };
-    let ending = looked.map_or_else(task::Failed::ending, |()| task::run(hub, run, &task));
+    let is_session = session::is_one(automation);
+    let went = looked.map(|()| (!is_session).then(|| task::run(hub, run, &task)));
     {
         let mut state = automations.state();
         if let Some(at) = state.scripts.iter().position(|name| *name == automation.name) {
             state.scripts.swap_remove(at);
         }
     }
-    super::end(hub, run, ending);
+    match went {
+        Ok(Some(ending)) => super::end(hub, run, ending),
+        Ok(None) => hand_over(hub, run, (place, automation, task), before),
+        Err(why) => super::end(hub, run, why.ending()),
+    }
+}
+
+/// Has the agent of `automation` do `task` in a session of its own.
+fn hand_over(
+    hub: &Arc<Hub>,
+    run: &RunId,
+    (place, automation, task): (&Place, &Automation, task::Task),
+    before: Option<Run>,
+) {
+    let own = Own::of(automation, &task.chosen, task.trial);
+    let (agent, mode, until) = (task.work.agent.clone(), task.work.mode.clone(), task.until);
+    let begun = match session::begin(hub, run, task) {
+        Ok(Some(begun)) => begun,
+        Ok(None) => return super::end(hub, run, Ending::done(t("Nichts Neues."))),
+        Err(why) => return super::end(hub, run, why.ending()),
+    };
+    let (served, id, after) = (Arc::downgrade(hub), run.clone(), begun.after);
+    let after = move |said: &str, whose| match served.upgrade() {
+        Some(hub) => session::end(&hub, &id, &after, (said, whose)),
+        None => Ending::failed("the server ends"),
+    };
+    let asked = prompt::Asked {
+        name: automation.name.clone(),
+        agent: agent.unwrap_or_default(),
+        mode,
+        prompt: begun.prompt,
+        holds: begun.marks,
+        own,
+        until,
+        after: Some(Arc::new(after)),
+    };
+    prompt::run(hub, run, (place, asked), before);
+}
+
+/// Forgets what the user allowed the automation `id` for good, but for what holds for `kept` as it is now.
+pub(super) fn forget_permits(hub: &Hub, id: &str, kept: Option<&Automation>) {
+    let Some(desk) = hub.connectors().desk() else { return };
+    let mark = kept.and_then(automated).map(|automation| automation.mark);
+    if let Err(why) = desk.forget_automation(id, mark.as_deref()) {
+        ide_core::diag::report("taking back what an automation may do", why);
+    }
 }
 
 /// What `automation` does from `started` on, if the user agreed to it as all of it is now.
 fn task_of(hub: &Hub, (place, automation): (&Place, &Automation), started: u64) -> Result<task::Task, task::Failed> {
     let stands = agreed(hub, place, automation)?;
-    let Work::Connected(work) = &automation.work else {
-        return Err("this automation uses no services".into());
-    };
+    let work = automation.work.services().ok_or("this automation uses no services")?;
     Ok(task::Task {
         name: automation.name.clone(),
         work: work.clone(),
@@ -331,25 +382,24 @@ fn look(hub: &Arc<Hub>, automation: &Automation) {
             return;
         }
         let started = now();
-        let Some((automation, _)) = state.book.begin(id, started) else {
+        let Some((automation, before)) = state.book.begin(id, started) else {
             return;
         };
         let run = RunId {
             automation: id.clone(),
             started,
         };
-        (run, automation, found)
+        (run, (automation, before), found)
     };
-    let (begun, automation, found) = began;
-    let (hub, work) = (Arc::clone(hub), move |hub: &Hub| match found {
+    let (begun, (automation, before), found) = began;
+    match found {
         // The trust in the project may have ended while the source was asked.
         Ok(_) => match place_of(hub, &automation) {
-            Ok(place) => run(hub, &begun, (&place, &automation), How::Found),
+            Ok(place) => run(hub, &begun, (&place, &automation), (How::Found, before)),
             Err(why) => super::end(hub, &begun, Ending::skipped(why.0)),
         },
         Err(ending) => super::end(hub, &begun, ending),
-    });
-    work(&hub);
+    }
 }
 
 /// Finds out on a thread of its own what the source of `automation` has already, which starts no run.

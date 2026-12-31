@@ -8,6 +8,12 @@ impl CentralPage {
         self.settings(CentralSettings::clone)
     }
 
+    /// Whether the page names an agent that answers.
+    pub(crate) fn names_operator(&self) -> bool {
+        let offered = self.ivars().shown.borrow().offered();
+        offered.is_some_and(|offered| offered.picked.is_some())
+    }
+
     /// Switches the central workspace on or off, as its switch does.
     pub(crate) fn turn(&self, on: bool) {
         self.edit(Edit::Switch(on));

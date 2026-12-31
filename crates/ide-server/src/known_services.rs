@@ -2,28 +2,15 @@
 
 use std::path::Path;
 
-use ide_core::LockRepairing;
-use ide_thread::ThreadId;
-
 use crate::tabs::Tabs;
-use crate::tool_book::{Connectors, ToolServer};
+use crate::tool_book::Connectors;
 
 /// How many connections an agent is told of, and how long a name of the user's may be there.
 const NAMED: usize = 40;
 const NAME: usize = 60;
 
-/// What the agent of `thread` is told, which is about to start in `folder`; nothing where an automation starts it.
-pub(crate) fn to_thread(
-    book: &ToolServer,
-    connectors: &Connectors,
-    tabs: &Tabs,
-    (thread, folder): (&ThreadId, &Path),
-) -> Option<String> {
-    let mut unattended = book.unattended.lock_or_reset("the threads of automations");
-    if unattended.remove(thread.as_str()) {
-        return None;
-    }
-    drop(unattended);
+/// What an agent is told that is about to start in `folder`.
+pub(crate) fn to_thread(connectors: &Connectors, tabs: &Tabs, folder: &Path) -> Option<String> {
     let desk = connectors.desk().filter(|desk| !desk.is_empty())?;
     let real = |folder: &Path| folder.canonicalize().unwrap_or_else(|_| folder.to_path_buf());
     let folder = real(folder);

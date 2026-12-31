@@ -9,6 +9,7 @@ use ide_companion::{Action, Change, CiEnd, Detail, Status, Want};
 use objc2::rc::{Retained, Weak};
 use objc2::runtime::{AnyObject, Bool, NSObjectProtocol, ProtocolObject};
 use objc2::{AnyThread, MainThreadMarker, MainThreadOnly, Message, msg_send, sel};
+use objc2_core_foundation::CGPoint;
 use objc2_foundation::{
     NSArray, NSAttributedString, NSByteCountFormatter, NSByteCountFormatterCountStyle, NSDate, NSDictionary,
     NSMutableAttributedString, NSRelativeDateTimeFormatter, NSString,
@@ -17,7 +18,8 @@ use objc2_ui_kit::{
     UIAction, UIAlertAction, UIAlertActionStyle, UIAlertController, UIAlertControllerStyle, UIBarButtonItem,
     UIBarButtonItemStyle, UIColor, UIContentUnavailableConfiguration, UIContextMenuConfiguration, UIContextualAction,
     UIContextualActionStyle, UIControlEvents, UIImage, UIMenu, UIMenuElement, UIMenuElementAttributes,
-    UINavigationItem, UIRefreshControl, UIScrollView, UISwipeActionsConfiguration, UIView, UIViewController,
+    UINavigationItem, UIRefreshControl, UIScrollView, UISwipeActionsConfiguration, UITableView, UIView,
+    UIViewController,
 };
 use splat_i18n::t;
 
@@ -402,5 +404,20 @@ pub(crate) fn split_path(path: &str) -> (&str, &str) {
     match path.rsplit_once('/') {
         Some((folder, name)) => (name, folder),
         None => (path, ""),
+    }
+}
+
+/// Moves `table` to its true end: scrolling to the last row goes by estimated heights of rows not laid out yet, which
+/// fall short once those rows get their real heights.
+pub(crate) fn settle_at_end(table: &UITableView) {
+    for _ in 0..3 {
+        table.layoutIfNeeded();
+        let inset = table.adjustedContentInset();
+        let end = (table.contentSize().height + inset.bottom - table.bounds().size.height).max(-inset.top);
+        let offset = table.contentOffset();
+        if (offset.y - end).abs() < 0.5 {
+            return;
+        }
+        table.setContentOffset_animated(CGPoint { x: offset.x, y: end }, false);
     }
 }

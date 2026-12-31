@@ -39,7 +39,7 @@ pub(crate) fn tree_listed(root: &Path, listings: &[Listing]) {
 /// Hides the symbol of `panel` in every window's activity bar, or shows it again, and remembers that; the last symbol
 /// that shows stays.
 pub(crate) fn toggle_activity_symbol(cx: &AppContext, panel: Panel) {
-    if panel == Panel::Problems {
+    if !activity_bar::choosable().any(|own| own == panel) {
         return;
     }
     let mut hidden = activity_bar::hidden();

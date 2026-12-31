@@ -20,7 +20,7 @@ use crate::limited::exit::tunnel::Tunnel;
 use crate::limited::exit::{Allowance, Door, Exit, Fault, Only, Spent};
 use crate::limited::inside::{self, Finding};
 use crate::limited::leftovers;
-use crate::limited::logins::{self, Login};
+use crate::limited::logins::{self, Login, Talk};
 use crate::limited::reader::plain;
 use crate::limited::toolbox::{self, ToolDoor};
 use crate::tool_proofs::random;
@@ -44,7 +44,7 @@ const INNER_PORT: u16 = 47_931;
 /// The one way out of a session.
 enum Way {
     Model(Exit),
-    /// To the vendor of a subscription, which the agent holds itself.
+    /// To the vendor, whom the agent asks with its normal sign-in.
     Vendor(Tunnel, Login),
 }
 
@@ -113,6 +113,8 @@ pub(super) struct Session<'a> {
     exit: Way,
     /// Before the folder as well, for the same reason.
     _tools: Option<ToolDoor>,
+    /// What the agent writes into a database of the user's, gone with the session.
+    _talk: Option<Talk>,
     folder: PrivateDir,
     hull: Hull,
     /// The port of the exit as the agent sees it, and its secret.
@@ -129,6 +131,20 @@ pub(super) struct Session<'a> {
 
 fn setup(error: impl std::fmt::Display) -> NotDone {
     NotDone::Setup(error.to_string())
+}
+
+/// `hull` with what the agent may use beside its own folders.
+fn opened(hull: Hull, project: &PathBuf, works: Option<&Works>, login: Option<&Login>) -> Hull {
+    let own = std::slice::from_ref(project);
+    let hull = match works {
+        Some(works) if !works.bare => hull.writes(own).writes(&works.writes),
+        Some(works) => hull.reads(own).writes(&works.writes),
+        None => hull.reads(own),
+    };
+    match login {
+        Some(login) => login.opened(hull),
+        None => hull,
+    }
 }
 
 impl<'a> Session<'a> {
@@ -161,9 +177,14 @@ impl<'a> Session<'a> {
         let at = (secret.clone(), socket.as_deref());
         let (exit, model) = Way::open(task.agent, task.sign_in, (only, task.allowance), at)?;
         let login = match &exit {
-            Way::Vendor(_, login) => Some(login.folder().canonicalize().map_err(setup)?),
+            Way::Vendor(_, login) => Some(login),
             Way::Model(_) => None,
         };
+        let talk = login
+            .map(|login| login.talk(&program))
+            .transpose()
+            .map_err(setup)?
+            .flatten();
         let port = port_of(exit.door());
         let password = random().map_err(setup)?;
         let serves = task.agent == Agent::OpenCode && joiner.is_none();
@@ -182,7 +203,8 @@ impl<'a> Session<'a> {
             project: &project,
             prompt: (!bare).then_some(task.prompt),
             model: model.as_deref(),
-            login: login.as_deref(),
+            login,
+            talk: talk.as_ref().map(|talk| talk.id.as_str()),
             port,
             secret: &secret,
             own: own.map(|port| (port, password.as_str())),
@@ -195,24 +217,15 @@ impl<'a> Session<'a> {
         let launch = launch::prepare(task.agent, &place).map_err(setup)?;
         let mut parts = launch::parts(&program).map_err(setup)?;
         parts.extend(joiner.clone());
+        parts.extend(task.works.iter().flat_map(|works| works.reads.iter().cloned()));
         let ports: Vec<u16> = [port].into_iter().chain(own).collect();
-        let own = std::slice::from_ref(&project);
-        let hull = match &task.works {
-            None => Hull::new(&parts, &home, &temp).reads(own),
-            Some(works) => {
-                parts.extend(works.reads.iter().cloned());
-                let hull = Hull::new(&parts, &home, &temp);
-                let hull = if bare { hull.reads(own) } else { hull.writes(own) };
-                let hull = hull.writes(&works.writes);
-                if door.is_some() {
-                    hull.sockets(std::slice::from_ref(&tools))
-                } else {
-                    hull
-                }
-            }
+        let hull = Hull::new(&parts, &home, &temp);
+        let hull = opened(hull, &project, task.works.as_ref(), login);
+        let hull = match &door {
+            Some(_) => hull.sockets(std::slice::from_ref(&tools)),
+            None => hull,
         };
         let hull = hull
-            .writes(login.as_slice())
             .hides(&task.hides)
             .fixed(&launch.fixed)
             .sockets(socket.as_slice())
@@ -234,6 +247,7 @@ impl<'a> Session<'a> {
             talk: bare.then(|| task.prompt.as_bytes().to_vec()),
             owner,
             _tools: door,
+            _talk: talk,
         })
     }
 

@@ -12,6 +12,7 @@ fn user(text: &str, spoken: bool) -> Said {
         text: text.into(),
         project: None,
         spoken,
+        files: Vec::new(),
     }
 }
 
@@ -41,6 +42,7 @@ fn work(text: &str, marks: Marks) -> Card {
             title: String::new(),
             way: Way::Start,
             text: text.into(),
+            files: Vec::new(),
         },
         marks,
         note: String::new(),

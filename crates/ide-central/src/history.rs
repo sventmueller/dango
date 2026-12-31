@@ -9,8 +9,10 @@ use ring::digest::{SHA256, digest};
 use serde::{Deserialize, Serialize};
 use splat_i18n::t;
 
-use crate::seal::Vault;
-use crate::wire::{CardState, Entries, ExportedFile, Marks, ProjectRef, Said, Spent, TalkEntry, TaskState};
+use crate::seal::{Vault, random};
+use crate::wire::{
+    CardState, DraftAttachment, Entries, ExportedFile, Marks, ProjectRef, Said, Spent, TalkEntry, TaskState, WorkFile,
+};
 
 /// How many entries a part may have; an entry's id tells its part.
 const SPAN: u64 = 1_000_000;
@@ -73,6 +75,33 @@ pub(crate) fn is_part(name: &str) -> bool {
     number(name).is_some_and(|number| self::name(number) == name)
 }
 
+/// What the name of a file the user attached begins with.
+const ATTACHED: &str = "said-";
+
+fn attached(number: u64) -> String {
+    format!("{ATTACHED}{number:08}-")
+}
+
+/// Whether `name` is that of a file the user attached.
+pub(crate) fn is_attached(name: &str) -> bool {
+    let parts = name.strip_prefix(ATTACHED).and_then(|rest| rest.split_once('-'));
+    parts.is_some_and(|(number, id)| {
+        let is_id = (1..=64).contains(&id.len()) && id.bytes().all(|c| c.is_ascii_alphanumeric());
+        is_id && number.parse().is_ok_and(|number| attached(number) + id == name)
+    })
+}
+
+/// How the agent names the file `id` of `entry`, wherever in the conversation that stands.
+pub fn handle(entry: u64, id: &str) -> String {
+    format!("{entry}-{id}")
+}
+
+/// The entry and the id of the file `handle` names.
+pub fn of_handle(handle: &str) -> Option<(u64, &str)> {
+    let (entry, id) = handle.trim().split_once('-')?;
+    Some((entry.parse().ok()?, id))
+}
+
 /// What the part `name` with `content` keeps, as it goes to another server: nothing in it changes any more.
 pub(crate) fn carried(name: &str, content: &[u8]) -> serde_json::Result<Vec<u8>> {
     let mut part: Part = serde_json::from_slice(content)?;
@@ -103,6 +132,7 @@ pub struct Input {
     pub text: String,
     pub project: Option<ProjectRef>,
     pub spoken: bool,
+    pub files: Vec<WorkFile>,
 }
 
 pub struct History {
@@ -339,6 +369,77 @@ impl History {
         added.map(Some)
     }
 
+    /// [`History::say`] with `files`, each by its name and content, which are sealed before the entry that names them.
+    pub fn say_with(
+        &mut self,
+        once: &str,
+        mut input: Said,
+        files: Vec<(String, Vec<u8>)>,
+        now: u64,
+    ) -> io::Result<Option<u64>> {
+        let call = Known::new(once, now);
+        if self.now.known.iter().any(|known| known.0 == call.0) {
+            return Ok(None);
+        }
+        let mut sealed = Vec::new();
+        let said = self.seal(files, &mut sealed).and_then(|named| {
+            if let Said::User { files, .. } = &mut input {
+                *files = named;
+            }
+            self.say(once, input, now)
+        });
+        if said.is_err() {
+            for name in sealed {
+                if let Err(error) = self.vault.remove(&name) {
+                    ide_core::diag::report("dropping a file of a message that was not kept", error);
+                }
+            }
+        }
+        said
+    }
+
+    /// Seals `files` beside the running part; `sealed` gets the name of each once it may be there.
+    fn seal(&self, files: Vec<(String, Vec<u8>)>, sealed: &mut Vec<String>) -> io::Result<Vec<DraftAttachment>> {
+        let mut named = Vec::new();
+        for (name, content) in files {
+            let id = random::<8>()?;
+            let size = u64::try_from(content.len()).unwrap_or(u64::MAX);
+            let kept = attached(self.now.number) + &id;
+            sealed.push(kept.clone());
+            self.vault.write_bytes(&kept, content)?;
+            named.push(DraftAttachment { id, name, size });
+        }
+        Ok(named)
+    }
+
+    /// The file `id` the user attached to what they said in `entry`, with its content; none where either is gone.
+    pub fn file(&self, entry: u64, id: &str) -> io::Result<Option<(DraftAttachment, Vec<u8>)>> {
+        let Some(TalkEntry {
+            said: Said::User { files, .. },
+            ..
+        }) = self.get(entry)?
+        else {
+            return Ok(None);
+        };
+        let Some(file) = files.into_iter().find(|file| file.id == id) else {
+            return Ok(None);
+        };
+        let content = self.vault.read_bytes(&(attached(entry / SPAN) + id))?;
+        Ok(content.map(|content| (file, content)))
+    }
+
+    /// Removes what the user attached in the part `number`, before that goes itself, so that an error leaves nothing
+    /// nobody would remove.
+    fn drop_files(&self, number: u64) -> io::Result<()> {
+        let of_part = attached(number);
+        for name in self.vault.names()? {
+            if name.starts_with(&of_part) {
+                self.vault.remove(&name)?;
+            }
+        }
+        Ok(())
+    }
+
     /// Changes the entry `id` where it still is one; whether that made a difference.
     pub fn change(&mut self, id: u64, change: impl FnOnce(&mut Said)) -> io::Result<bool> {
         let Some(entry) = self.get(id)? else {
@@ -391,11 +492,19 @@ impl History {
     pub fn last_input(&self) -> Option<Input> {
         let all = self.now.carried.iter().chain(&self.now.entries);
         all.rev().find_map(|entry| match &entry.said {
-            Said::User { text, project, spoken } => Some(Input {
+            Said::User {
+                text,
+                project,
+                spoken,
+                files,
+            } => Some(Input {
                 id: entry.id,
                 text: text.clone(),
                 project: project.clone(),
                 spoken: *spoken,
+                files: (files.iter().cloned())
+                    .map(|file| WorkFile { entry: entry.id, file })
+                    .collect(),
             }),
             _ => None,
         })
@@ -520,7 +629,7 @@ impl History {
         self.floor = self.revision;
         let mut done = Ok(());
         for number in gone {
-            match self.vault.remove(&name(number)) {
+            match self.drop_files(number).and_then(|()| self.vault.remove(&name(number))) {
                 Ok(()) => drop(self.parts.remove(&number)),
                 Err(error) => done = done.and(Err(error)),
             }
@@ -540,6 +649,7 @@ impl History {
             if last.is_some_and(|last| last >= oldest) {
                 break;
             }
+            self.drop_files(number)?;
             self.vault.remove(&name(number))?;
             self.parts.remove(&number);
             self.touched.retain(|id| id / SPAN != number);
@@ -557,10 +667,33 @@ impl History {
         };
         let file = self.part(number)?.map(|part| ExportedFile {
             name: format!("{}-{number}.md", date(part.began)),
-            text: crate::prompt::markdown(&part.entries),
+            text: markdown(&part.entries),
         });
         Ok((file, rest.next()))
     }
+}
+
+/// `entries` as a document for the user.
+fn markdown(entries: &[TalkEntry]) -> String {
+    let told = entries.iter().filter_map(|entry| match &entry.said {
+        Said::User { text, files, .. } => {
+            let names = files.iter().map(|file| format!("*{}*", file.name));
+            let parts = Some(text.clone())
+                .filter(|text| !text.is_empty())
+                .into_iter()
+                .chain(names);
+            Some(format!("**›** {}", parts.collect::<Vec<_>>().join("\n\n")))
+        }
+        Said::Agent { text, agent, .. } if !text.is_empty() => Some(format!("**{agent}:** {text}")),
+        Said::Task(task) => Some(format!("**{} · {}:** {}", task.project.name, task.agent, task.text)),
+        Said::Found { connection, text, .. } => Some(format!("**{connection}:** {text}")),
+        Said::Notice { text } | Said::Step { text, .. } | Said::Noted { text, .. } | Said::Barred { text, .. } => {
+            Some(format!("*{text}*"))
+        }
+        Said::Drafted { title, .. } => Some(format!("*{title}*")),
+        Said::Anew { .. } | Said::Card(_) | Said::Agent { .. } | Said::Unknown => None,
+    });
+    told.collect::<Vec<_>>().join("\n\n") + "\n"
 }
 
 /// Whether an entry wants an answer of the agent.
@@ -580,8 +713,14 @@ fn moves(said: &Said) -> bool {
 /// The words of an entry a search looks through.
 fn words(said: &Said) -> String {
     match said {
-        Said::User { text, .. }
-        | Said::Agent { text, .. }
+        Said::User { text, files, .. } => {
+            let names = files.iter().map(|file| file.name.as_str());
+            std::iter::once(text.as_str())
+                .chain(names)
+                .collect::<Vec<_>>()
+                .join("\n")
+        }
+        Said::Agent { text, .. }
         | Said::Step { text, .. }
         | Said::Noted { text, .. }
         | Said::Notice { text }

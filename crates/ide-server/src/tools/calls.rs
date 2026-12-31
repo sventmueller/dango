@@ -16,6 +16,7 @@ use super::{
     allow, asking, code, connectors, effects, errand, mac, order_services, permits, reading, taken_back, telling,
     threads, words,
 };
+use crate::automation_rights::Own;
 use crate::hub::Hub;
 use crate::sessions::{self, Agent};
 use crate::tabs::{Tab, Workspace};
@@ -177,7 +178,7 @@ fn inside(hub: &Hub, id: &str, agents: &[Agent]) -> Result<Who, Reason> {
     };
     let home = home.ok_or("The user does not trust this folder.")?;
     let tab = shown.map(|(_, tab)| tab);
-    let role = role(hub, agent.map(|agent| agent.id), tab.as_ref());
+    let works_for = works_for(hub, agent.map(|agent| agent.id), tab.as_ref());
     let opened_elsewhere = |tab: &Tab| tab.opened_by.as_ref().is_some_and(|by| by.linked_server().is_some());
     let is_guest = tab.as_ref().is_some_and(opened_elsewhere) || crate::linked::is_from_elsewhere(hub, id);
     let titles = [
@@ -187,7 +188,8 @@ fn inside(hub: &Hub, id: &str, agents: &[Agent]) -> Result<Who, Reason> {
     ];
     Ok(Who {
         caller: Caller::Thread,
-        role,
+        role: works_for.as_ref().map_or(Role::Thread, |_| Role::Automation),
+        works_for,
         key: id.to_owned(),
         name: (titles.into_iter().flatten())
             .find(|title| !title.is_empty())
@@ -203,14 +205,13 @@ fn inside(hub: &Hub, id: &str, agents: &[Agent]) -> Result<Who, Reason> {
     })
 }
 
-/// What the agent of `session`, shown in `tab`, is to the connectors: one that works on an automation, or was started by
-/// one that does, is no thread the user follows.
-fn role(hub: &Hub, session: Option<u64>, tab: Option<&Tab>) -> Role {
+/// The automation the agent of `session`, shown in `tab`, works for, itself or as one started by such an agent.
+fn works_for(hub: &Hub, session: Option<u64>, tab: Option<&Tab>) -> Option<Arc<Own>> {
     let leader = tab.and_then(|tab| tab.opened_by.as_ref()?.leader().map(str::to_owned));
     let automations = hub.automations().state();
-    let runs = (automations.working.iter())
-        .any(|working| Some(working.session) == session || leader.as_deref() == Some(working.tab.as_str()));
-    if runs { Role::Automation } else { Role::Thread }
+    let working = (automations.working.iter())
+        .find(|working| Some(working.session) == session || leader.as_deref() == Some(working.tab.as_str()));
+    working.map(|working| Arc::clone(&working.own))
 }
 
 fn outside(hub: &Hub, hello: &Hello, starter: &str) -> Result<Who, Reason> {
@@ -228,6 +229,7 @@ fn outside(hub: &Hub, hello: &Hello, starter: &str) -> Result<Who, Reason> {
     Ok(Who {
         caller: Caller::Outside,
         role: Role::Outside,
+        works_for: None,
         name: harness.map_or(client, |harness| harness.name().to_owned()),
         leader: key.clone(),
         key,

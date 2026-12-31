@@ -48,6 +48,8 @@ pub(super) struct State {
     panels: RefCell<Option<Panels>>,
     /// The activity bar and the panel beside it, which the window tab in front shows.
     view: RefCell<Option<Retained<NSView>>>,
+    /// The central workspace's panel showed at the last start and comes back once the server says it has one.
+    awaits_central: Cell<bool>,
     /// Keeps the sidebar's top below the toolbar, which in full screen reaches further down than its safe area.
     below_toolbar: RefCell<Option<Retained<NSLayoutConstraint>>>,
 }
@@ -129,6 +131,8 @@ impl Sidebar<'_> {
         *state.panels.borrow_mut() = Some(panels);
         *state.view.borrow_mut() = Some(sidebar_view);
         self.controller.workspace().install_panel();
+        self.leave_out_symbols(&super::activity_bar::hidden());
+        self.follow_central(self.controller.context().central().waiting());
     }
 
     /// Keeps the activity bar, held at its width by `width`, at the interface size, and the sidebar in front as wide as
@@ -302,25 +306,45 @@ impl Sidebar<'_> {
         }
         let _interval = ide_core::signpost::begin(ide_core::signpost::name!("panel"));
         self.controller.mark_action();
+        self.state.awaits_central.set(false);
         if !self.panel_open() {
             self.set_panel_open(true);
         }
         self.show_panel(panel);
     }
 
-    /// Puts `row` above the title of the workspaces panel, or takes away what stands there.
-    pub(super) fn set_lead(&self, row: Option<&NSView>) {
-        if let Some(panels) = self.state.panels.borrow().as_ref() {
-            panels.set_lead(row);
+    /// Shows `panel`, the one a window opens with; the central workspace's waits for the server to say it has one.
+    pub(super) fn start_with(&self, panel: Panel) {
+        self.show_panel(panel);
+        let waits = panel == Panel::Central && self.picked_panel() != Some(panel);
+        self.state.awaits_central.set(waits);
+    }
+
+    /// The central workspace came or went, or something of it changed: its symbol follows with the number of what waits.
+    pub(super) fn follow_central(&self, waiting: usize) {
+        let is_there = !self.controller.workspace().lacks(Panel::Central);
+        let had_symbol = self.state.activity.borrow().as_ref().is_some_and(|activity| {
+            activity.set_count(Panel::Central, waiting);
+            activity.has_symbol(Panel::Central)
+        });
+        if is_there != had_symbol {
+            self.leave_out_symbols(&super::activity_bar::hidden());
+        }
+        if is_there && self.state.awaits_central.get() {
+            self.state.awaits_central.set(false);
+            self.show_panel(Panel::Central);
         }
     }
 
     pub(super) fn show_panel(&self, panel: Panel) {
         let panel = if self.controller.workspace().lacks(panel) {
-            Panel::Workspaces
+            first_shown(Panel::Workspaces, &super::activity_bar::hidden())
         } else {
             panel
         };
+        if panel == Panel::Central {
+            self.controller.workspace().install_overview();
+        }
         let panel = if crate::window::remote_of(self.controller).is_some() && !crate::window::remote::offers(panel) {
             Panel::Agents
         } else {
@@ -504,9 +528,9 @@ impl Sidebar<'_> {
     }
 }
 
-/// Whether there is `panel` at all; the workspaces' only while they are on.
+/// Whether there is `panel` at all; the workspaces' and the central one's only while workspaces are on.
 fn may_show(panel: Panel) -> bool {
-    panel != Panel::Workspaces || super::workspaces::enabled()
+    !matches!(panel, Panel::Central | Panel::Workspaces) || super::workspaces::enabled()
 }
 
 /// Whether the window of `previous` stays on screen once `next` comes to the front: it is visible and not in the tab

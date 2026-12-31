@@ -4,7 +4,7 @@
 use std::fmt;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Condvar, Mutex, OnceLock};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use ide_acp::fixed::Fixed;
 use ide_acp::{Installer, Installs};
@@ -226,6 +226,11 @@ impl Programs {
         })
     }
 
+    /// The checked program of `agent` where it is there already.
+    pub(crate) fn kept(&self, agent: Agent) -> Option<PathBuf> {
+        self.checked(agent).ok().flatten()
+    }
+
     fn checked(&self, agent: Agent) -> Result<Option<PathBuf>, NotOffered> {
         if let Some(program) = self.assumed(agent) {
             return Ok(Some(program));
@@ -317,6 +322,26 @@ impl Drop for UnderWay {
         loads.extend(self.failed.take().map(|why| (self.agent, Load::Failed(why))));
         drop(loads);
         inner.ended.notify_all();
+    }
+}
+
+/// The agents that said they are signed in, by their commands, when, and whether with a subscription.
+#[derive(Default)]
+pub(crate) struct SignedIn(Mutex<Vec<(&'static str, Instant, bool)>>);
+
+impl SignedIn {
+    /// Whether `agent` has a subscription; none where it did not say so within `time`.
+    pub(crate) fn plan(&self, agent: &str, time: Duration) -> Option<bool> {
+        let seen = self.0.lock_or_reset("the sign-ins of the agents");
+        let mut seen = seen.iter();
+        let found = seen.find(|(one, at, _)| *one == agent && at.elapsed() < time);
+        found.map(|(_, _, plan)| *plan)
+    }
+
+    pub(crate) fn note(&self, agent: &'static str, plan: bool) {
+        let mut seen = self.0.lock_or_reset("the sign-ins of the agents");
+        seen.retain(|(one, ..)| *one != agent);
+        seen.push((agent, Instant::now(), plan));
     }
 }
 

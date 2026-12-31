@@ -15,7 +15,7 @@ use crate::appearance::{ns, symbol};
 use crate::code::CodeController;
 use crate::files_model::{self, Folder, Opens, Refused};
 use crate::list::{ListController, Row, Screen, Section};
-use crate::preview::PreviewController;
+use crate::preview::{Origin, PreviewController};
 use crate::screen::{self, size};
 
 #[derive(Clone)]
@@ -109,7 +109,9 @@ impl Files {
     fn open(&self, mtm: MainThreadMarker, entry: &Entry, then: Option<&str>) -> Retained<UIViewController> {
         match self.folder.opens(entry) {
             Opens::Folder(folder) => open_folder(mtm, folder, self.demo, then).into_super().into_super(),
-            Opens::Preview(want) => PreviewController::new(mtm, &entry.name, want, self.demo).into_super(),
+            Opens::Preview(want) => {
+                PreviewController::new(mtm, &entry.name, Origin::Project(want, self.demo)).into_super()
+            }
             Opens::Text(want) => CodeController::new(mtm, &entry.name, want, self.demo, Vec::new()).into_super(),
         }
     }

@@ -61,6 +61,11 @@ fn rows(controller: &WindowController) -> Vec<String> {
         .unwrap_or_default()
 }
 
+/// Whether the workspaces' symbol is the first of `symbols` but for that of the central workspace.
+fn stands_first(symbols: &[Panel]) -> bool {
+    symbols.iter().find(|panel| **panel != Panel::Central) == Some(&Panel::Workspaces)
+}
+
 /// The symbol stands first with its line, the panel lists the one folder, and "+" offers folders and a greyed remote.
 fn first(f: Folders) {
     let Some(a) = window_of(&f.a) else {
@@ -69,7 +74,7 @@ fn first(f: Folders) {
     let symbols = crate::probe::shown_symbols(&a);
     check(
         "the workspaces' symbol stands first, with its line under it",
-        symbols.first() == Some(&Panel::Workspaces) && crate::probe::workspaces_rule_shown(&a),
+        stands_first(&symbols) && crate::probe::workspaces_rule_shown(&a),
         format!("{symbols:?}, line {}", crate::probe::workspaces_rule_shown(&a)),
     );
     a.sidebar().activate_panel(Panel::Workspaces);
@@ -599,7 +604,7 @@ fn switch_off(f: Folders) {
     workspaces::set_enabled(&cx, true);
     check(
         "switched on again, the symbol and its line come back",
-        crate::probe::shown_symbols(&b).first() == Some(&Panel::Workspaces) && crate::probe::workspaces_rule_shown(&b),
+        stands_first(&crate::probe::shown_symbols(&b)) && crate::probe::workspaces_rule_shown(&b),
         format!("{:?}", crate::probe::shown_symbols(&b)),
     );
     let _ = crate::probe::click_close_button(&a);

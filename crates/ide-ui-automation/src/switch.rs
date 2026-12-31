@@ -20,6 +20,20 @@ pub(crate) enum Chosen {
     Nothing,
 }
 
+/// What a trial of `work` does.
+fn trial_words(work: &Work) -> &'static str {
+    match work {
+        Work::Session(_) => session_trial_words(),
+        _ => t("Ein Probelauf zeigt, was die Automation findet und senden würde. Gesendet wird dabei nichts."),
+    }
+}
+
+pub(crate) fn session_trial_words() -> &'static str {
+    t(
+        "Ein Probelauf zeigt, was die Schritte nach dem Lauf senden würden, und sendet es nicht. Der Agent selbst arbeitet dabei wie sonst.",
+    )
+}
+
 /// Finds out whether `automation` may be switched `on` as it is, or what the user wants instead.
 pub(crate) fn ask(
     window: Workspace,
@@ -28,10 +42,11 @@ pub(crate) fn ask(
     on: bool,
     then: impl FnOnce(Chosen) + 'static,
 ) {
-    if !on || !matches!(automation.work, Work::Connected(_)) {
+    if !on || automation.work.services().is_none() {
         return then(Chosen::Switch);
     }
     let name = automation.name.clone();
+    let shows = trial_words(&automation.work);
     let heard = move |answer: Result<Answer, Explained>| {
         if matches!(&answer, Ok(Answer::Runs(listed)) if tried(&listed.runs)) {
             return then(Chosen::Switch);
@@ -40,9 +55,7 @@ pub(crate) fn ask(
             return then(Chosen::Nothing);
         };
         Alert::new(window.mtm(), &tf("„{}“ ohne Probelauf einschalten?", &[&name]))
-            .informative(t(
-                "Ein Probelauf zeigt, was die Automation findet und senden würde. Gesendet wird dabei nichts.",
-            ))
+            .informative(shows)
             .button(t("Probelauf starten"), Role::Plain)
             .button(t("Abbrechen"), Role::CancelOnEscape)
             .button(t("Einschalten"), Role::Plain)

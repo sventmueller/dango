@@ -8,7 +8,7 @@ use std::sync::mpsc::channel;
 use std::time::Duration;
 
 use ide_agent::{Block, Cancel, Message, Provider, Request, Role, Stop, ToolSpec};
-use ide_automations::{Automation, Connected, Ending, Need, Report, Sent, SentStep, Source, asking, report};
+use ide_automations::{Automation, Connected, Ending, Need, Report, Sent, SentStep, Source, Step, asking, report};
 use ide_connectors::desk::{DAY_CALLS, Desk, Limit, NotUsed};
 use ide_connectors::recipe::Wording;
 use ide_connectors::rights::Marks;
@@ -19,7 +19,6 @@ use splat_i18n::{t, tf};
 use super::agents::{self, Agent, SignIn};
 use super::exit::Allowance;
 use super::files::{Files, Found};
-use super::logins::Logins;
 use super::news::Given;
 use super::reader::{self, NotRead, plain};
 use super::services::{Charged, Services};
@@ -37,7 +36,7 @@ const ALLOWANCE: Allowance = Allowance {
     tokens: 4_000_000,
 };
 /// The most of one service's answer the model gets, in bytes.
-const ANSWER: usize = 60_000;
+pub(super) const ANSWER: usize = 60_000;
 /// The most lines and characters per line of a text that goes out after strangers' text was read.
 const LINES: usize = 60;
 const LINE: usize = 600;
@@ -50,8 +49,8 @@ pub(crate) struct Task {
     pub(crate) until: u64,
     /// The marks of what it uses, as the user agreed to them.
     pub(crate) chosen: Vec<String>,
-    /// The model as the user agreed to it, which nothing looks up again while the run lasts.
-    pub(crate) model: ServerModel,
+    /// The model as the user agreed to it, which nothing looks up again while the run lasts; none for a session.
+    pub(crate) model: Option<ServerModel>,
     /// Shows what its steps would send and leaves every entry where it is.
     pub(crate) trial: bool,
 }
@@ -82,15 +81,14 @@ pub(crate) struct Stands {
     pub(crate) mark: String,
     /// The marks of its uses.
     pub(crate) chosen: Vec<String>,
-    pub(crate) model: ServerModel,
+    pub(crate) model: Option<ServerModel>,
 }
 
 /// The mark of `automation` with everything it stands for: its text and times, the model with its address, and each
 /// service as it is signed in now, or without `asking` the services as they are known here.
 pub(crate) fn mark(hub: &Hub, automation: &Automation, project: &Path, asking: bool) -> Result<Stands, Failed> {
-    let ide_automations::Work::Connected(work) = &automation.work else {
-        return Err("this automation uses no services".into());
-    };
+    let work = automation.work.services().ok_or("this automation uses no services")?;
+    let is_session = super::session::is_one(automation);
     let desk = hub.connectors().desk().ok_or("this server has no connectors")?;
     let chosen = if asking {
         desk.chosen(project, work.uses())?
@@ -107,7 +105,7 @@ pub(crate) fn mark(hub: &Hub, automation: &Automation, project: &Path, asking: b
             return Err(t("Bei dieser Quelle erkennt der Server nicht, was neu ist.").into());
         }
     }
-    if leaves_statement_open(desk, work) {
+    if leaves_statement_open(desk, work, is_session) {
         return Err(t("Was die Datenbank ausführt, legst du in der Automation selbst fest.").into());
     }
     for step in &work.steps {
@@ -122,12 +120,14 @@ pub(crate) fn mark(hub: &Hub, automation: &Automation, project: &Path, asking: b
             .into());
         }
     }
-    let models = hub.connectors().models.get().map(crate::models::Models::listed);
-    let model = models
-        .unwrap_or_default()
-        .into_iter()
-        .find(|model| model.endpoint.id == work.model);
-    let model = model.ok_or(NoModel::Gone)?;
+    let model = if is_session {
+        None
+    } else {
+        let models = hub.connectors().models.get().map(crate::models::Models::listed);
+        let mut models = models.unwrap_or_default().into_iter();
+        let model = models.find(|model| model.endpoint.id == work.model);
+        Some(model.ok_or(NoModel::Gone)?)
+    };
     let whole = Automation {
         on: true,
         ..automation.clone()
@@ -140,15 +140,17 @@ pub(crate) fn mark(hub: &Hub, automation: &Automation, project: &Path, asking: b
     })
 }
 
-/// Whether `work` has an agent write what a database is to do.
-fn leaves_statement_open(desk: &Desk, work: &Connected) -> bool {
+/// Whether `work` has an agent write what a database is to do without the user being asked. In a session they are,
+/// unless the server does it.
+fn leaves_statement_open(desk: &Desk, work: &Connected, is_session: bool) -> bool {
     let open = |connection: &str, name: &str, fixed: &Map<String, Value>| {
         let connection = desk.get(connection);
         let mut actions = connection.iter().flat_map(|connection| &connection.actions);
         actions.any(|action| action.name == name && action.leaves_statement_open(fixed))
     };
     let mut steps = work.steps.iter();
-    (work.sources.iter()).any(|one| open(&one.connection, &one.action, &one.arguments))
+    let mut sources = work.sources.iter().filter(|one| one.news || !is_session);
+    sources.any(|one| open(&one.connection, &one.action, &one.arguments))
         || steps.any(|one| open(&one.connection, &one.action, &one.arguments))
 }
 
@@ -158,7 +160,7 @@ pub(crate) fn run(hub: &Hub, run: &RunId, task: &Task) -> Ending {
         let models = hub.connectors().models.get().ok_or("this server has no models")?;
         let foreign_agent = (task.work.agent.as_deref()).map(|agent| Agent::of(agent).ok_or("there is no such agent"));
         let foreign_agent = foreign_agent.transpose()?;
-        let access = models.access_to(task.model.clone())?;
+        let access = models.access_to(task.model.clone().ok_or(NoModel::Gone)?)?;
         let (provider, model) = access.clone().provider();
         let services = task.services(hub)?;
         let given = match task.watched() {
@@ -494,10 +496,7 @@ pub(super) fn hidden(hub: &Hub) -> Vec<PathBuf> {
     let connectors = hub.connectors().folder.get().cloned();
     let runs = hub.automations().runs.get();
     let book = runs.map(|runs| runs.with_file_name("server-automations.json"));
-    let logins = connectors.as_deref().map(Logins::beside);
-    let logins = logins.map(|logins| logins.root().to_owned());
-    let kept = connectors.into_iter().chain(logins);
-    let mut hides: Vec<PathBuf> = kept.chain(runs.cloned()).chain(book).collect();
+    let mut hides: Vec<PathBuf> = connectors.into_iter().chain(runs.cloned()).chain(book).collect();
     hides.push(ide_core::data_dir().join("connector-results"));
     hides.extend(hub.central().all_sealed());
     hides
@@ -530,7 +529,7 @@ fn reads_files(_: &Hub, project: &Path) -> Result<Reads, Failed> {
 
 /// Carries out the steps after the model `said` its last words, each once; a trial only shows them. The entries it was
 /// `given` are dealt with once no step is left that surely did not happen.
-fn finish(
+pub(super) fn finish(
     hub: &Hub,
     (run, trial): (&RunId, bool),
     (services, given): (&Services<'_>, Option<&Given>),
@@ -549,7 +548,10 @@ fn finish(
     let prints = services.work.prints();
     let steps = services.work.steps.iter().zip(&prints).enumerate();
     let is_new = |print| given.is_none_or(|given| !given.batch.steps.contains(print));
-    let due = steps.filter(|(_, (step, print))| (step.always || result != Report::Nothing) && is_new(*print));
+    // Work that failed has nothing to send, and its entries come again.
+    let has_failed = matches!(result, Report::Failed(_));
+    let is_due = |step: &Step| !has_failed && (step.always || result != Report::Nothing);
+    let due = steps.filter(|(_, (step, print))| is_due(step) && is_new(*print));
     for (kept, (at, (step, print))) in due.enumerate() {
         let name = services.desk.get(&step.connection).map(|connection| connection.name);
         let mut record = SentStep {
@@ -592,7 +594,7 @@ fn finish(
         }
         keep(&record);
     }
-    if let Some(given) = given.filter(|_| !is_open) {
+    if let Some(given) = given.filter(|_| !is_open && !has_failed) {
         given.done();
     }
     if let (None, Some(limit)) = (&wrong, services.refused()) {
@@ -607,6 +609,7 @@ fn finish(
             need: Some(need),
             ..Ending::failed(format!("{said}\n\n{why}"))
         },
+        (None, Report::Failed(_)) => Ending::failed(said),
         (None, Report::Nothing) => Ending::done(said),
         (None, Report::Finding(_) | Report::Missing) => Ending::found(said),
     }

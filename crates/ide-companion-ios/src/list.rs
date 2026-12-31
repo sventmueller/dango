@@ -8,19 +8,21 @@ use ide_companion::deliver::Failure;
 use ide_companion::{Detail, FileChange, Want};
 use objc2::rc::{Retained, Weak};
 use objc2::runtime::NSObject;
-use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send};
+use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, Message, define_class, msg_send};
 use objc2_core_foundation::CGPoint;
 use objc2_foundation::{NSArray, NSIndexPath, NSInteger, NSObjectProtocol, NSString};
 use objc2_ui_kit::{
     NSIndexPathUIKitAdditions, UIAction, UIBarButtonItem, UIContextMenuConfiguration, UIContextualAction,
     UIListContentConfiguration, UINavigationItemLargeTitleDisplayMode, UIResponder, UIScrollViewDelegate,
-    UISwipeActionsConfiguration, UITableView, UITableViewCell, UITableViewCellAccessoryType, UITableViewController,
-    UITableViewDataSource, UITableViewDelegate, UITableViewStyle, UIViewController,
+    UIScrollViewKeyboardDismissMode, UISwipeActionsConfiguration, UITableView, UITableViewCell,
+    UITableViewCellAccessoryType, UITableViewController, UITableViewDataSource, UITableViewDelegate,
+    UITableViewSelfSizingInvalidation, UITableViewStyle, UIView, UIViewController,
 };
 
 use crate::appearance::{cell, guarded, ns, symbol};
 use crate::fetched::{Readings, unusable};
 use crate::screen::{self, change_symbol, counts, split_path};
+use crate::view_kit::activate;
 
 /// What a list shows: it fetches its content and hands it to [`ListController::show`].
 pub(crate) trait Screen {
@@ -30,12 +32,20 @@ pub(crate) trait Screen {
     fn snapshots_changed(&self, list: &ListController, snapshots: &ide_companion::Snapshots) {
         let _ = (list, snapshots);
     }
+    /// The list shows, or it left, such as for a screen that opened from it.
+    fn shows(&self, list: &ListController, there: bool) {
+        let _ = (list, there);
+    }
 }
 
 pub(crate) type Tap = Rc<dyn Fn(&ListController)>;
 
 pub(crate) struct Row {
     pub(crate) content: Retained<UIListContentConfiguration>,
+    /// Stands within the row's margins in place of `content`, such as a field.
+    pub(crate) view: Option<Retained<UIView>>,
+    /// Stands at the end of the row, such as a switch.
+    pub(crate) accessory: Option<Retained<UIView>>,
     /// Runs on a tap; the row shows a disclosure arrow when it opens a screen.
     pub(crate) tap: Option<Tap>,
     pub(crate) opens: bool,
@@ -50,11 +60,32 @@ impl Row {
     pub(crate) fn plain(content: Retained<UIListContentConfiguration>) -> Row {
         Row {
             content,
+            view: None,
+            accessory: None,
             tap: None,
             opens: false,
             checked: false,
             swipes: Vec::new(),
             menu: Vec::new(),
+        }
+    }
+
+    /// A row that holds `view`.
+    pub(crate) fn holding(mtm: MainThreadMarker, view: Retained<UIView>) -> Row {
+        Row {
+            view: Some(view),
+            ..Row::plain(UIListContentConfiguration::cellConfiguration(mtm))
+        }
+    }
+
+    /// A row showing `content` that does `tap`.
+    pub(crate) fn tapped(
+        content: Retained<UIListContentConfiguration>,
+        tap: impl Fn(&ListController) + 'static,
+    ) -> Row {
+        Row {
+            tap: Some(Rc::new(tap)),
+            ..Row::plain(content)
         }
     }
 
@@ -125,7 +156,17 @@ define_class!(
         fn will_appear(&self, animated: bool) {
             // SAFETY: calling the superclass's implementation of the same method.
             let _: () = unsafe { msg_send![super(self), viewWillAppear: animated] };
-            guarded((), || self.show_tools(animated));
+            guarded((), || {
+                self.show_tools(animated);
+                self.shows(true);
+            });
+        }
+
+        #[unsafe(method(viewDidDisappear:))]
+        fn did_disappear(&self, animated: bool) {
+            // SAFETY: calling the superclass's implementation of the same method.
+            let _: () = unsafe { msg_send![super(self), viewDidDisappear: animated] };
+            guarded((), || self.shows(false));
         }
 
         #[unsafe(method(viewWillDisappear:))]
@@ -168,7 +209,11 @@ define_class!(
             let mtm = self.mtm();
             guarded(UITableViewCell::new(mtm), || {
                 self.with_row(path, |row| {
+                    if let Some(view) = &row.view {
+                        return holding(mtm, view);
+                    }
                     let cell = cell(table, &row.content, row.opens, mtm);
+                    cell.setAccessoryView(row.accessory.as_deref());
                     if row.checked {
                         cell.setAccessoryType(UITableViewCellAccessoryType::Checkmark);
                     }
@@ -216,6 +261,30 @@ define_class!(
     }
 );
 
+/// A cell with `view` within its margins.
+fn holding(mtm: MainThreadMarker, view: &UIView) -> Retained<UITableViewCell> {
+    let cell = UITableViewCell::new(mtm);
+    let content = cell.contentView();
+    view.setTranslatesAutoresizingMaskIntoConstraints(false);
+    content.addSubview(view);
+    let guide = content.layoutMarginsGuide();
+    activate(&[
+        view.topAnchor().constraintEqualToAnchor(&guide.topAnchor()),
+        view.bottomAnchor().constraintEqualToAnchor(&guide.bottomAnchor()),
+        view.leadingAnchor().constraintEqualToAnchor(&guide.leadingAnchor()),
+        view.trailingAnchor().constraintEqualToAnchor(&guide.trailingAnchor()),
+    ]);
+    cell
+}
+
+/// What of `view` takes the keyboard's input now.
+fn writer(view: &UIView) -> Option<Retained<UIView>> {
+    if view.isFirstResponder() {
+        return Some(view.retain());
+    }
+    view.subviews().iter().find_map(|view| writer(&view))
+}
+
 fn count(n: usize) -> NSInteger {
     NSInteger::try_from(n).unwrap_or(NSInteger::MAX)
 }
@@ -239,6 +308,8 @@ impl ListController {
             .setLargeTitleDisplayMode(UINavigationItemLargeTitleDisplayMode::Always);
         let _ = this.ivars().screen.set(Box::new(screen));
         if let Some(table) = this.tableView() {
+            table.setSelfSizingInvalidation(UITableViewSelfSizingInvalidation::EnabledIncludingConstraints);
+            table.setKeyboardDismissMode(UIScrollViewKeyboardDismissMode::Interactive);
             let weak = Weak::from(&*this);
             screen::refresher(&table, move || {
                 if let Some(this) = weak.load() {
@@ -248,6 +319,12 @@ impl ListController {
         }
         this.reload(true);
         this
+    }
+
+    fn shows(&self, there: bool) {
+        if let Some(screen) = self.ivars().screen.get() {
+            screen.shows(self, there);
+        }
     }
 
     /// Hands the Macs' new `snapshots` to the screen.
@@ -279,19 +356,29 @@ impl ListController {
 
     pub(crate) fn show(&self, sections: Vec<Section>) {
         self.ivars().loaded.set(true);
-        *self.ivars().sections.borrow_mut() = sections;
+        let before = self.ivars().sections.replace(sections);
+        let writer = (before.iter().flat_map(|section| &section.rows)).find_map(|row| writer(row.view.as_deref()?));
         screen::clear(self);
         self.redraw();
+        if let (Some(writer), Some(table)) = (writer, self.tableView()) {
+            // A field keeps the keyboard although its row was drawn anew.
+            table.layoutIfNeeded();
+            writer.becomeFirstResponder();
+        }
     }
 
     /// Shows why `found` brought nothing to list, with a button to fetch again.
     pub(crate) fn fail(&self, found: Result<Detail, Failure>) {
-        let why = unusable(found);
+        self.fail_because(&unusable(found));
+    }
+
+    /// Shows `why` there is nothing to list, with a button to fetch again.
+    pub(crate) fn fail_because(&self, why: &str) {
         self.ivars().loaded.set(false);
         self.ivars().sections.borrow_mut().clear();
         self.redraw();
         let weak = Weak::from(self);
-        screen::failed(self, &why, move || {
+        screen::failed(self, why, move || {
             if let Some(this) = weak.load() {
                 this.reload(true);
             }
@@ -304,6 +391,11 @@ impl ListController {
         self.ivars().sections.borrow_mut().clear();
         self.redraw();
         screen::empty(self, symbol, text, secondary);
+    }
+
+    /// Whether rows show, rather than a waiting, failed or empty state.
+    pub(crate) fn has_rows(&self) -> bool {
+        !self.ivars().sections.borrow().is_empty()
     }
 
     fn redraw(&self) {

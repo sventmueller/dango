@@ -5,7 +5,6 @@
 
 mod host;
 mod menus;
-mod pinned;
 mod rows;
 #[cfg(feature = "selftest")]
 mod selftest_probe;
@@ -45,7 +44,6 @@ struct Ui {
     scroll: Retained<NSScrollView>,
     table: Retained<NSTableView>,
     header: Retained<NSStackView>,
-    pinned: pinned::Pinned,
 }
 
 define_class!(
@@ -74,11 +72,6 @@ define_class!(
                     self.workspaces_host().show(target.id);
                 }
             });
-        }
-
-        #[unsafe(method(ideWorkspacePinnedClicked:))]
-        fn pinned_clicked(&self, _sender: Option<&AnyObject>) {
-            guarded((), || self.workspaces_host().show_pinned());
         }
 
         #[unsafe(method(ideWorkspaceDoubleClicked:))]
@@ -265,13 +258,7 @@ impl WorkspacesPanel {
             Some(me),
             sel!(ideWorkspacesPlus:),
         ));
-        let pinned = pinned::Pinned::new(mtm, me, sel!(ideWorkspacePinnedClicked:));
-        Ui {
-            scroll,
-            table,
-            header,
-            pinned,
-        }
+        Ui { scroll, table, header }
     }
 
     fn rows_host(&self) -> &dyn RowsHost {
@@ -308,14 +295,8 @@ impl WorkspacesPanel {
         &self.ui().header
     }
 
-    /// The row above all others, for the place over the panel's title; none while the host pins none.
-    pub fn pinned(&self) -> Option<&NSView> {
-        self.ui().pinned.view()
-    }
-
     /// Lists the workspaces of the window anew, the one that shows selected.
     pub fn refresh(&self) {
-        self.ui().pinned.show(self.rows_host().pinned());
         let items = rows::items(self.rows_host().rows(), self.rows_host().sections());
         let shown = (items.iter()).position(|item| matches!(item, rows::Item::Row(row) if row.shown));
         let changed = rows::changed(&self.ivars().items.replace(items.clone()), &items);

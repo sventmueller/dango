@@ -1,0 +1,3 @@
+[
+{"offset":60,"paused":true,"automations":[{"project":{"workspace":"w","name":"text","path":"~/w"},"listed":{"automation":{"id":"a","name":"text","workspace":"w","work":{"kind":"issues","most":20},"schedule":{"every":"day","at":480,"days":[1]},"on":true},"next":1},"runs":[{"started":1,"ended":1,"outcome":"stopped","output":"text"}]}]}
+]

@@ -1,3 +1,5 @@
-- Neu in den Einstellungen: Mac-Bedienung. Schaltest du sie ein, können deine Agenten andere Apps auf deinem Mac ansehen und bedienen. Du wirst gefragt, bevor ein Agent eine App ansieht und bevor er dort etwas ändert, und kannst ihn jederzeit anhalten.
-- Die Zentrale antwortet auch mit deinem Claude- oder ChatGPT-Abo, ohne API-Schlüssel. Melde dich dafür einmal in den Einstellungen unter Zentrale an.
-- Behoben: Die Zentrale kann deinen Kalender und deine Erinnerungen sofort lesen, auch wenn du es erst bei laufendem Dango erlaubst.
+- Die Zentrale zeigt jetzt rechts deine Automationen: was läuft, was fehlgeschlagen ist, was ansteht und was erledigt ist, gefiltert nach Stand und Zeitraum. Ein Klick öffnet das Protokoll eines Laufs oder die Einstellungen einer Automation.
+- Du kannst der Zentrale diktieren und Dateien anhängen, etwa Texte, Bilder und PDFs. Auf dem iPhone hat die Zentrale jetzt auch Sprachsteuerung, ihre Einstellungen, deine laufenden Threads und deine Automationen.
+- Der Agent einer Automation arbeitet jetzt wie in jedem Thread: mit seiner normalen Anmeldung, seinen Werkzeugen und deinen Konnektoren. Bevor er über einen Konnektor etwas ändert, fragt er; die meisten Aktionen kannst du für diese eine Automation dauerhaft erlauben.
+- Die Zentrale nutzt die normale Anmeldung des Agenten auf dem Server. Die eigene Anmeldung der vorigen Version entfällt.
+- Behoben: Die Zentrale kann deinen Kalender und deine Erinnerungen wieder lesen, nachdem sich der Server von Dango selbst neu gestartet hat.

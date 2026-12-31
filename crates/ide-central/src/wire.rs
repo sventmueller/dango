@@ -4,6 +4,7 @@
 mod drafts;
 mod memory;
 mod plans;
+mod runs;
 mod sources;
 mod talk;
 
@@ -13,13 +14,14 @@ use serde::{Deserialize, Serialize};
 pub use drafts::{AttachedFile, Draft, DraftAttachment, DraftDeed, DraftKind, DraftState, DraftText, Drafts};
 pub use memory::{Export, ExportedFile, Memory, Note, Version, Versions};
 pub use plans::{PlanTemplate, Plans, ProjectPlans, QuietHours, TaskLine, Tasks};
+pub use runs::{AutomationRuns, RunsOf};
 pub use sources::{
     CentralSources, ConnectionChoice, FolderChoice, OfferedModel, Operator, OperatorChoice, Operators, SignInLine,
     VisibleConnections,
 };
 pub use talk::{
-    Card, CardAsk, CardState, Entries, Marks, ProjectRef, Said, SettingsPage, Spent, Talk, TalkEntry, Task, TaskState,
-    Way,
+    Card, CardAsk, CardState, Entries, Marks, ProjectRef, SAID_BYTES, SAID_FILES, Said, SaidFile, SettingsPage, Spent,
+    Talk, TalkEntry, Task, TaskState, Way, WorkFile,
 };
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -59,6 +61,15 @@ pub enum Call {
         /// Whether it came by speech, which is refused where [`Talk::takes_speech`] does not say otherwise.
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         spoken: bool,
+        /// At most [`SAID_FILES`] of together [`SAID_BYTES`], with which the text may be empty; only for a server that
+        /// says [`Talk::takes_files`], as an earlier one drops them.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        files: Vec<SaidFile>,
+    },
+    /// Answers [`AttachedFile`]: the one with the id `file` of what the user said in `entry`.
+    ReadSaidFile {
+        entry: u64,
+        file: String,
     },
     StopTalk {},
     /// Changes what the card, an entry by its id, would do. It is refused where the card no longer is at `revision`.
@@ -117,11 +128,11 @@ pub enum Call {
     ChooseOperator {
         operator: Operator,
     },
-    /// Answers [`SignInLine`], with which the agent of this id signs in to a subscription for the central workspace.
+    /// Refused since 6.10, as the agent of this id works with its normal sign-in; answered [`SignInLine`] before.
     SignInOperator {
         agent: String,
     },
-    /// Forgets that subscription, and answers [`Operators`].
+    /// Refused since 6.10 as well.
     SignOutOperator {
         agent: String,
     },
@@ -184,6 +195,16 @@ pub enum Call {
     },
     /// Answers [`Tasks`].
     Tasks {},
+    /// Answers [`AutomationRuns`], with the runs that go on or ended after `since`, in seconds since 1970.
+    AutomationRuns {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        since: Option<u64>,
+    },
+    /// Answers [`ide_automations::Run`]: that of one of its own automations or of a visible project's, whole.
+    ReadRun {
+        automation: String,
+        started: u64,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

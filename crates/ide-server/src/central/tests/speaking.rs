@@ -33,6 +33,7 @@ fn spoken(text: &str) -> Call {
         text: text.into(),
         project: None,
         spoken: true,
+        files: Vec::new(),
     }
 }
 

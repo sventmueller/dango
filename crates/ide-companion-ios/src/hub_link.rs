@@ -1,7 +1,13 @@
 //! The way between the central workspace of a paired server and what the app shows of it: the looks for what is new,
-//! the user's changes, and the part that stays on the device. All of it goes over the direct connection alone.
+//! the user's changes, and the part that stays on the device. All of it goes over the direct connection alone. `pages`
+//! asks for what shows beside the conversation.
+
+pub(crate) mod pages;
+
+use std::collections::HashMap;
 
 use dispatch2::{DispatchQueue, MainThreadBound};
+use ide_central::model::draft::Editing;
 use ide_central::wire::{Call, Entries, Talk};
 use ide_companion::deliver::Failure;
 use ide_companion::{Action, Command, mac_prefix};
@@ -35,6 +41,11 @@ fn with<T>(mtm: MainThreadMarker, f: impl FnOnce(&Run) -> T) -> Option<T> {
 /// Runs `f` with the hub, which it must not hold on to.
 pub(crate) fn with_hub<T>(mtm: MainThreadMarker, f: impl FnOnce(&Hub) -> T) -> Option<T> {
     with(mtm, |run| f(&run.hub.borrow()))
+}
+
+/// Runs `f` with what the user changed of drafts and the server does not have, by their ids.
+pub(crate) fn with_written<T>(mtm: MainThreadMarker, f: impl FnOnce(&mut HashMap<String, Editing>) -> T) -> Option<T> {
+    with(mtm, |run| f(&mut run.written_on.borrow_mut()))
 }
 
 fn change_hub<T>(mtm: MainThreadMarker, f: impl FnOnce(&mut Hub) -> T) -> Option<T> {
@@ -332,6 +343,7 @@ pub(crate) fn say(mtm: MainThreadMarker, command: Command, done: Done) {
         text,
         project: None,
         spoken: false,
+        files: Vec::new(),
     };
     change_on(mtm, mac_prefix(&server).to_owned(), call, done);
 }

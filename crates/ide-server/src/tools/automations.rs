@@ -4,7 +4,7 @@
 use std::sync::Arc;
 
 use ide_automations::wire::{Call as Asked, ListedAutomation};
-use ide_automations::{Automation, MOST_ISSUES, Moment, Outcome, Run, Schedule, Weekday, Work};
+use ide_automations::{Automation, Connected, MOST_ISSUES, Moment, Outcome, Run, Schedule, Weekday, Work};
 use ide_mcp::link::Reason;
 use ide_mcp::reading::foreign;
 use ide_server_cloud::catalogue;
@@ -54,6 +54,7 @@ fn run_of(run: &Run) -> Value {
         Outcome::Done => "done",
         Outcome::Failed => "failed",
         Outcome::Skipped => "did not start",
+        Outcome::Stopped => "stopped by the user",
         Outcome::Unknown => "unknown",
     };
     json!({
@@ -279,6 +280,11 @@ fn work(hub: &Hub, call: &Call, who: &Who, before: Option<&Automation>) -> Resul
             let mode = named("mode").or(mode.as_deref().filter(|_| named("agent").is_none()));
             (agent, prompt.unwrap_or(text), mode)
         }
+        (None, prompt, Some(Work::Session(session))) => {
+            let agent = named("agent").or(session.agent.as_deref()).unwrap_or_default();
+            let mode = named("mode").or(session.mode.as_deref().filter(|_| named("agent").is_none()));
+            (agent, prompt.unwrap_or(&session.text), mode)
+        }
         (None, Some(text), _) => {
             let agent = named("agent").ok_or("A prompt needs its `agent`.")?;
             (agent, text, named("mode"))
@@ -289,10 +295,16 @@ fn work(hub: &Hub, call: &Call, who: &Who, before: Option<&Automation>) -> Resul
         }
     };
     let found = catalogue::agent(agent).ok_or_else(|| format!("There is no agent `{agent}`."))?;
-    Ok(Work::Prompt {
-        mode: Some(mode(&found, wanted, threads::bounds(hub, who, &running(hub)?)?)?),
-        agent: agent.to_owned(),
-        text: text.to_owned(),
+    let mode = Some(mode(&found, wanted, threads::bounds(hub, who, &running(hub)?)?)?);
+    let (agent, text) = (agent.to_owned(), text.to_owned());
+    Ok(match kept {
+        Some(Work::Session(session)) => Work::Session(Connected {
+            agent: Some(agent),
+            mode,
+            text,
+            ..session.clone()
+        }),
+        _ => Work::Prompt { agent, text, mode },
     })
 }
 
@@ -331,6 +343,16 @@ fn change(hub: &Hub, call: &Call, who: &Who, project: &Project) -> Result<Change
     Ok(Change { before, after })
 }
 
+fn prompt_words(hub: &Hub, agent: &str, mode: Option<&str>) -> String {
+    let last = || {
+        let title = t("Zuletzt gewählter");
+        let now = crate::launching::mode_of(hub.work().tabs(), agent);
+        now.map_or_else(|| title.to_owned(), |now| format!("{title} ({now})"))
+    };
+    let mode = mode.map_or_else(last, str::to_owned);
+    tf("Ein Prompt an {} im Modus „{}“.", &[&catalogue::name(agent), &mode])
+}
+
 pub(super) fn agree(hub: &Hub, call: &Call, who: &Who, project: &Project) -> Result<(Words, Change), Reason> {
     let change = change(hub, call, who, project)?;
     let automation = &change.after;
@@ -343,14 +365,11 @@ pub(super) fn agree(hub: &Hub, call: &Call, who: &Who, project: &Project) -> Res
     };
     let work = match &automation.work {
         Work::Script { .. } => t("Ein Skript, mit deinen Rechten auf dem Server.").to_owned(),
-        Work::Prompt { agent, mode, .. } => {
-            let last = || {
-                let title = t("Zuletzt gewählter");
-                let now = crate::launching::mode_of(hub.work().tabs(), agent);
-                now.map_or_else(|| title.to_owned(), |now| format!("{title} ({now})"))
-            };
-            let mode = mode.clone().unwrap_or_else(last);
-            tf("Ein Prompt an {} im Modus „{}“.", &[&catalogue::name(agent), &mode])
+        Work::Prompt { agent, mode, .. } => prompt_words(hub, agent, mode.as_deref()),
+        Work::Session(session) => {
+            let agent = session.agent.as_deref().unwrap_or_default();
+            let waits = t("Nutzt verbundene Dienste und wartet nach jeder Änderung auf deine Bestätigung.");
+            format!("{} {waits}", prompt_words(hub, agent, session.mode.as_deref()))
         }
         Work::Order { full: false, .. } => t("Ein Einzelauftrag, den die Software Factory umsetzt.").to_owned(),
         Work::Order { full: true, .. } => t("Ein Auftrag mit Planer und Prüfer in der Software Factory.").to_owned(),

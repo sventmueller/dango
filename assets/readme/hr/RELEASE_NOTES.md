@@ -1,3 +1,5 @@
-- Novo u postavkama: Upravljanje Macom. Kad ga uključite, vaši agenti mogu gledati druge aplikacije na Macu i upravljati njima. Dobit ćete upit prije nego što agent pogleda aplikaciju i prije nego što u njoj nešto promijeni, a možete ga zaustaviti u bilo kojem trenutku.
-- Središte odgovara i s vašom pretplatom na Claude ili ChatGPT, bez API ključa. Prijavite se jednom u postavkama pod Središte.
-- Ispravljeno: Središte može odmah čitati vaš kalendar i podsjetnike, čak i ako to dopustite dok Dango radi.
+- Središte sada desno prikazuje vaše automatizacije: što radi, što nije uspjelo, što slijedi i što je gotovo, uz filtar po stanju i razdoblju. Klik otvara zapisnik izvođenja ili postavke automatizacije.
+- Središtu možete diktirati i priložiti datoteke, primjerice tekstove, slike i PDF-ove. Na iPhoneu Središte sada ima i glasovno upravljanje, svoje postavke, vaše aktivne niti i vaše automatizacije.
+- Agent automatizacije sada radi kao u svakoj niti: sa svojom uobičajenom prijavom, svojim alatima i vašim konektorima. Pita prije nego što putem konektora nešto promijeni; većinu radnji možete trajno dopustiti samo za tu automatizaciju.
+- Središte koristi uobičajenu prijavu agenta na poslužitelju. Zasebna prijava iz prethodne verzije više ne postoji.
+- Ispravljeno: Središte ponovno može čitati vaš kalendar i podsjetnike nakon što se Dangov poslužitelj sam ponovno pokrene.

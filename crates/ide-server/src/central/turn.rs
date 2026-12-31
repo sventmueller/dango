@@ -12,7 +12,7 @@ use splat_i18n::t;
 use super::kept::{self, Halt, Run, during};
 use super::operator::{self, Hears, Told};
 use super::tools::CentralTools;
-use super::{gather, reading, work};
+use super::{attached, gather, reading, work};
 use crate::automation_book::now;
 use crate::hub::Hub;
 use crate::tools::for_central;
@@ -347,6 +347,9 @@ pub(super) fn look(hub: &Arc<Hub>) {
         if kept.pruned + PRUNE <= seconds {
             let days = kept.sources.chosen().days;
             kept.history.prune(days, seconds)?;
+            if let Err(why) = attached::sweep(hub, kept) {
+                ide_core::diag::report("dropping copies of attached files", why);
+            }
             if let Err(why) = kept.memory.prune(seconds) {
                 ide_core::diag::report("dropping old notes", super::memory::unkept(&why));
             }

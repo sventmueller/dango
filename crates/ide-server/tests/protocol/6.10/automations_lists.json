@@ -1,0 +1,3 @@
+[
+{"offset":60,"automations":[{"automation":{"id":"a","name":"text","workspace":"w","work":{"kind":"session","text":"text","agent":"a","model":"","sources":[{"connection":"a","action":"n"}]},"schedule":{"every":"minutes","count":15},"on":true},"waits":true,"mark":"m"}],"agents":[{"id":"a","name":"text","mode":"text"}],"sessions":true}
+]

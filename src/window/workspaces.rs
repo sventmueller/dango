@@ -29,6 +29,7 @@ use ide_workspaces::windows::{Window, Windows};
 use ide_workspaces::{LastTab, Policy, Trust};
 use objc2::rc::Retained;
 use objc2::{DefinedClass, MainThreadOnly};
+use objc2_app_kit::NSView;
 use splat_i18n::t;
 
 use super::flow::{Shown, Switch, switch};
@@ -36,7 +37,7 @@ use super::{Panel, WindowController, activity_bar};
 use crate::util::FlagGuard;
 use crate::window::AppContext;
 pub(crate) use central::{
-    central_changed, do_with_draft, draft_can, may_step, show_central, show_list, write_to_central,
+    central_changed, come_to_central, do_with_draft, draft_can, may_step, show_central, show_list, write_to_central,
 };
 pub(crate) use closing::{closes_app_instead, closes_group_instead, quit};
 pub(crate) use coming::Coming;
@@ -110,6 +111,8 @@ pub(in crate::window) struct State {
     /// or waiting for the user.
     status: Cell<Status>,
     panel: RefCell<Option<Retained<WorkspacesPanel>>>,
+    /// What waits, runs and comes next in every project, once the window's sidebar showed it.
+    overview: RefCell<Option<Retained<NSView>>>,
     /// The server's workspace to remove once the window closed: an added server's key, none for this Mac's, and the
     /// id there.
     removing: RefCell<Option<(Option<String>, String)>>,
@@ -503,7 +506,6 @@ impl<'a> Workspace<'a> {
         }
         if let Some(panel) = self.panel() {
             panel.refresh();
-            self.controller.sidebar().set_lead(panel.pinned());
         }
     }
 
@@ -531,6 +533,6 @@ impl<'a> Workspace<'a> {
             .sidebar()
             .set_panel_accessory(Panel::Workspaces, panel.header());
         panel.refresh();
-        self.controller.sidebar().set_lead(panel.pinned());
+        self.place_overview();
     }
 }

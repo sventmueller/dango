@@ -13,14 +13,17 @@ use std::time::Duration;
 
 use ide_agent_host::notify::Notice;
 use ide_automations::wire::{AutomationList, Call, PromptAgent};
-use ide_automations::{Automation, Book, Ending, Need, NotSet, Report, Run, Work, report};
+use ide_automations::words::why;
+use ide_automations::{Automation, Book, Ending, Need, NotSet, Report, Run, Work, asking, report};
 use ide_companion::AgentOffer;
+use ide_connectors::rights::Marks as Whose;
 use ide_core::explain::Explained;
 use ide_server_cloud::catalogue;
 use ide_wire::{Content, Refusal, refusal};
 use splat_i18n::{t, tf};
 
 use crate::automation_book::{Automations, RunId, now};
+use crate::automation_rights::Own;
 use crate::hub::Hub;
 use crate::tabs::place::{self, Place};
 
@@ -82,14 +85,15 @@ fn round(hub: &Weak<Hub>, automations: &Automations) -> bool {
 fn end(hub: &Hub, run: &RunId, ending: Ending) {
     let automations = hub.automations();
     let name = automations.state().book.name(&run.automation);
-    let last_line = ending.output.lines().rfind(|line| !line.trim().is_empty());
-    let last_line = last_line.unwrap_or_default().trim().to_owned();
     let told = match ending.need {
         Some(Need::Finding) => Some(match report(&ending.output) {
-            Report::Finding(what) => what,
+            Report::Finding(what) | Report::Failed(what) => what,
             Report::Nothing | Report::Missing => t("Der Lauf ist zu Ende, ohne ein Ergebnis zu melden.").to_owned(),
         }),
-        Some(Need::Failure) => Some(tf("Fehlgeschlagen: {}", &[&last_line])),
+        Some(Need::Failure) => {
+            let run = Run::started(run.started).ended(now(), ending.outcome, ending.output.clone());
+            Some(tf("Fehlgeschlagen: {}", &[&why(&run).unwrap_or_default()]))
+        }
         _ => None,
     };
     let gave_up = automations.end(run, ending);
@@ -126,7 +130,7 @@ fn place_of(hub: &Hub, automation: &Automation) -> Result<Place, Explained> {
 }
 
 /// The work of a run on its thread, which tells the book how it ended.
-type Running = Box<dyn FnOnce(&Hub, &RunId) + Send>;
+type Running = Box<dyn FnOnce(&Arc<Hub>, &RunId) + Send>;
 
 /// Starts the run, or the `trial`, of `automation` that the book has running since `started`, after the run `before`.
 fn begin(hub: &Arc<Hub>, (automation, before): (Automation, Option<Run>), started: u64, trial: bool) {
@@ -151,13 +155,20 @@ fn begin(hub: &Arc<Hub>, (automation, before): (Automation, Option<Run>), starte
             hub.automations().state().scripts.push(automation.name);
             Box::new(move |hub, run| script::run(hub, run, &script))
         }
-        Work::Prompt { agent, text, mode } => {
+        Work::Prompt {
+            ref agent,
+            ref text,
+            ref mode,
+        } => {
             let asked = prompt::Asked {
+                agent: agent.clone(),
+                mode: mode.clone(),
+                prompt: asking(text),
+                own: Own::of(&automation, &[], false),
+                holds: Whose::default(),
                 name: automation.name,
-                agent,
-                text,
-                mode,
                 until: started.saturating_add(most),
+                after: None,
             };
             Box::new(move |hub, run| prompt::run(hub, run, (&place, asked), before))
         }
@@ -169,13 +180,13 @@ fn begin(hub: &Arc<Hub>, (automation, before): (Automation, Option<Run>), starte
             let title = automation.name;
             Box::new(move |hub, run| distant::run(hub, run, title, work))
         }
-        Work::Connected(_) => {
+        Work::Connected(_) | Work::Session(_) => {
             let how = if trial {
                 limited::How::Trial
             } else {
                 limited::How::Asked
             };
-            Box::new(move |hub, run| limited::run(hub, run, (&place, &automation), how))
+            Box::new(move |hub, run| limited::run(hub, run, (&place, &automation), (how, before)))
         }
         // The central workspace runs these itself.
         Work::Reminder { .. } | Work::Brief(_) | Work::Unknown => return end(hub, &run, Ending::skipped("")),
@@ -202,6 +213,7 @@ fn listed(hub: &Hub, by: By) -> AutomationList {
             })
             .collect(),
         orders: hub.factory().may_run(),
+        sessions: true,
         ..(hub.automations().state().book).listed(i32::try_from(offset).unwrap_or_default())
     };
     limited::show(hub, &mut listed, by);
@@ -242,6 +254,7 @@ pub(crate) fn answer(hub: &Arc<Hub>, call: Call, by: By) -> Result<Content, Refu
                 return Err(Refusal::coded(refusal::GONE, why));
             }
             let kept = automation.clone();
+            limited::forget_permits(hub, &kept.id, Some(&kept));
             let was_on = automations.state().book.get(&kept.id).is_some_and(|before| before.on);
             (automations.state().book.set(automation, now())).map_err(not_set)?;
             if kept.on && !was_on {
@@ -257,6 +270,7 @@ pub(crate) fn answer(hub: &Arc<Hub>, call: Call, by: By) -> Result<Content, Refu
             limited::agree(hub, &kept, Some(&mark))?;
         }
         Call::Remove { id } => {
+            limited::forget_permits(hub, &id, None);
             automations.forget_inbox(&id);
             automations.state().book.remove(&id);
             limited::keep(hub);
@@ -271,8 +285,8 @@ pub(crate) fn answer(hub: &Arc<Hub>, call: Call, by: By) -> Result<Content, Refu
         }
         Call::Run { id, dry, .. } => {
             let now = now();
-            let is_connected = |kept: &Automation| matches!(kept.work, Work::Connected(_));
-            if dry && !automations.state().book.get(&id).is_some_and(is_connected) {
+            let has_services = |kept: &Automation| kept.work.services().is_some();
+            if dry && !automations.state().book.get(&id).is_some_and(has_services) {
                 let why = t("Einen Probelauf gibt es nur mit verbundenen Diensten.");
                 return Err(Refusal::coded(refusal::FAILED, why));
             }

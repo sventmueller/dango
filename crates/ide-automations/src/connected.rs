@@ -1,6 +1,7 @@
-//! Work that uses connected services (docs/phase-42.md, E615, E616, E618): what the user chose beforehand, as nobody is
-//! there at night to be asked. Its agent reads its project and these sources and changes nothing; what leaves goes
-//! through the fixed steps after it, of which it words the text alone.
+//! The connected services of an automation (docs/phase-42.md, E615, E616, E618, E665): what the user chose beforehand,
+//! as nobody is there at night to be asked. In a session its agent works as in any thread and uses these sources
+//! without a question; a model of the server reads them and its project and changes nothing. The fixed steps come after
+//! either, which words their text alone.
 
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
@@ -15,11 +16,14 @@ pub const MOST_USES: usize = 12;
 pub struct Connected {
     /// What its agent is asked to do.
     pub text: String,
-    /// The agent that works, one of [`LIMITED_AGENTS`]; the app's own without it. Another one gets its sources beforehand,
-    /// each called with the fixed arguments alone.
+    /// The agent that works. In a session any of the server's catalogue; else one of [`LIMITED_AGENTS`], which gets its
+    /// sources beforehand, each called with the fixed arguments alone, or the app's own without it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub agent: Option<String>,
-    /// The server's model that does it.
+    /// The permission mode of a session, as [`crate::Work::Prompt`] has it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mode: Option<String>,
+    /// The server's model that does it; empty for a session, whose agent has its own sign-in.
     pub model: String,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub sources: Vec<Source>,
@@ -27,8 +31,8 @@ pub struct Connected {
     pub steps: Vec<Step>,
 }
 
-/// A reading action its agent may call. One that brings strangers' text is called by the server instead, with
-/// `arguments` alone, and the agent gets no more than a summary of each entry.
+/// A reading action its agent may call. Outside a session one that brings strangers' text is called by the server
+/// instead, with `arguments` alone, and the agent gets no more than a summary of each entry.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Source {
     /// The id of the connection.
@@ -90,7 +94,19 @@ impl Connected {
         prints
     }
 
+    /// Whether a model of the server can do it.
     pub fn is_valid(&self) -> bool {
+        let known = (self.agent.as_deref()).is_none_or(|agent| LIMITED_AGENTS.contains(&agent));
+        known && !self.model.trim().is_empty() && self.uses_fit()
+    }
+
+    /// Whether an agent can do it in a session.
+    pub fn is_session(&self) -> bool {
+        let named = (self.agent.as_deref()).is_some_and(|agent| !agent.trim().is_empty());
+        named && self.model.is_empty() && self.uses_fit()
+    }
+
+    fn uses_fit(&self) -> bool {
         let named = |names: [&str; 2]| names.iter().all(|name| !name.trim().is_empty());
         let sources = self.sources.iter().all(|one| named([&one.connection, &one.action]));
         let steps = (self.steps.iter()).all(|step| {
@@ -98,10 +114,7 @@ impl Connected {
                 && !step.text.trim().is_empty()
                 && !step.arguments.contains_key(&step.text)
         });
-        let known = (self.agent.as_deref()).is_none_or(|agent| LIMITED_AGENTS.contains(&agent));
-        known
-            && self.sources.iter().filter(|source| source.news).count() <= 1
-            && !self.model.trim().is_empty()
+        self.sources.iter().filter(|source| source.news).count() <= 1
             && !(self.sources.is_empty() && self.steps.is_empty())
             && self.sources.len() <= MOST_USES
             && self.steps.len() <= MOST_USES
@@ -167,6 +180,7 @@ mod tests {
         let mut work = Connected {
             text: "Sum up".into(),
             agent: None,
+            mode: None,
             model: "m".into(),
             sources: Vec::new(),
             steps: vec![step],
@@ -176,5 +190,44 @@ mod tests {
         assert!(!work.is_valid());
         work.steps.clear();
         assert!(!work.is_valid(), "one without services is a plain prompt");
+    }
+
+    #[test]
+    fn a_session_has_an_agent_and_no_model_of_the_server() {
+        let source = Source {
+            connection: "c".into(),
+            action: "list".into(),
+            arguments: Map::new(),
+            news: true,
+        };
+        let session = Connected {
+            text: "Sum up".into(),
+            agent: Some("gemini".into()),
+            mode: None,
+            model: String::new(),
+            sources: vec![source],
+            steps: Vec::new(),
+        };
+        assert!(session.is_session() && !session.is_valid());
+        let work = crate::Work::Session(session.clone());
+        assert!(work.is_valid() && work.needs_consent() && !crate::Work::Connected(session.clone()).is_valid());
+        let kept: crate::Work = serde_json::from_str(&serde_json::to_string(&work).unwrap()).unwrap();
+        assert_eq!(kept, work);
+        for unfit in [
+            Connected {
+                agent: None,
+                ..session.clone()
+            },
+            Connected {
+                model: "m".into(),
+                ..session.clone()
+            },
+            Connected {
+                sources: Vec::new(),
+                ..session
+            },
+        ] {
+            assert!(!unfit.is_session());
+        }
     }
 }

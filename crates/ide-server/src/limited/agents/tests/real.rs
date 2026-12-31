@@ -300,18 +300,18 @@ fn the_agent_of_the_central_workspace_has_the_servers_tools_alone() {
     }
 }
 
-/// `REAL_LOGINS` names the folder that holds the sign-ins, one folder for each agent, made by `limited-sign-in`.
+/// Each agent works with the sign-in the variables of this test lead it to, as they do its threads.
 #[test]
-#[ignore = "needs a subscription the user signed in to, and uses up its limits"]
-fn an_agent_with_a_real_subscription_uses_the_servers_tool_and_answers() {
-    let kept = PathBuf::from(std::env::var("REAL_LOGINS").expect("REAL_LOGINS names the folder"));
-    let logins = crate::limited::logins::Logins::at(kept);
+#[ignore = "needs the user's normal sign-in, and uses up its limits"]
+fn an_agent_with_its_normal_sign_in_uses_the_servers_tool_and_answers() {
+    let env: Vec<(String, String)> = std::env::vars().collect();
     for (agent, program) in programs() {
         let folder = folder("real-login");
         let services = Fixture::new("real-login-tools");
         let tools = Arc::<crate::limited::order_tools::OrderTools>::clone(&services.tools);
         let id = format!("subscription/{}/", agent.command());
-        let chosen = logins.chosen(agent, &id).expect("is signed in");
+        let login = Login::of(agent, &id, env.clone(), &folder.join("connectors")).expect("a model of its own");
+        assert_eq!(login.missing(program.clone()), None);
         let prompt = "Call the tool use_connector once with connection \"Tracker\", action \"list\" and empty arguments. \
             Then answer with the single word finished, whatever the tool said.";
         let task = Task {
@@ -319,7 +319,7 @@ fn an_agent_with_a_real_subscription_uses_the_servers_tool_and_answers() {
             program,
             project: folder.join("project"),
             prompt,
-            sign_in: SignIn::Subscription(chosen.taken(&Cancel::new()).expect("is free")),
+            sign_in: SignIn::Subscription(login),
             allowance: Allowance {
                 requests: 12,
                 tokens: 100_000,
@@ -329,7 +329,10 @@ fn an_agent_with_a_real_subscription_uses_the_servers_tool_and_answers() {
             works: Some(works(Some(tools), true)),
         };
         let words = run(task, &Cancel::new()).words;
-        let names: Vec<String> = logins.models(agent).into_iter().map(|(_, name)| name).collect();
+        let names: Vec<String> = crate::limited::logins::models(agent, &env)
+            .into_iter()
+            .map(|(_, name)| name)
+            .collect();
         println!(
             "{agent:?} answers {words:?}, called {}, offers {names:?}",
             services.calls()

@@ -1,3 +1,5 @@
-- Nouveau dans les réglages : Contrôle du Mac. Une fois activé, vos agents peuvent regarder d’autres apps de votre Mac et les utiliser. Une question vous est posée avant qu’un agent regarde une app et avant qu’il y change quelque chose, et vous pouvez l’arrêter à tout moment.
-- Le Hub répond aussi avec votre abonnement Claude ou ChatGPT, sans clé d’API. Connectez-vous une fois dans les réglages, sous Hub.
-- Corrigé : le Hub peut lire votre calendrier et vos rappels aussitôt, même si vous l’autorisez pendant que Dango est ouvert.
+- Le Hub affiche désormais vos automatisations à droite : ce qui est en cours, ce qui a échoué, ce qui est à venir et ce qui est terminé, avec un filtre par état et par période. Un clic ouvre le journal d’une exécution ou les réglages d’une automatisation.
+- Vous pouvez dicter au Hub et joindre des fichiers, par exemple des textes, des images et des PDF. Sur l’iPhone, le Hub propose maintenant aussi la commande vocale, ses réglages, vos fils en cours et vos automatisations.
+- L’agent d’une automatisation travaille désormais comme dans n’importe quel fil : avec sa connexion normale, ses outils et vos connecteurs. Il demande avant de modifier quelque chose via un connecteur ; vous pouvez autoriser la plupart des actions de façon permanente pour cette seule automatisation.
+- Le Hub utilise la connexion normale de l’agent sur le serveur. La connexion séparée de la version précédente disparaît.
+- Corrigé : le Hub peut de nouveau lire votre calendrier et vos rappels après un redémarrage automatique du serveur de Dango.

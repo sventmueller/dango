@@ -11,7 +11,7 @@ use splat_i18n::{t, tf};
 
 use super::kept::{self, Run, during};
 use super::tools::Refused;
-use super::{mac, rights_of, services, turn, work};
+use super::{attached, mac, rights_of, services, turn, work};
 use crate::automation_book::now;
 use crate::hub::Hub;
 use crate::tools::for_central::{self, NotGiven, Order};
@@ -192,6 +192,7 @@ fn give(hub: &Hub, id: u64, mut card: Card) -> Result<(), Refusal> {
         thread,
         title,
         text,
+        files,
         ..
     } = card.ask.clone()
     else {
@@ -220,6 +221,7 @@ fn give(hub: &Hub, id: u64, mut card: Card) -> Result<(), Refusal> {
     }
     let order = Order {
         text: &text,
+        files: attached::handed(hub, &files)?,
         marks: rights_of(card.marks),
         counts: &|| true,
     };

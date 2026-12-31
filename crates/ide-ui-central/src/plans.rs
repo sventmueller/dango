@@ -1,8 +1,6 @@
 //! The tab with the automations of every project the central workspace sees and with its own: its reports and reminders
 //! are proposed, switched, run, changed and removed here, those of a project open there.
 
-mod model;
-mod run;
 mod sheet;
 mod views;
 
@@ -11,6 +9,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use ide_automations::wire::ListedAutomation;
 use ide_automations::{Automation, Work};
+use ide_central::model::plans::{self as model, PlanDraft};
 use ide_central::model::{Line, Tone};
 use ide_central::wire::{AutomationPlace, Call, EntryPlace, Plans};
 use ide_core::explain::Explained;
@@ -32,7 +31,7 @@ use objc2_foundation::{NSNotification, NSObjectProtocol, NSString, NSUUID};
 use splat_i18n::{t, tf};
 
 use crate::host::{ask, host};
-use model::PlanDraft;
+use crate::log::Log;
 
 /// The least width the rows keep before the tab scrolls sideways.
 const LEAST: f64 = 360.0;
@@ -430,7 +429,7 @@ impl PlansView {
     fn read_run(&self, entry: &ListedAutomation) {
         let run = model::unseen(entry).or(entry.last.as_ref());
         if let Some((run, window)) = run.zip(self.free_window()) {
-            run::show(&window, &entry.automation, run);
+            crate::log::show(&window, Log::of_plan(&entry.automation, run));
             self.see(entry);
         }
     }

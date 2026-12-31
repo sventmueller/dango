@@ -6,6 +6,7 @@ mod card;
 mod entries;
 mod items;
 mod message;
+pub(crate) mod opened;
 pub(crate) mod parts;
 #[cfg(feature = "selftest")]
 mod selftest_probe;
@@ -147,6 +148,7 @@ define_class!(
                     match page {
                         SettingsPage::MacSources => host().show_sources(),
                         SettingsPage::Connectors => host().show_services(),
+                        SettingsPage::Central => host().show_settings(),
                         SettingsPage::Unknown => {}
                     }
                 }
@@ -174,9 +176,19 @@ define_class!(
         #[unsafe(method(ideHubRepeat:))]
         fn repeat_action(&self, _sender: Option<&AnyObject>) {
             guarded((), || {
-                let said = host().conversation().and_then(|talk| items::last_said(&talk).map(str::to_owned));
-                if let (Some(said), Some(ui)) = (said, self.ivars().ui.get()) {
-                    ui.message.say(said);
+                let said = host().conversation().and_then(|talk| items::last_said(&talk));
+                if let (Some((entry, text, files)), Some(ui)) = (said, self.ivars().ui.get()) {
+                    ui.message.again(entry, text, files);
+                }
+            });
+        }
+
+        #[unsafe(method(ideHubFile:))]
+        fn file_action(&self, sender: Option<&AnyObject>) {
+            guarded((), || {
+                let said = host().conversation();
+                if let Some((entry, file)) = said.and_then(|talk| items::file_at(&talk, build::tag_of(sender))) {
+                    opened::open(self, entry, file);
                 }
             });
         }
@@ -260,7 +272,7 @@ impl HubView {
         scroll.setHasVerticalScroller(true);
         scroll.setAutohidesScrollers(true);
         scroll.setDocumentView(Some(&document));
-        let message = Message::new(mtm, &self.ivars().kit);
+        let message = Message::new(mtm, &self.ivars().kit, self.ivars().workspace);
         self.addSubview(&scroll);
         self.addSubview(&message);
         ide_ui_common::util::auto_layout(&[&scroll, &message]);
@@ -335,7 +347,7 @@ impl HubView {
         let talk = talk.as_deref().unwrap_or(&empty);
         self.show_stage(ui, (&stage, away.as_ref()), talk);
         self.take(ui, talk);
-        ui.message.follow(&stage, away.as_ref(), talk.works);
+        ui.message.follow(&stage, away.as_ref(), talk);
         self.ivars().stage.replace(Some(stage));
         self.ivars().away.replace(away);
         if let Some(card) = self.ivars().sought.get() {

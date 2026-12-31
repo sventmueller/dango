@@ -1,39 +1,40 @@
-//! The message field below the conversation, with the button that sends and stops, and above it what keeps a message
-//! from going.
+//! The message field below the conversation, laid out as the composer of the agent tabs: what is attached, the text with
+//! the microphone, and below it the buttons that attach and that send or stop. Above it stands what keeps a message from
+//! going.
+
+mod files;
+mod sending;
 
 use std::cell::{Cell, OnceCell, RefCell};
 use std::rc::Rc;
 use std::time::Instant;
 
-use ide_central::model::talk::Stage;
+use ide_central::model::talk::{Conversation, Stage};
 use ide_central::wire::Call;
+use ide_ui_agent_composer::DictatedField;
 use ide_ui_agent_composer::field::{ComposeField, ComposerSetup, Hooks, Shape};
 use ide_ui_agent_kit::{State, send, stop, style, ui};
-use ide_ui_common::panel::announce;
-use ide_ui_common::util::{activate, guarded, pin_edges};
+use ide_ui_common::util::{activate, guarded, ns, pin_edges};
+use ide_ui_common::workspace_host::{Notices, Workspace, WorkspaceId};
 use ide_ui_common::{build, paint};
 use objc2::rc::{Retained, Weak};
 use objc2::runtime::AnyObject;
 use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send, sel};
-use objc2_app_kit::{NSBox, NSButton, NSLayoutAttribute, NSStackView, NSView};
-use objc2_foundation::{NSObjectProtocol, NSUUID};
+use objc2_app_kit::{NSAccessibility, NSBox, NSButton, NSProgressIndicator, NSStackView, NSView};
+use objc2_foundation::NSObjectProtocol;
 use splat_i18n::t;
 
 use super::parts;
 use crate::host::{Away, ask_talk, host};
+use sending::Going;
 
 /// The field's height on one line, and at the most before it scrolls.
 const GROWS: Shape = Shape::Grows { min: 20.0, max: 180.0 };
 
-/// A message on its way; one sent again after it failed counts once.
-#[derive(Clone)]
-struct Going {
-    once: String,
-    text: String,
-}
-
 #[derive(Default)]
 pub(super) struct Ivars {
+    /// The window whose tab it is.
+    workspace: Cell<Option<WorkspaceId>>,
     ui: OnceCell<Ui>,
     /// The message sent last, until the server took it.
     going: RefCell<Option<Going>>,
@@ -41,6 +42,8 @@ pub(super) struct Ivars {
     /// Whether a message can go at all.
     can: Cell<bool>,
     works: Cell<bool>,
+    /// Whether the server takes files with a message.
+    takes_files: Cell<bool>,
     sent: Cell<Option<Instant>>,
     problem: RefCell<Option<String>>,
 }
@@ -50,6 +53,9 @@ struct Ui {
     frame: Retained<NSBox>,
     field: Rc<ComposeField>,
     _hooks: Rc<Listens>,
+    attach: Retained<NSButton>,
+    /// Turns while a message with files is on its way.
+    upload: Retained<NSProgressIndicator>,
     send: Retained<NSButton>,
 }
 
@@ -68,7 +74,9 @@ impl Hooks for Listens {
         self.on(Message::show_button);
     }
 
-    fn attachments_changed(&self) {}
+    fn attachments_changed(&self) {
+        self.on(Message::show_button);
+    }
 
     fn submit(&self) {
         self.on(Message::submit);
@@ -87,7 +95,27 @@ impl Hooks for Listens {
     }
 
     fn takes_attachments(&self) -> bool {
-        false
+        self.0.load().is_some_and(|message| message.ivars().takes_files.get())
+    }
+}
+
+impl DictatedField for Listens {
+    fn notice(&self, text: &str) -> bool {
+        let workspace = self.0.load().and_then(|message| message.ivars().workspace.get());
+        let workspace = workspace.and_then(Workspace::open);
+        workspace.inspect(|workspace| workspace.show_notice(text)).is_some()
+    }
+
+    fn is_open(&self) -> bool {
+        self.0.load().is_some()
+    }
+
+    fn changed(&self) {
+        self.on(Message::show_button);
+    }
+
+    fn send(&self) {
+        self.on(Message::submit_typed);
     }
 }
 
@@ -113,6 +141,16 @@ define_class!(
             });
         }
 
+        #[unsafe(method(ideHubAttach:))]
+        fn attach_action(&self, _sender: Option<&AnyObject>) {
+            guarded((), || {
+                if let Some(ui) = self.ivars().ui.get() {
+                    ui.field.attach();
+                    ui.field.take_focus();
+                }
+            });
+        }
+
         #[unsafe(method(ideHubServers:))]
         fn servers_action(&self, _sender: Option<&AnyObject>) {
             guarded((), || host().show_servers());
@@ -130,8 +168,12 @@ define_class!(
 );
 
 impl Message {
-    pub(super) fn new(mtm: MainThreadMarker, kit: &Rc<State>) -> Retained<Message> {
-        let this = Self::alloc(mtm).set_ivars(Ivars::default());
+    /// The field of the tab in the window `workspace`.
+    pub(super) fn new(mtm: MainThreadMarker, kit: &Rc<State>, workspace: WorkspaceId) -> Retained<Message> {
+        let this = Self::alloc(mtm).set_ivars(Ivars {
+            workspace: Cell::new(Some(workspace)),
+            ..Ivars::default()
+        });
         // SAFETY: NSView's plain initializer, called once on the newly allocated view.
         let this: Retained<Message> = unsafe { msg_send![super(this), init] };
         let _ = this.ivars().ui.set(this.build(mtm, kit));
@@ -150,38 +192,65 @@ impl Message {
             outside_as_files: true,
             markdown: false,
         };
-        let field = ComposeField::build(mtm, setup, GROWS, ui::Pictures::default(), None);
+        let mic = ide_ui_agent_composer::host::host().dictation(mtm);
+        let field = ComposeField::build(mtm, setup, GROWS, ui::Pictures::default(), mic);
         let hooks = Rc::new(Listens(Weak::from(self)));
         let listens: Rc<dyn Hooks> = hooks.clone();
         field.set_hooks(Rc::downgrade(&listens));
         field.set_label(placeholder);
+        let attach = ui::symbol_button(
+            mtm,
+            "plus",
+            t("Dateien oder Bilder anhängen"),
+            style::chat(13.0),
+            self,
+            sel!(ideHubAttach:),
+            0,
+        );
+        let upload = ui::spinner(mtm);
+        upload.setHidden(true);
+        upload.setAccessibilityLabel(Some(&ns(t("Anhänge werden gesendet …"))));
         let send = send::button(mtm, self, sel!(ideHubSend:));
-        let row = ui::row(mtm, 8.0, &[&field.editor, &send]);
-        row.setAlignment(NSLayoutAttribute::Bottom);
-        ui::keep_spacing(&row, 8.0);
-        let insets = ui::insets(7.0, 14.0, 7.0, 7.0);
-        let frame = ui::framed_kept(mtm, &row, &paint::border(), Some(&paint::raised()), 18.0, insets);
+        let footer = ui::row(mtm, 8.0, &[&attach, &ui::spacer(mtm), &upload, &send]);
+        let parts = ui::column(mtm, 8.0, &[&field.chips, &field.editor, &footer]);
+        for stack in [&footer, &parts] {
+            ui::keep_spacing(stack, 8.0);
+        }
+        let insets = ui::insets(10.0, 12.0, 8.0, 10.0);
+        let frame = ui::framed_kept(mtm, &parts, &paint::border(), Some(&paint::raised()), 10.0, insets);
+        ui::group(&frame, t("Eingabe"));
+        if let Some(mic) = &field.mic {
+            footer.insertArrangedSubview_atIndex(&mic.line, 1);
+            activate([mic
+                .button
+                .centerXAnchor()
+                .constraintEqualToAnchor(&send.centerXAnchor())]);
+            let dictated: Rc<dyn DictatedField> = Rc::new(Listens(Weak::from(self)));
+            ide_ui_agent_composer::host::host().dictate_into(mic, &field.text_view, dictated);
+        }
         let notes = ui::column(mtm, 4.0, &[]);
         let column = ui::column(mtm, 8.0, &[&notes, &frame]);
         self.addSubview(&column);
         pin_edges(&column, self);
-        activate([field
-            .editor
-            .centerYAnchor()
-            .constraintEqualToAnchor(&row.centerYAnchor())]);
         Ui {
             notes,
             frame,
             field,
             _hooks: hooks,
+            attach,
+            upload,
             send,
         }
     }
 
-    /// Follows what the tab shows and whether the agent works.
-    pub(super) fn follow(&self, stage: &Stage, away: Option<&Away>, works: bool) {
+    /// Follows what the tab shows, whether the agent works and what the server takes.
+    pub(super) fn follow(&self, stage: &Stage, away: Option<&Away>, talk: &Conversation) {
         self.ivars().can.set(*stage == Stage::Talks);
-        self.ivars().works.set(works);
+        self.ivars().works.set(talk.works);
+        self.ivars().takes_files.set(talk.takes_files);
+        if let Some(ui) = self.ivars().ui.get() {
+            ui.attach.setEnabled(talk.takes_files);
+        }
         self.show_notes(stage, away);
         self.show_button();
     }
@@ -234,17 +303,37 @@ impl Message {
         self.ivars().ui.get().map(|ui| ui.field.text()).unwrap_or_default()
     }
 
+    /// Whether there is anything to send, which the text of a running dictation will be.
+    fn has_content(&self) -> bool {
+        let Some(ui) = self.ivars().ui.get() else { return false };
+        !ui.field.text().trim().is_empty()
+            || ui.field.has_attachments()
+            || ide_ui_agent_composer::host::host().is_dictating(&ui.field.text_view)
+    }
+
     /// Whether the button stops the agent now rather than sends.
     fn stops(&self) -> bool {
-        self.ivars().works.get() && self.text().trim().is_empty()
+        self.ivars().works.get() && !self.has_content()
+    }
+
+    /// Ends a dictation into the field, which sends once its text is in; whether one ran.
+    fn send_dictation(&self) -> bool {
+        let ui = self.ivars().ui.get();
+        ui.is_some_and(|ui| ide_ui_agent_composer::host::host().send_dictation(&ui.field.text_view))
     }
 
     fn show_button(&self) {
         let Some(ui) = self.ivars().ui.get() else { return };
-        let can_send = self.ivars().can.get() && !self.ivars().is_busy.get() && !self.text().trim().is_empty();
+        let can_send = self.ivars().can.get() && !self.ivars().is_busy.get() && self.has_content();
         let stops = self.stops();
         send::show(&ui.send, stops, stops || can_send);
         send::fit(&ui.send);
+    }
+
+    fn show_upload(&self, runs: bool) {
+        if let Some(ui) = self.ivars().ui.get() {
+            ui.upload.setHidden(!runs);
+        }
     }
 
     fn show_focus(&self, focused: bool) {
@@ -263,60 +352,10 @@ impl Message {
     pub(super) fn text_size_changed(&self) {
         if let Some(ui) = self.ivars().ui.get() {
             ui.field.text_size_changed();
+            ui.field.refresh_chips();
+            ui::resize_symbol(&ui.attach, style::chat(13.0));
             send::fit(&ui.send);
         }
-    }
-
-    /// Sends what stands in the field, which empties once the server took it.
-    fn submit(&self) {
-        let text = self.text().trim().to_owned();
-        if !text.is_empty() {
-            self.say(text);
-        }
-    }
-
-    /// Says `text` as the user.
-    pub(super) fn say(&self, text: String) {
-        if !self.ivars().can.get() || self.ivars().is_busy.replace(true) {
-            return;
-        }
-        let again = self.ivars().going.take().filter(|going| going.text == text);
-        let going = again.unwrap_or_else(|| Going {
-            once: NSUUID::new().UUIDString().to_string(),
-            text,
-        });
-        self.ivars().going.replace(Some(going.clone()));
-        self.ivars().problem.replace(None);
-        self.show_button();
-        let me = Weak::from(self);
-        let call = Call::Say {
-            once: going.once,
-            text: going.text.clone(),
-            project: None,
-            spoken: false,
-        };
-        ask_talk(call, move |done| {
-            if let Some(me) = me.load() {
-                me.said(&going.text, done.err().map(|why| why.0));
-            }
-        });
-    }
-
-    /// The server took `text`, or did not for the reason `problem`; then it stays in the field.
-    fn said(&self, text: &str, problem: Option<String>) {
-        self.ivars().is_busy.set(false);
-        if let Some(why) = &problem {
-            announce(self.mtm(), why);
-        } else {
-            self.ivars().going.replace(None);
-            self.ivars().sent.set(Some(Instant::now()));
-            if let Some(ui) = self.ivars().ui.get().filter(|_| self.text().trim() == text) {
-                ui.field.clear();
-            }
-            self.to_end();
-        }
-        self.ivars().problem.replace(problem);
-        crate::talk_changed();
     }
 
     /// Follows the conversation from here on, wherever the user had scrolled to.
@@ -350,6 +389,20 @@ impl Message {
             ui.field.set_text(text);
             self.submit();
         }
+    }
+
+    /// Attaches the file at `path` as the open panel does; whether the button for that can be used.
+    pub(super) fn attach_as_user(&self, path: std::path::PathBuf) -> bool {
+        self.ivars().ui.get().is_some_and(|ui| {
+            ui.field.attach_files(vec![path]);
+            ui.attach.isEnabled()
+        })
+    }
+
+    /// How many attachments wait in the field.
+    pub(super) fn attached(&self) -> usize {
+        let ui = self.ivars().ui.get();
+        ui.map_or(0, |ui| ui.field.attachments().len())
     }
 
     /// Empties the field; whether it shows its placeholder then.

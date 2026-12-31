@@ -835,7 +835,6 @@ fn codex_mcp(program: &Path, site: &Site, home: &Path) -> Row {
         instructions: None,
         untrusted: vec![site.worktree.clone(), site.main.clone()],
         mcp_servers: ide_codex::order::mcp_servers(&Supervisor::new(), program, &site.login).unwrap_or_default(),
-        barred: Vec::new(),
     });
     let thread = Thread::new(ThreadId::new(), ide_codex::AGENT, &site.worktree);
     let (tx, rx) = channel();

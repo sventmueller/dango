@@ -16,6 +16,8 @@ pub struct Conversation {
     /// Who answers; none until the user chose.
     pub operator: Option<Operator>,
     pub marks: Marks,
+    /// Whether files can go with what the user says.
+    pub takes_files: bool,
 }
 
 impl Conversation {
@@ -37,6 +39,7 @@ impl Conversation {
             self.works = talk.works;
             self.operator = talk.operator;
             self.marks = talk.marks;
+            self.takes_files = talk.takes_files;
         }
     }
 

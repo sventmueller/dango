@@ -2,7 +2,7 @@
 
 use ide_central::model::Written;
 use ide_central::model::talk::Conversation;
-use ide_central::wire::{Said, TalkEntry};
+use ide_central::wire::{DraftAttachment, SAID_FILES, Said, TalkEntry};
 use splat_i18n::t;
 
 /// What an item is, which stays as the conversation goes on.
@@ -83,12 +83,31 @@ fn day_words(at: &Written) -> String {
     }
 }
 
-/// What the user said last, which a notice after it is about.
-pub(super) fn last_said(talk: &Conversation) -> Option<&str> {
+/// What the user said last, which a notice after it is about: its entry, the text and the files.
+pub(super) fn last_said(talk: &Conversation) -> Option<(u64, String, Vec<DraftAttachment>)> {
     talk.entries.iter().rev().find_map(|entry| match &entry.said {
-        Said::User { text, .. } => Some(text.as_str()),
+        Said::User { text, files, .. } => Some((entry.id, text.clone(), files.clone())),
         _ => None,
     })
+}
+
+/// The tag of the button that opens the file at `place` of the entry `entry`.
+pub(super) fn file_tag(entry: u64, place: usize) -> isize {
+    let tag = usize::try_from(entry)
+        .ok()
+        .and_then(|entry| entry.checked_mul(SAID_FILES)?.checked_add(place));
+    tag.and_then(|tag| isize::try_from(tag).ok()).unwrap_or(-1)
+}
+
+/// The entry and the id of the file a button with `tag` opens.
+pub(super) fn file_at(talk: &Conversation, tag: isize) -> Option<(u64, String)> {
+    let tag = usize::try_from(tag).ok()?;
+    let entry = (tag / SAID_FILES) as u64;
+    let said = talk.entries.iter().find(|held| held.id == entry)?;
+    match &said.said {
+        Said::User { files, .. } => Some((entry, files.get(tag % SAID_FILES)?.id.clone())),
+        _ => None,
+    }
 }
 
 #[cfg(test)]
@@ -120,6 +139,7 @@ mod tests {
             text: text.into(),
             project: None,
             spoken: false,
+            files: Vec::new(),
         }
     }
 
@@ -148,7 +168,33 @@ mod tests {
         assert_eq!(words, ["day 3", t("Gestern"), t("Heute")]);
         assert_eq!(keys(&talk).first(), Some(&Key::Earlier));
         assert_eq!(keys(&talk).len(), 8);
-        assert_eq!(last_said(&talk), Some("d"));
+        assert_eq!(last_said(&talk), Some((4, "d".to_owned(), Vec::new())));
+    }
+
+    #[test]
+    fn a_button_leads_to_the_file_of_its_entry() {
+        let file = |id: usize| DraftAttachment {
+            id: id.to_string(),
+            name: "a.txt".into(),
+            size: 1,
+        };
+        let said = |files: std::ops::Range<usize>| Said::User {
+            text: String::new(),
+            project: None,
+            spoken: false,
+            files: files.map(file).collect(),
+        };
+        let talk = Conversation {
+            entries: vec![entry(3, 10, said(0..SAID_FILES)), entry(4, 10, said(50..51))],
+            ..Conversation::default()
+        };
+        let opens = |entry, place| file_at(&talk, file_tag(entry, place));
+        assert_eq!(opens(3, 0), Some((3, "0".into())));
+        assert_eq!(opens(3, SAID_FILES - 1), Some((3, (SAID_FILES - 1).to_string())));
+        assert_eq!(opens(4, 0), Some((4, "50".into())));
+        assert_eq!((opens(4, 1), opens(5, 0)), (None, None));
+        assert_eq!(file_at(&talk, file_tag(u64::MAX, 0)), None);
+        assert_eq!(last_said(&talk), Some((4, String::new(), vec![file(50)])));
     }
 
     #[test]

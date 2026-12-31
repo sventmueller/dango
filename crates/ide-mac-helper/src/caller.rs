@@ -22,7 +22,8 @@ pub fn is_the_server(pid: u32, facts: &Facts, variant: &str) -> bool {
 }
 
 /// Whether launchd calls the server so: by its identifier as a login item, or, opened as an app, by what Launch
-/// Services makes of it, `application.<identifier>.<number>.<number>`.
+/// Services makes of it, `application.<identifier>.<number>.<number>`, with a UUID behind it where it was opened as a new
+/// instance, as a restarting server opens itself.
 fn is_job_of(job: &str, variant: &str) -> bool {
     let server = format!("{SERVER_BUNDLE_ID}{variant}");
     if job == server {
@@ -33,8 +34,17 @@ fn is_job_of(job: &str, variant: &str) -> bool {
         .and_then(|job| job.strip_prefix(&server))
         .and_then(|job| job.strip_prefix('.'));
     numbers.is_some_and(|numbers| {
+        let numbers = match numbers.rsplit_once('.') {
+            Some((numbers, last)) if is_uuid(last) => numbers,
+            _ => numbers,
+        };
         (numbers.split('.')).all(|number| !number.is_empty() && number.bytes().all(|byte| byte.is_ascii_digit()))
     })
+}
+
+fn is_uuid(text: &str) -> bool {
+    let is_hex = |part: &str| part.bytes().all(|byte| byte.is_ascii_hexdigit());
+    text.split('-').map(str::len).eq([8, 4, 4, 4, 12]) && text.split('-').all(is_hex)
 }
 
 /// What macOS says about `pid` now.
@@ -90,6 +100,14 @@ mod tests {
     }
 
     #[test]
+    fn a_server_that_restarted_itself_is_answered() {
+        let job = format!("application.{SERVER_BUNDLE_ID}.784456630.784456635.90134413-60CD-4608-B726-D357023E09FB");
+        assert!(is_the_server(7, &facts(&job, 7), ""));
+        assert!(!is_the_server(7, &facts(&job, 5), ""), "one with a folder of its own");
+        assert!(!is_the_server(7, &facts(&job, 7), ".debug"));
+    }
+
+    #[test]
     fn a_second_server_is_not_answered_however_it_was_started() {
         let started_by_a_program = Facts {
             job: None,
@@ -126,6 +144,10 @@ mod tests {
             format!("application.{SERVER_BUNDLE_ID}"),
             format!("application.{SERVER_BUNDLE_ID}."),
             format!("application.{SERVER_BUNDLE_ID}.debug.1.2"),
+            format!("application.{SERVER_BUNDLE_ID}.90134413-60CD-4608-B726-D357023E09FB"),
+            format!("application.{SERVER_BUNDLE_ID}.1.2.90134413-60CD-4608-B726"),
+            format!("application.{SERVER_BUNDLE_ID}.1.2.90134413-60CD-4608-B726-D357023E09FZ"),
+            format!("application.{SERVER_BUNDLE_ID}.90134413-60CD-4608-B726-D357023E09FB.1.2"),
             format!("com.evil.{SERVER_BUNDLE_ID}"),
         ] {
             assert!(!is_the_server(7, &facts(&job, 7), ""), "{job}");

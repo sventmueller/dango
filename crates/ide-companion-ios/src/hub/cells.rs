@@ -15,8 +15,10 @@ use splat_i18n::{t, tf};
 use super::{HubController, Tap};
 use crate::appearance::{ns, symbol as image};
 use crate::hub_model::cards::{self, Act, CardView};
-use crate::hub_model::rows::{Going, Look, Row};
+use crate::hub_model::pages::Area;
+use crate::hub_model::rows::{Going, Look, Row, To};
 use crate::message_text::message;
+use crate::screen;
 use crate::ui_helpers::action;
 use crate::view_kit::{Text, activate, label, stack, symbol};
 
@@ -37,6 +39,12 @@ pub(super) fn cell(hub: &HubController, row: &Row, hand: &Hand) -> Retained<UITa
             let line = t("Nichts wartet auf dich.");
             plain(mtm, "checkmark.circle", &UIColor::secondaryLabelColor(), line)
         }
+        Row::NothingRuns => plain(
+            mtm,
+            "moon.zzz",
+            &UIColor::secondaryLabelColor(),
+            t("Gerade arbeitet kein Agent."),
+        ),
         Row::Silence => {
             let line = t("Frag, was ansteht, oder gib einen Auftrag.");
             plain(
@@ -46,30 +54,26 @@ pub(super) fn cell(hub: &HubController, row: &Row, hand: &Hand) -> Retained<UITa
                 line,
             )
         }
+        Row::File { name, size, .. } => leading(
+            mtm,
+            "paperclip",
+            &UIColor::tintColor(),
+            (name, &screen::size(*size)),
+            true,
+        ),
         Row::Small { symbol, look, text, .. } => plain(mtm, symbol, &colour(*look), text),
-        Row::Waiting {
+        Row::Lead {
             symbol,
             look,
             title,
             below,
+            to,
             ..
-        } => leading(mtm, symbol, &colour(*look), title, below),
-        Row::Task {
-            symbol,
-            look,
-            title,
-            below,
-            line,
-            ..
-        } => {
-            let below = if line.is_empty() {
-                below.clone()
-            } else {
-                format!("{below}\n{line}")
-            };
-            leading(mtm, symbol, &colour(*look), title, &below)
-        }
-        Row::Earlier => earlier(mtm),
+        } => leading(mtm, symbol, &colour(*look), (title, below), !matches!(to, To::Told(_))),
+        Row::All(Area::Tasks) => link(mtm, t("Alle Aufgaben zeigen")),
+        Row::All(_) => link(mtm, t("Alle Automationen zeigen")),
+        Row::Earlier => link(mtm, t("Frühere zeigen")),
+        Row::Marked(words) => plain(mtm, "hand.raised", &UIColor::systemOrangeColor(), words),
         Row::Text { who, own, text, .. } => said(mtm, who, *own, text),
         Row::Going { text, going, .. } => on_its_way(mtm, text, going),
         Row::Works => works(mtm),
@@ -77,10 +81,11 @@ pub(super) fn cell(hub: &HubController, row: &Row, hand: &Hand) -> Retained<UITa
     }
 }
 
-fn colour(look: Look) -> Retained<UIColor> {
+pub(super) fn colour(look: Look) -> Retained<UIColor> {
     match look {
         Look::Asks => UIColor::systemOrangeColor(),
         Look::Failed => UIColor::systemRedColor(),
+        Look::Works => UIColor::tintColor(),
         Look::Quiet => UIColor::secondaryLabelColor(),
     }
 }
@@ -97,24 +102,33 @@ fn plain(mtm: MainThreadMarker, symbol: &str, tint: &UIColor, text: &str) -> Ret
 }
 
 /// A row that leads to `title`, with `below` under it.
-fn leading(mtm: MainThreadMarker, symbol: &str, tint: &UIColor, title: &str, below: &str) -> Retained<UITableViewCell> {
+fn leading(
+    mtm: MainThreadMarker,
+    symbol: &str,
+    tint: &UIColor,
+    (title, below): (&str, &str),
+    opens: bool,
+) -> Retained<UITableViewCell> {
     let content = UIListContentConfiguration::subtitleCellConfiguration(mtm);
     content.setText(Some(&ns(title)));
     content.textProperties().setNumberOfLines(3);
     content.setSecondaryText(Some(&ns(below)));
     let second = content.secondaryTextProperties();
     second.setColor(&UIColor::secondaryLabelColor());
-    second.setNumberOfLines(4);
+    second.setNumberOfLines(6);
     image(&content, symbol, tint);
     let cell = of(mtm, &content);
-    cell.setAccessoryType(UITableViewCellAccessoryType::DisclosureIndicator);
+    if opens {
+        cell.setAccessoryType(UITableViewCellAccessoryType::DisclosureIndicator);
+    }
     cell.setSelectionStyle(UITableViewCellSelectionStyle::Default);
     cell
 }
 
-fn earlier(mtm: MainThreadMarker) -> Retained<UITableViewCell> {
+/// A row that shows more of a kind.
+fn link(mtm: MainThreadMarker, title: &str) -> Retained<UITableViewCell> {
     let content = UIListContentConfiguration::cellConfiguration(mtm);
-    content.setText(Some(&ns(t("Frühere zeigen"))));
+    content.setText(Some(&ns(title)));
     content.textProperties().setColor(&UIColor::tintColor());
     let cell = of(mtm, &content);
     cell.setSelectionStyle(UITableViewCellSelectionStyle::Default);
@@ -166,6 +180,9 @@ fn said(mtm: MainThreadMarker, who: &str, own: bool, text: &str) -> Retained<UIT
     } else {
         message(mtm, text, Text::Body, &UIColor::labelColor()).into_super()
     };
+    if text.is_empty() {
+        return holding(mtm, &who);
+    }
     holding(mtm, &column(mtm, &[&who, &words], 4.0))
 }
 
@@ -234,13 +251,13 @@ fn of_card(hub: &HubController, card: &CardView, hand: &Hand) -> Retained<UITabl
     if !card.note.is_empty() {
         all.addArrangedSubview(&line(mtm, "info.circle", &UIColor::secondaryLabelColor(), &card.note));
     }
-    if let Some(state) = card.state {
-        let (name, tint) = if card.failed {
-            ("exclamationmark.triangle", UIColor::systemRedColor())
+    if let Some(outcome) = &card.outcome {
+        let tint = if outcome.fails {
+            UIColor::systemRedColor()
         } else {
-            ("circle.fill", UIColor::tertiaryLabelColor())
+            UIColor::secondaryLabelColor()
         };
-        all.addArrangedSubview(&line(mtm, name, &tint, state));
+        all.addArrangedSubview(&line(mtm, outcome.symbol, &tint, &outcome.text));
     }
     decide(hub, card, hand, &all);
     holding(mtm, &all)

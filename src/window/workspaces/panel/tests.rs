@@ -9,7 +9,6 @@ fn gone() -> Owner {
 fn a_panel_of_a_closed_window_lists_nothing_and_names_nothing() {
     let owner = gone();
     let id = WorkspaceId::new(7);
-    assert!(owner.pinned().is_none());
     assert!(owner.rows().is_empty());
     assert!(owner.sections().is_empty());
     assert!(owner.name(id).is_none());
@@ -21,7 +20,6 @@ fn a_panel_of_a_closed_window_lists_nothing_and_names_nothing() {
 fn a_panel_of_a_closed_window_changes_nothing() {
     let owner = gone();
     let id = WorkspaceId::new(7);
-    owner.show_pinned();
     owner.show(id);
     owner.rename(id, "New");
     owner.move_to(id, 0);

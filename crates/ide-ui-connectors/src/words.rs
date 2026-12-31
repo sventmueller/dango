@@ -220,8 +220,17 @@ pub(crate) fn action_detail(action: &ActionView) -> &'static str {
     }
 }
 
-pub(crate) fn permit(permit: &PermitView) -> String {
+pub(crate) fn permit(kind: &Kind, permit: &PermitView) -> String {
     let project = project_name(&permit.project);
+    if let Some(automation) = &permit.automation {
+        return match &permit.action {
+            Some(action) => tf(
+                "Automation „{}“ in {}: {}",
+                &[automation, &project, own::title(kind, action, None)],
+            ),
+            None => tf("{}: Aktion hat sich geändert, fragt wieder", &[automation]),
+        };
+    }
     match &permit.target {
         None => tf("Lesen in {}", &[&project]),
         Some(target) => tf("Lesen in {}, Text geht an {}", &[&project, target]),

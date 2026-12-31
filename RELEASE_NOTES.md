@@ -1,3 +1,5 @@
-- New in the settings: Mac Control. Once you switch it on, your agents can look at other apps on your Mac and operate them. You are asked before an agent looks at an app and before it changes something there, and you can stop it at any time.
-- The hub also answers with your Claude or ChatGPT subscription, without an API key. Sign in once in the settings under Hub.
-- Fixed: the hub can read your calendar and reminders right away, even if you allow it while Dango is running.
+- The hub now shows your automations on the right: what is running, what failed, what is coming up and what is done, filtered by state and period. A click opens the log of a run or the settings of an automation.
+- You can dictate to the hub and attach files, such as text, pictures and PDFs. On the iPhone, the hub now also has voice control, its settings, your running threads and your automations.
+- The agent of an automation now works as in any thread: with its normal sign-in, its tools and your connectors. It asks before it changes something through a connector; you can allow most actions permanently for that one automation.
+- The hub uses the agent’s normal sign-in on the server. The separate sign-in of the previous version is gone.
+- Fixed: the hub can read your calendar and reminders again after Dango’s server has restarted itself.

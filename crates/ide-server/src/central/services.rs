@@ -2,7 +2,7 @@
 //! E611, column “Zentrale”): it only reads, and words that others may see leave after the user's yes on a card, unless
 //! the user said them themself.
 
-use ide_central::wire::{Card, CardAsk, CardState, Marks, Said};
+use ide_central::wire::{Card, CardAsk, CardState, Marks, Said, SettingsPage};
 use ide_central::words::stand_in;
 use ide_connectors::desk::{Desk, NotUsed, Reach, Wanted};
 use ide_connectors::mcp;
@@ -35,7 +35,14 @@ pub(super) fn find(hub: &Hub, query: &str, connection: Option<&str>) -> Result<(
     let released = released(hub, desk)?;
     if released.is_empty() {
         let none = "The user released no service to you. They do that in the settings.";
-        return Ok((none.to_owned(), Marks::default()));
+        if desk.list().connections.is_empty() {
+            return Ok((none.to_owned(), Marks::default()));
+        }
+        let told = t("Für die Zentrale ist kein verbundener Dienst freigegeben.").to_owned();
+        return Err(Refused {
+            why: none.to_owned(),
+            barred: Some((told, SettingsPage::Central)),
+        });
     }
     let found = desk.search_in(Reach::Released(&released), query, connection);
     let named = released.iter().filter_map(|id| desk.get(id));

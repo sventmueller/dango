@@ -141,7 +141,7 @@ pub(super) fn control(
             set_action(&field, target, resized);
             Control::Entries(field)
         }
-        (Shape::Statement, Typed::Text(words)) => statement_field(mtm, &words),
+        (Shape::Statement { .. }, Typed::Text(words)) => statement_field(mtm, &words),
         (shape, typed) => {
             let text = match typed {
                 Typed::Text(text) => text,

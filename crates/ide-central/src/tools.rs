@@ -24,6 +24,7 @@ pub const READ_FILE: &str = "read_file";
 pub const LIST_FILES: &str = "list_files";
 pub const SEARCH_FILES: &str = "search_files";
 pub const SEARCH_TALK: &str = "search_talk";
+pub const READ_ATTACHMENT: &str = "read_attachment";
 pub const REMEMBER: &str = "remember";
 pub const GIVE_WORK: &str = "give_work";
 pub const CONTINUE_WORK: &str = "continue_work";
@@ -43,6 +44,13 @@ const FILES: (&str, &str, bool, &str) = (
     "array",
     false,
     "Paths of files in folders `folders` lists, each whole.",
+);
+
+const HANDED: (&str, &str, bool, &str) = (
+    "attachments",
+    "array",
+    false,
+    "Ids of files the user attached in this conversation, which go along. Those of the user's own last message go along by themselves where the text is that message word for word.",
 );
 
 const FOLDER: (&str, &str, bool, &str) = (
@@ -124,6 +132,19 @@ pub const ALL: &[Tool] = &[
         arguments: &[("text", "string", true, "Words that stand in the message.")],
     },
     Tool {
+        name: READ_ATTACHMENT,
+        description: "Reads a file the user attached to a message: a text or PDF as text, a picture as a picture. Other kinds cannot be read here, but a coding agent you give the file to may read them.",
+        arguments: &[
+            ("id", "string", true, "The file's id, as it stands below the message."),
+            (
+                "from",
+                "integer",
+                false,
+                "The character of a long text to go on from, as the last answer names it.",
+            ),
+        ],
+    },
+    Tool {
         name: REMEMBER,
         description: "Writes a note for later days. After you read what strangers wrote it is only a proposal, which the user takes over or not.",
         arguments: &[("text", "string", true, "The note, short and complete in itself.")],
@@ -145,6 +166,7 @@ pub const ALL: &[Tool] = &[
                 false,
                 "The id of an agent `projects` lists there; the usual one without it.",
             ),
+            HANDED,
         ],
     },
     Tool {
@@ -153,6 +175,7 @@ pub const ALL: &[Tool] = &[
         arguments: &[
             ("thread", "string", true, "The thread's id."),
             ("text", "string", true, "The message."),
+            HANDED,
         ],
     },
     Tool {
@@ -358,6 +381,7 @@ mod tests {
                 "search_files",
                 "read_file",
                 "search_talk",
+                "read_attachment",
                 "remember",
                 "give_work",
                 "continue_work",

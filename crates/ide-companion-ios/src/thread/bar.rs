@@ -41,13 +41,13 @@ const HAIRLINE: CGFloat = 1.0;
 /// The side of the remove badge on a thumbnail.
 const BADGE: CGFloat = 20.0;
 
-pub(super) struct Bar {
-    pub(super) root: Retained<UIView>,
+pub(crate) struct Bar {
+    pub(crate) root: Retained<UIView>,
     /// How many background tasks run, opening their sheet; hidden while none does.
     pub(super) tasks: Retained<UIButton>,
     pub(super) cards: Retained<UIStackView>,
     pub(super) talk: Retained<UIStackView>,
-    pub(super) text: Retained<UITextView>,
+    pub(crate) text: Retained<UITextView>,
     placeholder: Retained<UILabel>,
     plus: Retained<UIButton>,
     /// The thumbnails of the images attached, above the text.
@@ -79,7 +79,7 @@ pub(super) struct Bar {
 
 impl Bar {
     /// The bar with `plus` at its leading end; its button runs `action`, the text view tells `delegate` about edits.
-    pub(super) fn new(
+    pub(crate) fn new(
         mtm: MainThreadMarker,
         action: &UIAction,
         delegate: &ProtocolObject<dyn UITextViewDelegate>,
@@ -192,15 +192,15 @@ impl Bar {
     }
 
     /// What is typed, without the blanks around it.
-    pub(super) fn typed(&self) -> String {
+    pub(crate) fn typed(&self) -> String {
         self.text.text().to_string().trim().to_owned()
     }
 
-    pub(super) fn set_typed(&self, text: &str) {
+    pub(crate) fn set_typed(&self, text: &str) {
         self.text.setText(Some(&ns(text)));
     }
 
-    pub(super) fn held(&self, dictating: bool) -> Held {
+    pub(crate) fn held(&self, dictating: bool) -> Held {
         Held {
             typed: !self.text.text().is_empty(),
             words: !self.typed().is_empty(),
@@ -212,7 +212,7 @@ impl Bar {
 
     /// Shows the bar as `look` says, and `hint` while nothing is typed; the user types only where the thread `takes`
     /// prompts, which a closed or locked tab does not.
-    pub(super) fn update(&self, look: Look, takes: bool, hint: &str) {
+    pub(crate) fn update(&self, look: Look, takes: bool, hint: &str) {
         self.placeholder.setText(Some(&ns(hint)));
         self.placeholder.setHidden(!self.text.text().is_empty());
         if self.knob.replace(Some(look.stop)) != Some(look.stop) {
@@ -286,17 +286,35 @@ impl Bar {
     /// Shows the thumbnails of `images`, each with a badge that runs the action `remove` makes for its index.
     pub(super) fn set_images(&self, images: &[Retained<UIImage>], remove: impl Fn(usize) -> Retained<UIAction>) {
         let mtm = self.text.mtm();
+        let tiles = (images.iter().enumerate())
+            .map(|(at, image)| removable(mtm, &attach::tile(mtm, image), &remove(at)))
+            .collect::<Vec<_>>();
+        let spacer = UIView::new(mtm);
+        spacer.setContentHuggingPriority_forAxis(1.0, UILayoutConstraintAxis::Horizontal);
+        let views: Vec<&UIView> = tiles.iter().map(|tile| &**tile).chain([&*spacer]).collect();
+        self.set_above(&views, images.len());
+    }
+
+    /// Puts `views`, which stand for `count` files, above the text.
+    pub(crate) fn set_above(&self, views: &[&UIView], count: usize) {
         for old in self.thumbs.arrangedSubviews() {
             old.removeFromSuperview();
         }
-        for (at, image) in images.iter().enumerate() {
-            self.thumbs.addArrangedSubview(&removable(mtm, image, &remove(at)));
+        for view in views {
+            self.thumbs.addArrangedSubview(view);
         }
-        let spacer = UIView::new(mtm);
-        spacer.setContentHuggingPriority_forAxis(1.0, UILayoutConstraintAxis::Horizontal);
-        self.thumbs.addArrangedSubview(&spacer);
-        self.thumbs.setHidden(images.is_empty());
-        self.pictures.set(images.len());
+        self.thumbs.setHidden(count == 0);
+        self.pictures.set(count);
+    }
+
+    /// Has the send button turn a wheel while what it sent is on its way.
+    pub(crate) fn set_busy(&self, busy: bool) {
+        if let Some(config) = self.button.configuration()
+            && config.showsActivityIndicator() != busy
+        {
+            config.setShowsActivityIndicator(busy);
+            self.button.setConfiguration(Some(&config));
+        }
     }
 
     /// Moves the text view above the buttons or beside them, animated once the bar is on screen.
@@ -332,7 +350,7 @@ impl Bar {
     }
 
     /// Lets the text view grow with its text up to five lines, and scroll beyond.
-    pub(super) fn fit(&self) {
+    pub(crate) fn fit(&self) {
         self.squeeze();
         let width = self.text.bounds().size.width;
         if width <= 0.0 {
@@ -356,7 +374,7 @@ impl Bar {
     }
 
     /// Puts `button` beside the send button, in place of one put there before.
-    pub(super) fn set_talk(&self, button: &UIButton) {
+    pub(crate) fn set_talk(&self, button: &UIButton) {
         for old in self.talk.arrangedSubviews() {
             old.removeFromSuperview();
         }
@@ -453,9 +471,8 @@ fn thumbs(mtm: MainThreadMarker) -> Retained<UIStackView> {
     row
 }
 
-/// The thumbnail of `image` with a small dark (x) badge in its corner that runs `remove`.
-fn removable(mtm: MainThreadMarker, image: &UIImage, remove: &UIAction) -> Retained<UIView> {
-    let tile = attach::tile(mtm, image);
+/// `tile` with a small dark (x) badge in its corner that runs `remove`.
+pub(crate) fn removable(mtm: MainThreadMarker, tile: &UIView, remove: &UIAction) -> Retained<UIView> {
     let configuration = UIButtonConfiguration::filledButtonConfiguration(mtm);
     configuration.setImage(UIImage::systemImageNamed(&ns("xmark")).as_deref());
     configuration.setPreferredSymbolConfigurationForImage(Some(
@@ -475,7 +492,7 @@ fn removable(mtm: MainThreadMarker, image: &UIImage, remove: &UIAction) -> Retai
     badge.setTranslatesAutoresizingMaskIntoConstraints(false);
     let holder = UIView::new(mtm);
     tile.setUserInteractionEnabled(false);
-    for view in [&*tile, &*badge] {
+    for view in [tile, &*badge] {
         holder.addSubview(view);
     }
     activate(&[

@@ -13,6 +13,7 @@ use ide_mcp::link::Reason;
 use ide_mcp::policy::{Caller, RUNNING_AT_ONCE};
 use ide_server_cloud::{catalogue, settings, view};
 use ide_session::{Command, Freedom, PortableLaunch, PortablePath, Prompt, Reply, handover};
+use ide_thread::Attachment;
 use ide_thread::actor::{self, Actor};
 use ide_wire::{Content, Opening};
 use splat_i18n::{t, tf};
@@ -186,13 +187,20 @@ fn may_begin(hub: &Hub, session: u64, who: &Who) -> Result<(), Reason> {
 }
 
 fn send(hub: &Hub, session: u64, text: &str, who: &Who) -> Result<(), Reason> {
-    send_by(hub, session, text, &Actor::agent(&who.name, None)).map_err(|(why, _)| why)
+    send_by(hub, session, (text, Vec::new()), &Actor::agent(&who.name, None)).map_err(|(why, _)| why)
 }
 
-/// Gives the thread of `session` the message `text`; the error says as well whether nobody knows if it arrived.
-pub(super) fn send_by(hub: &Hub, session: u64, text: &str, by: &Actor) -> Result<(), (Reason, bool)> {
+/// Gives the thread of `session` the message `text` with `files`; the error says as well whether nobody knows if it arrived.
+pub(super) fn send_by(
+    hub: &Hub,
+    session: u64,
+    (text, files): (&str, Vec<Attachment>),
+    by: &Actor,
+) -> Result<(), (Reason, bool)> {
+    let mut prompt = Prompt::new(text);
+    prompt.message.attachments = files;
     let not = |why: Reason| Err((why, false));
-    match sessions::ask_send(hub.agents(), session, Prompt::new(text.to_owned()), (None, by)) {
+    match sessions::ask_send(hub.agents(), session, prompt, (None, by)) {
         Asked::Reply(reply) => match *reply {
             Reply::Sent(Ok(_)) => Ok(()),
             Reply::Sent(Err(why)) => not(format!("The agent did not take the message: {why}").into()),

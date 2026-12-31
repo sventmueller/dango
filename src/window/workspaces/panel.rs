@@ -4,7 +4,6 @@ use std::path::PathBuf;
 
 use ide_core::settings::{State, remembered};
 use ide_ui_common::workspace_host::WorkspaceId;
-use ide_ui_workspaces::model::PinnedRow;
 use ide_ui_workspaces::panel::{OpenHost, RemoteAction, Row, RowsHost, ServersHost, WorkspacesHost};
 use objc2::rc::{Retained, Weak};
 
@@ -24,14 +23,6 @@ impl Owner {
 }
 
 impl RowsHost for Owner {
-    fn pinned(&self) -> Option<PinnedRow> {
-        let owner = self.0.load()?;
-        Some(PinnedRow {
-            shown: super::central::is_shown(&owner),
-            ..owner.context().central().pinned()?
-        })
-    }
-
     fn rows(&self) -> Vec<Row> {
         self.0.load().map_or_else(Vec::new, |owner| super::rows(&owner))
     }
@@ -45,12 +36,6 @@ impl RowsHost for Owner {
 }
 
 impl WorkspacesHost for Owner {
-    fn show_pinned(&self) {
-        if let Some(owner) = self.0.load() {
-            super::show_central(&owner);
-        }
-    }
-
     fn show(&self, workspace: WorkspaceId) {
         if let Some(target) = self.member(workspace) {
             super::show(&target);

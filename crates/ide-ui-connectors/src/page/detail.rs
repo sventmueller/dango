@@ -54,7 +54,7 @@ impl ConnectorsPage {
         let own = own.map(|permit| {
             let nothing = NSView::new(mtm);
             build::fixed_width(&nothing, 0.0);
-            Row::new(mtm, &words::permit(permit), &nothing)
+            Row::new(mtm, &words::permit(&looked.listed.kind, permit), &nothing)
         });
         let own: Vec<Row> = own.collect();
         if !own.is_empty() {

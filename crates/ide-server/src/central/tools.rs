@@ -8,14 +8,14 @@ use ide_central::drafts::Undone;
 use ide_central::tools::{self as offered, find};
 use ide_central::wire::{Event, Marks, Said, SettingsPage};
 use ide_core::LockRepairing;
-use ide_mcp::link::Outcome;
+use ide_mcp::link::{Outcome, Part};
 use ide_wire::{Refusal, refusal};
 use serde_json::Value;
 use splat_i18n::{t, tf};
 
 use super::kept::{Halt, Run, during};
 use super::reading::{self, Folders};
-use super::{drafts, mac, plans, services, work};
+use super::{attached, drafts, mac, plans, services, work};
 use crate::automation_book::now;
 use crate::hub::Hub;
 use crate::limited::files::start;
@@ -98,6 +98,10 @@ impl CentralTools {
 
     fn carry_out(&self, hub: &Hub, name: &str, arguments: &Value) -> Result<Answer, Refused> {
         let text = |name: &str| arguments.get(name).and_then(Value::as_str).unwrap_or_default();
+        let list = |name: &str| -> Vec<String> {
+            let items = arguments.get(name).and_then(Value::as_array).into_iter().flatten();
+            items.filter_map(Value::as_str).map(str::to_owned).collect()
+        };
         let run = &self.run;
         let read = |brought: (String, Marks), step: String| Answer {
             text: brought.0,
@@ -139,9 +143,9 @@ impl CentralTools {
             offered::REMEMBER => remember(hub, run, text("text"))?,
             offered::GIVE_WORK => {
                 let agent = Some(text("agent")).filter(|agent| !agent.is_empty());
-                work::give(hub, run, (text("project"), agent), text("text"))?
+                work::give(hub, run, (text("project"), agent), (text("text"), &list("attachments")))?
             }
-            offered::CONTINUE_WORK => work::go_on(hub, run, text("thread"), text("text"))?,
+            offered::CONTINUE_WORK => work::go_on(hub, run, text("thread"), (text("text"), &list("attachments")))?,
             offered::DRAFTS => read(drafts::told(hub)?, t("Entwürfe gelesen").to_owned()),
             offered::WRITE_MAIL => drafts::mail(hub, run, arguments)?,
             offered::WRITE_ENTRY => drafts::entry(hub, run, arguments)?,
@@ -153,6 +157,15 @@ impl CentralTools {
             offered::PROPOSE_REPORT => plans::propose(hub, run, arguments)?,
             _ => return Err(Refused::from("There is no such tool.")),
         })
+    }
+
+    /// What the tool `name` brought, with the picture beside its text.
+    fn bring(&self, hub: &Hub, name: &str, arguments: &Value) -> Result<(Answer, Option<Part>), Refused> {
+        if name != offered::READ_ATTACHMENT {
+            return Ok((self.carry_out(hub, name, arguments)?, None));
+        }
+        let id = arguments["id"].as_str().unwrap_or_default();
+        attached::read(hub, &self.run, id, arguments["from"].as_u64().unwrap_or_default())
     }
 }
 
@@ -208,10 +221,10 @@ impl Toolbox for CentralTools {
         if let Some(why) = tool.misfit(arguments) {
             return Outcome::failed(why);
         }
-        let done = self.carry_out(&hub, name, arguments);
+        let done = self.bring(&hub, name, arguments);
         let noted = during(&hub, &self.run, |kept| {
             let entry = match &done {
-                Ok(answer) => {
+                Ok((answer, _)) => {
                     kept.history.mark(answer.marks)?;
                     answer.step.clone().map(|text| Said::Step { text, failed: false })
                 }
@@ -234,7 +247,11 @@ impl Toolbox for CentralTools {
         });
         match (done, noted) {
             (_, Err(halt)) => Outcome::failed(Refused::from(halt).why),
-            (Ok(answer), Ok(())) => Outcome::text(start(&answer.text, ANSWER)),
+            (Ok((answer, picture)), Ok(())) => {
+                let mut outcome = Outcome::text(start(&answer.text, ANSWER));
+                outcome.parts.extend(picture);
+                outcome
+            }
             (Err(refused), Ok(())) => Outcome::failed(start(&refused.why, ANSWER)),
         }
     }
@@ -246,6 +263,7 @@ fn failure(name: &str) -> &'static str {
         offered::GIVE_WORK | offered::CONTINUE_WORK => t("Ein Auftrag kam nicht zustande"),
         offered::USE_CONNECTOR | offered::FIND_ACTIONS => t("Ein verbundener Dienst ließ sich nicht lesen"),
         offered::REMEMBER => t("Eine Notiz kam nicht zustande"),
+        offered::READ_ATTACHMENT => t("Ein Anhang ließ sich nicht lesen"),
         offered::WRITE_MAIL | offered::WRITE_ENTRY | offered::WRITE_REPLY | offered::CHANGE_DRAFT => {
             t("Ein Entwurf kam nicht zustande")
         }

@@ -11,7 +11,7 @@ use splat_i18n::t;
 
 use super::AutomationPanel;
 use crate::draft::Draft;
-use crate::host::{Place, host, new_id};
+use crate::host::{Place, new_id, no_services};
 use crate::switch::{self, Chosen};
 use crate::template_sheet::TemplateSheet;
 
@@ -48,7 +48,8 @@ impl AutomationPanel {
     /// Lets the user choose a template and opens the tab it fills in.
     pub(crate) fn add_from_template(&self) {
         let Some(place) = self.place_to_add() else { return };
-        if let Some(why) = host().refuses_services(&place) {
+        let why = (self.ivars().listed.borrow().as_ref()).and_then(|listed| no_services(&place, listed));
+        if let Some(why) = why {
             return self.tell(t("Vorlagen brauchen verbundene Dienste"), &why);
         }
         let window = self
@@ -63,12 +64,21 @@ impl AutomationPanel {
             let Some(me) = me.load() else { return };
             me.ivars().template.take();
             let soon = ide_core::clock::now_ms() / 1000 + 60 * 60;
-            let draft = template.and_then(|template| Draft::from_template(template, new_id(), workspace, soon));
+            let agent = me.first_agent();
+            let draft =
+                template.and_then(|template| Draft::from_template(template, (new_id(), workspace), agent, soon));
             if let Some(draft) = draft {
                 crate::tab::add_filled(&me.ivars().tabs, me.ivars().window, draft);
             }
         });
         *self.ivars().template.borrow_mut() = Some(sheet);
+    }
+
+    /// The agent a new prompt goes to until the user picks one.
+    fn first_agent(&self) -> String {
+        let listed = self.ivars().listed.borrow();
+        let first = listed.as_ref().and_then(|listed| listed.agents.first());
+        first.map_or_else(|| "claude".to_owned(), |agent| agent.id.clone())
     }
 
     /// Switches the automation `id`, on without a trial only after a question.

@@ -1,3 +1,5 @@
-- Baharu dalam tetapan: Kawalan Mac. Setelah dihidupkan, ejen anda boleh melihat app lain pada Mac dan mengendalikannya. Anda ditanya sebelum ejen melihat sesuatu app dan sebelum mengubah apa-apa di situ, dan anda boleh menghentikannya pada bila-bila masa.
-- Hab juga menjawab dengan langganan Claude atau ChatGPT anda, tanpa kunci API. Daftar masuk sekali dalam tetapan di bawah Hab.
-- Dibetulkan: Hab boleh membaca kalendar dan peringatan anda dengan serta-merta, walaupun anda membenarkannya semasa Dango sedang berjalan.
+- Hab kini menunjukkan automasi anda di sebelah kanan: yang sedang berjalan, yang gagal, yang akan datang dan yang selesai, ditapis mengikut status dan tempoh. Satu klik membuka log larian atau seting automasi.
+- Anda boleh merencana kepada Hab dan melampirkan fail, seperti teks, gambar dan PDF. Pada iPhone, Hab kini juga mempunyai kawalan suara, setingnya, thread anda yang sedang berjalan dan automasi anda.
+- Ejen sesuatu automasi kini bekerja seperti dalam mana-mana thread: dengan daftar masuk biasanya, alatnya dan penyambung anda. Ejen bertanya sebelum mengubah sesuatu melalui penyambung; kebanyakan tindakan boleh anda benarkan secara kekal untuk automasi itu sahaja.
+- Hab menggunakan daftar masuk biasa ejen pada pelayan. Daftar masuk berasingan daripada versi sebelumnya telah dibuang.
+- Dibetulkan: Hab boleh membaca semula kalendar dan peringatan anda selepas pelayan Dango bermula semula dengan sendirinya.

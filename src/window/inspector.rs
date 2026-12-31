@@ -20,7 +20,7 @@ pub(crate) mod selftest_probe;
 pub(crate) const MIN_WIDTH: f64 = 220.0;
 pub(crate) const MAX_WIDTH: f64 = 520.0;
 pub(crate) const DEFAULT_WIDTH: f64 = 280.0;
-/// The least the conversation of the central workspace keeps beside the overview, which folds away before that.
+/// The least the conversation of the central workspace keeps beside the automations, which fold away before that.
 const CONVERSATION: f64 = 460.0;
 
 /// Whether an inspector `width` wide leaves too little of the `room` it shares with the documents.
@@ -204,7 +204,7 @@ impl Inspector<'_> {
         }
     }
 
-    /// Fills the inspector of the central workspace with the overview, as shown as it was last, in the new `tab`.
+    /// Fills the inspector of the central workspace with the automations, as shown as it was last, in the new `tab`.
     pub(super) fn begin_central(&self, tab: &TabWindow) {
         let state = self.state;
         let (shown, width) = super::frame::central_inspector();
@@ -214,11 +214,11 @@ impl Inspector<'_> {
         if let Some(shown) = state.follow_room(tab.window().frame().size.width - sidebar) {
             state.shown.set(shown);
         }
-        self.set_content(&self.controller.context().beyond().central.overview(self.controller));
+        self.set_content(&self.controller.context().beyond().central.automations(self.controller));
     }
 
-    /// Folds the overview beside the conversation of the central workspace away in a narrow window, and shows it again
-    /// in a wide one.
+    /// Folds the automations beside the conversation of the central workspace away in a narrow window, and shows them
+    /// again in a wide one.
     pub(super) fn make_room(&self) {
         if !self.controller.workspace().is_central() || self.controller.workspace().is_away() {
             return;
@@ -316,7 +316,7 @@ mod tests {
     }
 
     #[test]
-    fn the_overview_folds_in_a_narrow_window_and_comes_back_in_a_wide_one() {
+    fn the_automations_fold_in_a_narrow_window_and_come_back_in_a_wide_one() {
         let state = State::default();
         state.take_saved(true, 280.0);
         assert_eq!(state.follow_room(900.0), None);

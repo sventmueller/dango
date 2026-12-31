@@ -14,7 +14,7 @@ use ide_core::main_thread::main_after;
 use ide_factory::OrderId;
 use ide_mac_sources::settings::{Call as SourcesCall, MacSources};
 use ide_ui_automation::KeptAutomation;
-use ide_ui_central::{Away, CentralPage, HubView, OverviewView, Then};
+use ide_ui_central::{AutomationsView, Away, CentralPage, HubView, OverviewView, Then};
 use ide_ui_common::workspace_host::WorkspaceId;
 use ide_wire::capability::CENTRAL;
 use objc2::rc::Retained;
@@ -41,6 +41,16 @@ impl CentralHost for Central {
 
     fn overview(&self, controller: &WindowController) -> Retained<NSView> {
         Retained::into_super(OverviewView::new(controller.mtm(), controller.handle().id()))
+    }
+
+    fn stand_as(&self, overview: &NSView, other: &NSView) {
+        if let (Some(overview), Some(other)) = (overview.downcast_ref::<OverviewView>(), other.downcast_ref()) {
+            overview.stand_as(other);
+        }
+    }
+
+    fn automations(&self, controller: &WindowController) -> Retained<NSView> {
+        Retained::into_super(AutomationsView::new(controller.mtm(), controller.handle().id()))
     }
 
     fn write(&self, page: &NSView) {
@@ -79,18 +89,32 @@ impl ide_ui_central::Host for AppHost {
         crate::central::server_name(&self.context())
     }
 
+    fn shows_conversation(&self, workspace: WorkspaceId) -> bool {
+        self.window(workspace).is_some_and(|controller| {
+            let front = controller.tabs().selected();
+            front.is_some_and(|front| controller.workspace().holds_fixed(front))
+        })
+    }
+
+    fn show_conversation(&self, workspace: WorkspaceId) {
+        self.in_central(workspace, |central| {
+            central.workspace().show_fixed();
+        });
+    }
+
     fn open(&self, workspace: WorkspaceId, line: &Line) {
         if let Some(card) = line.place.card {
-            if let Some(controller) = self.window(workspace) {
-                reveal(&controller, card);
-            }
-            return;
+            return self.in_central(workspace, move |central| reveal(central, card));
         }
-        if let Some(draft) = &line.place.draft {
-            return ide_ui_central::open_draft(workspace, draft);
+        if let Some(draft) = line.place.draft.clone() {
+            return self.in_central(workspace, move |central| {
+                ide_ui_central::open_draft(central.handle().id(), &draft);
+            });
         }
-        if let Some(plan) = line.place.automation.as_ref().filter(|_| self.is_own(&line.place)) {
-            return ide_ui_central::open_plans(workspace, Some(&plan.automation));
+        if let Some(plan) = line.place.automation.clone().filter(|_| self.is_own(&line.place)) {
+            return self.in_central(workspace, move |central| {
+                ide_ui_central::open_plans(central.handle().id(), Some(&plan.automation));
+            });
         }
         let sought = Sought {
             server: None,
@@ -134,32 +158,6 @@ impl ide_ui_central::Host for AppHost {
             let cx = self.context();
             let server = crate::central::server(&cx).flatten();
             ide_ui_settings::show_models(cx.settings(), server.as_deref(), mtm);
-        }
-    }
-
-    fn seat(&self) -> Result<Option<String>, ide_ui_central::Unknown> {
-        crate::central::server(&self.context()).ok_or(ide_ui_central::Unknown)
-    }
-
-    fn sign_in(&self, agent: &str, line: &str, server: Option<&str>) {
-        let cx = self.context();
-        let Some(mtm) = MainThreadMarker::new() else { return };
-        let Some(controller) = crate::window::frontmost_in(&cx, mtm) else {
-            return;
-        };
-        let line = match server {
-            None => line.to_owned(),
-            Some(server) => match cx.servers().target(server) {
-                Some(target) => target.terminal_line(line),
-                None => return controller.show_notice(&tf("{} ist nicht erreichbar.", &[server])),
-            },
-        };
-        let title = tf("Anmeldung: {}", &[agent]);
-        cx.beyond()
-            .terminals
-            .open_passing(&controller, &ide_core::home(), &title, line);
-        if let Some(window) = controller.window() {
-            window.makeKeyAndOrderFront(None);
         }
     }
 
@@ -251,6 +249,20 @@ impl ide_ui_central::Host for AppHost {
 }
 
 impl AppHost {
+    /// Hands the central workspace to `then`, which comes to the front of the window of `workspace` where a project shows.
+    fn in_central(&self, workspace: WorkspaceId, then: impl FnOnce(&WindowController) + Send + 'static) {
+        let Some(controller) = self.window(workspace) else {
+            return;
+        };
+        if controller.workspace().is_central() {
+            return then(&controller);
+        }
+        if let Some(central) = crate::window::workspaces::come_to_central(&controller) {
+            // The window lays the workspace out and hands the keyboard around as it comes to the front.
+            central.later(then);
+        }
+    }
+
     /// Whether `place` names one of the central workspace's own automations.
     fn is_own(&self, place: &EntryPlace) -> bool {
         let cx = self.context();

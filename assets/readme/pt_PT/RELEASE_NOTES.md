@@ -1,3 +1,5 @@
-- Novidade nas definições: Controlo do Mac. Quando o ativa, os seus agentes podem ver outras apps do Mac e utilizá-las. Recebe uma pergunta antes de um agente ver uma app e antes de alterar algo nela, e pode pará-lo a qualquer momento.
-- A Central também responde com a sua subscrição do Claude ou do ChatGPT, sem chave de API. Inicie sessão uma vez nas definições, em Central.
-- Corrigido: a Central pode ler o seu calendário e os seus lembretes de imediato, mesmo que o permita com o Dango em execução.
+- A Central mostra agora as suas automatizações à direita: o que está em execução, o que falhou, o que está para vir e o que foi concluído, com filtros por estado e período. Um clique abre o registo de uma execução ou as definições de uma automatização.
+- Pode ditar para a Central e anexar ficheiros, como textos, imagens e PDF. No iPhone, a Central tem agora também controlo por voz, as suas definições, as threads em execução e as suas automatizações.
+- O agente de uma automatização trabalha agora como em qualquer thread: com a sua sessão normal, as suas ferramentas e os conectores que ligou. Pergunta antes de alterar algo através de um conector; pode permitir a maioria das ações de forma permanente só para essa automatização.
+- A Central usa a sessão normal do agente no servidor. O início de sessão separado da versão anterior deixou de existir.
+- Corrigido: a Central pode voltar a ler o seu calendário e os seus lembretes depois de o servidor do Dango se reiniciar sozinho.

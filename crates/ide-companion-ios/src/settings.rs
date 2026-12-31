@@ -192,15 +192,16 @@ fn central(mtm: MainThreadMarker) -> Section {
     let standing = crate::hub_link::with_hub(mtm, |hub| hub.standing().words());
     let (value, line) = standing.unwrap_or_else(|| Standing::default().words());
     let (title, _) = crate::hub::tab();
+    let content = look(mtm, "tray.fill", UIColor::systemOrangeColor(), title, Some(value));
+    let shown = crate::hub_link::with_hub(mtm, |hub| hub.held().is_some()) == Some(true);
+    let row = if shown {
+        Row::opening(content, |list| crate::hub::settings_page(list.mtm()))
+    } else {
+        Row::plain(content)
+    };
     Section {
         footer: Some(line),
-        rows: vec![Row::plain(look(
-            mtm,
-            "tray.fill",
-            UIColor::systemOrangeColor(),
-            title,
-            Some(value),
-        ))],
+        rows: vec![row],
         ..Section::default()
     }
 }

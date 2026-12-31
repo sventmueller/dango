@@ -10,6 +10,7 @@ use ide_connectors::wire::{Call as ServicesCall, Connected, List, Models};
 use ide_core::explain::Explained;
 use ide_ui_common::workspace_host::WorkspaceId;
 use objc2_foundation::NSUUID;
+use splat_i18n::t;
 
 use crate::services::Services;
 
@@ -86,6 +87,12 @@ ide_ui_common::host_slot! {
     pub(crate) fn host() expects "the app installs its host before the first Automation panel";
 }
 
+/// Why the agents of `place`, whose server `listed` its automations, use no connected services in a session.
+pub(crate) fn no_services(place: &Place, listed: &AutomationList) -> Option<String> {
+    let older = || t("Dieser Server ist zu alt dafür. Aktualisiere ihn.").to_owned();
+    (host().refuses_services(place)).or_else(|| (!listed.sessions).then(older))
+}
+
 type Read = Box<dyn FnOnce(Result<Services, Explained>)>;
 
 /// Reads what the server of `place` has connected, with the actions of the connections `looked`.
@@ -115,7 +122,7 @@ pub(crate) fn read_services(place: Place, looked: Vec<String>, then: Read) {
 }
 
 pub(crate) fn unexpected() -> Explained {
-    Explained(splat_i18n::t("Der Server hat etwas anderes geantwortet als erwartet.").to_owned())
+    Explained(t("Der Server hat etwas anderes geantwortet als erwartet.").to_owned())
 }
 
 /// Looks at the connections `left` one after another; one that is gone or fails is left out.

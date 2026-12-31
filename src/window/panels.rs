@@ -1,12 +1,11 @@
 //! The panel beside the activity bar: one page per panel, of which one shows.
 
-use std::cell::{Cell, RefCell};
+use std::cell::RefCell;
 use std::path::Path;
-use std::rc::Rc;
 
 use objc2::rc::Retained;
 use objc2::{MainThreadMarker, sel};
-use objc2_app_kit::{NSLayoutConstraint, NSLineBreakMode, NSStackView, NSTextField, NSView};
+use objc2_app_kit::{NSLineBreakMode, NSStackView, NSTextField, NSView};
 use objc2_foundation::NSEdgeInsets;
 use splat_i18n::{t, tf};
 
@@ -19,15 +18,6 @@ use ide_ui_common::ui_size;
 const HEADER_INSET: f64 = 8.0;
 /// How far the title's vertical centre sits below the panel's top.
 const HEADER_MIDDLE: f64 = 17.0;
-/// The height of the row above the workspaces' title.
-const LEAD_HEIGHT: f64 = 30.0;
-/// How far that row keeps below the panel's top, clear of the toolbar's buttons and level with the activity bar's first
-/// symbol.
-const LEAD_DROP: f64 = 7.0;
-/// How far that row moves the title and the page down.
-const LEAD_ROOM: f64 = 45.0;
-/// How far that row keeps from the panel's leading and trailing edge, as the selection of a list's row does.
-const LEAD_INSETS: (f64, f64) = (4.5, 8.0);
 /// How far the folder tree reaches past the panel's leading edge, which its source list style indents more than the
 /// other panels' content.
 const TREE_OUTDENT: f64 = 4.0;
@@ -43,12 +33,6 @@ pub(crate) struct Panels {
     shown: std::cell::Cell<Panel>,
     view: Retained<NSView>,
     header: Retained<NSTextField>,
-    /// Holds the title's centre.
-    middle: Retained<NSLayoutConstraint>,
-    /// The row above the title of the workspaces panel.
-    lead: RefCell<Option<Retained<NSView>>>,
-    /// Whether that row shows now.
-    led: Rc<Cell<bool>>,
     accessory: Retained<NSStackView>,
     folder: RefCell<Option<String>>,
     pages: RefCell<Vec<(Panel, Retained<NSView>)>>,
@@ -70,17 +54,13 @@ impl Panels {
         let drop = accessory
             .centerYAnchor()
             .constraintEqualToAnchor_constant(&header.centerYAnchor(), ACCESSORY_DROP);
-        let led = Rc::new(Cell::new(false));
-        let is_led = Rc::clone(&led);
-        ui_size::keep(&*middle, ui_size::Aspect::Length, move |middle| {
-            middle.setConstant(middle_of(is_led.get()));
-        });
+        ui_size::follow_length(&middle, HEADER_MIDDLE);
         ui_size::follow_length(&drop, ACCESSORY_DROP);
         activate([
             header
                 .leadingAnchor()
                 .constraintEqualToAnchor_constant(&view.leadingAnchor(), HEADER_INSET),
-            middle.clone(),
+            middle,
             accessory
                 .trailingAnchor()
                 .constraintEqualToAnchor_constant(&view.trailingAnchor(), -ACCESSORY_INSET),
@@ -93,9 +73,6 @@ impl Panels {
             mtm,
             view,
             header,
-            middle,
-            lead: RefCell::new(None),
-            led,
             accessory,
             folder: RefCell::new(None),
             pages: RefCell::new(vec![]),
@@ -212,57 +189,10 @@ impl Panels {
         pin_inset(view, page, insets);
     }
 
-    /// Puts `view` above the title of the workspaces panel, or takes away what stands there.
-    pub(crate) fn set_lead(&self, view: Option<&NSView>) {
-        let same = match (self.lead.borrow().as_deref(), view) {
-            (Some(old), Some(new)) => std::ptr::eq(old, new),
-            (None, None) => true,
-            _ => false,
-        };
-        if same {
-            return;
-        }
-        if let Some(old) = self.lead.take() {
-            old.removeFromSuperview();
-        }
-        if let Some(view) = view {
-            self.view.addSubview(view);
-            auto_layout(&[view]);
-            let height = view.heightAnchor().constraintEqualToConstant(LEAD_HEIGHT);
-            ui_size::follow_length(&height, LEAD_HEIGHT);
-            let drop = view
-                .topAnchor()
-                .constraintEqualToAnchor_constant(&self.view.topAnchor(), LEAD_DROP);
-            ui_size::follow_length(&drop, LEAD_DROP);
-            activate([
-                drop,
-                view.leadingAnchor()
-                    .constraintEqualToAnchor_constant(&self.view.leadingAnchor(), LEAD_INSETS.0),
-                view.trailingAnchor()
-                    .constraintEqualToAnchor_constant(&self.view.trailingAnchor(), -LEAD_INSETS.1),
-                height,
-            ]);
-            self.lead.replace(Some(objc2::Message::retain(view)));
-        }
-        self.show_lead();
-    }
-
-    /// Shows the row above the title while the workspaces panel does, and makes room for it.
-    fn show_lead(&self) {
-        let lead = self.lead.borrow();
-        let shows = lead.is_some() && self.shown.get() == Panel::Workspaces;
-        if let Some(lead) = lead.as_deref() {
-            lead.setHidden(!shows);
-        }
-        self.led.set(shows);
-        self.middle.setConstant(middle_of(shows));
-    }
-
     pub(crate) fn show(&self, panel: Panel) {
         self.shown.set(panel);
-        self.show_lead();
-        // The workspaces panel lists the window's workspaces also without a folder.
-        let folder = self.folder.borrow().is_some() || panel == Panel::Workspaces;
+        // These two show what is of every project, also without a folder.
+        let folder = self.folder.borrow().is_some() || matches!(panel, Panel::Central | Panel::Workspaces);
         self.header.setHidden(!folder);
         self.accessory.setHidden(!folder);
         self.header.setStringValue(&ns(&self.heading(panel)));
@@ -354,11 +284,6 @@ use ide_ui_common::panel::{EmptyButton, EmptyState, empty_state};
 pub(crate) use ide_ui_common::panel::{header_button, header_row};
 #[cfg(feature = "selftest")]
 pub(crate) mod selftest_probe;
-
-/// How far the title's centre sits below the panel's top, below a row that leads the panel or without one.
-fn middle_of(led: bool) -> f64 {
-    ui_size::scaled(if led { HEADER_MIDDLE + LEAD_ROOM } else { HEADER_MIDDLE })
-}
 
 fn placed(page: &NSView) -> bool {
     // SAFETY: Asking a view for its superview on the main thread, where views live.

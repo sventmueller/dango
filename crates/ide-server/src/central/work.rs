@@ -4,14 +4,14 @@
 
 use std::path::PathBuf;
 
-use ide_central::wire::{Card, CardAsk, CardState, Marks, ProjectRef, Said, TalkEntry, Task, TaskState, Way};
+use ide_central::wire::{Card, CardAsk, CardState, Marks, ProjectRef, Said, TalkEntry, Task, TaskState, Way, WorkFile};
 use ide_central::words::{Called, is_verbatim, named};
 use ide_wire::Refusal;
 use splat_i18n::{t, tf};
 
 use super::kept::{self, Run, during};
 use super::tools::{Answer, Refused};
-use super::{cards, gather, projects_of, rights_of};
+use super::{BOTH, attached, cards, gather, projects_of, rights_of};
 use crate::automation_book::now;
 use crate::hub::Hub;
 use crate::sessions;
@@ -127,7 +127,17 @@ enum Judged {
     Written,
 }
 
-fn judge(hub: &Hub, run: &Run, workspace: &str, text: &str) -> Result<(Judged, Marks), Refused> {
+/// An instruction as the server took it apart.
+struct Told {
+    judged: Judged,
+    /// Whose content the agent had before it, and what goes along holds.
+    marks: Marks,
+    files: Vec<WorkFile>,
+}
+
+/// Judges `text` for `workspace` with the files the agent `names`. Those of the user's own last words go along with them
+/// in any case; others are the agent's choice, which the user has to see.
+fn judge(hub: &Hub, run: &Run, workspace: &str, (text, names): (&str, &[String])) -> Result<Told, Refused> {
     // Also those it does not see: their names must not lead to another project.
     let called: Vec<Called> = (projects_of(hub).into_iter())
         .map(|project| Called {
@@ -135,18 +145,25 @@ fn judge(hub: &Hub, run: &Run, workspace: &str, text: &str) -> Result<(Judged, M
             name: project.name,
         })
         .collect();
-    Ok(during(hub, run, |kept| {
+    let told = during(hub, run, |kept| {
         let marks = kept.history.marks();
+        let mut files = match attached::named(kept, names)? {
+            Ok(files) => files,
+            Err(why) => return Ok(Err(why)),
+        };
         let said = kept.history.last_input().filter(|said| is_verbatim(text, &said.text));
         let Some(said) = said else {
-            return Ok((Judged::Written, marks));
+            return Ok(Ok((Judged::Written, marks, files)));
         };
+        let is_theirs = files.iter().all(|file| said.files.contains(file));
+        files.retain(|file| !said.files.contains(file));
+        files.splice(..0, said.files.iter().cloned());
         // Said once, it goes to a project once.
         let is_given = kept.history.before_it().iter().any(|entry| {
             matches!(&entry.said, Said::Task(task) if task.from == Some(said.id) && task.project.workspace == workspace)
         });
         let judged = match &said.project {
-            _ if is_given => Judged::Written,
+            _ if is_given || !is_theirs => Judged::Written,
             Some(picked) if picked.workspace == workspace => Judged::Said(said.id),
             Some(_) => Judged::Written,
             None => match named(&said.text, &called).as_slice() {
@@ -160,8 +177,12 @@ fn judge(hub: &Hub, run: &Run, workspace: &str, text: &str) -> Result<(Judged, M
             Judged::Said(_) if said.spoken => Judged::Written,
             judged => judged,
         };
-        Ok((judged, marks))
-    })?)
+        Ok(Ok((judged, marks, files)))
+    })?;
+    let (judged, marks, files) = told?;
+    attached::fit(&files)?;
+    let marks = if files.is_empty() { marks } else { marks.with(BOTH) };
+    Ok(Told { judged, marks, files })
 }
 
 /// What a card asks for: a new thread in one of `fits`, or one more message to the thread of `tab`.
@@ -171,6 +192,7 @@ struct Wanted<'a> {
     thread: Option<(&'a str, String, Way)>,
     text: &'a str,
     marks: Marks,
+    files: Vec<WorkFile>,
 }
 
 fn put_card(hub: &Hub, run: &Run, wanted: Wanted<'_>) -> Result<Answer, Refused> {
@@ -204,6 +226,7 @@ fn put_card(hub: &Hub, run: &Run, wanted: Wanted<'_>) -> Result<Answer, Refused>
             title: title.unwrap_or_default(),
             way,
             text: wanted.text.trim().to_owned(),
+            files: wanted.files,
         },
         marks: wanted.marks,
         note: String::new(),
@@ -222,19 +245,25 @@ fn put_card(hub: &Hub, run: &Run, wanted: Wanted<'_>) -> Result<Answer, Refused>
 }
 
 /// Starts an agent on `text` in the project the agent calls `wanted`, or has a card ask the user.
-pub(super) fn give(hub: &Hub, run: &Run, (wanted, agent): (&str, Option<&str>), text: &str) -> Result<Answer, Refused> {
+pub(super) fn give(
+    hub: &Hub,
+    run: &Run,
+    (wanted, agent): (&str, Option<&str>),
+    (text, names): (&str, &[String]),
+) -> Result<Answer, Refused> {
     let meant = meant(hub, wanted)?;
     let first = meant.first().ok_or("You see no such project.")?;
     let place = place(hub, &first.id)?;
     let chosen = place.agent(agent)?;
     let _alone = cards::deciding(hub);
-    let (judged, marks) = judge(hub, run, &first.id, text)?;
+    let Told { judged, marks, files } = judge(hub, run, &first.id, (text, names))?;
     let card = |fits: Vec<ProjectRef>| Wanted {
         fits,
         agent: chosen.clone(),
         thread: None,
         text,
         marks,
+        files: files.clone(),
     };
     if let Judged::Several(ids) = &judged {
         let fits = visible(hub)?.into_iter().filter(|project| ids.contains(&project.id));
@@ -246,6 +275,7 @@ pub(super) fn give(hub: &Hub, run: &Run, (wanted, agent): (&str, Option<&str>), 
     let _admitted = hub.enter();
     let order = Order {
         text,
+        files: attached::handed(hub, &files)?,
         marks: rights_of(marks),
         counts: &|| hub.central().talking.is_latest(run),
     };
@@ -311,14 +341,14 @@ pub(super) fn tab_of(hub: &Hub, thread: &str) -> Result<String, Refused> {
 }
 
 /// Writes `text` on to its thread `thread`, or has a card ask the user.
-pub(super) fn go_on(hub: &Hub, run: &Run, thread: &str, text: &str) -> Result<Answer, Refused> {
+pub(super) fn go_on(hub: &Hub, run: &Run, thread: &str, (text, names): (&str, &[String])) -> Result<Answer, Refused> {
     let tab = tab_of(hub, thread).map_err(|_| "You started no open thread with this id.".to_owned())?;
     let (workspace, kept_tab) = for_central::led(hub, &tab).ok_or("You started no open thread with this id.")?;
     let place = place(hub, &workspace.id)?;
     let agent = kept_tab.agent.clone().unwrap_or_default();
     let agent = (agent.clone(), ide_server_cloud::catalogue::name(&agent));
     let _alone = cards::deciding(hub);
-    let (judged, marks) = judge(hub, run, &workspace.id, text)?;
+    let Told { judged, marks, files } = judge(hub, run, &workspace.id, (text, names))?;
     let Judged::Said(from) = judged else {
         let is_running = for_central::standing(hub, &tab).is_some_and(|standing| standing.state.is_some());
         let way = if is_running { Way::Send } else { Way::Resume };
@@ -328,12 +358,14 @@ pub(super) fn go_on(hub: &Hub, run: &Run, thread: &str, text: &str) -> Result<An
             thread: Some((&tab, thread.to_owned(), way)),
             text,
             marks,
+            files,
         };
         return put_card(hub, run, wanted);
     };
     let _admitted = hub.enter();
     let order = Order {
         text,
+        files: attached::handed(hub, &files)?,
         marks: rights_of(marks),
         counts: &|| hub.central().talking.is_latest(run),
     };

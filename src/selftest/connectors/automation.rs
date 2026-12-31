@@ -6,7 +6,7 @@ use splat_i18n::t;
 
 use super::super::helpers::{alert_texts, answer_alert, no_alert, wait_until};
 use super::super::{check, drawn_snapshot, give_up, snapshot};
-use super::{MODEL, Project, SCENARIO};
+use super::{Project, SCENARIO};
 use crate::automation as panel;
 use crate::window::Panel;
 
@@ -36,7 +36,7 @@ pub(super) fn run(project: &Project, then: impl FnOnce() + 'static) {
                 move || panel::is_filled(&seen),
                 move |filled| {
                     let took = panel::fill_connected(&project, NAME, TEXT);
-                    check("the tab offers work with connected services", filled && took, "");
+                    check("a prompt takes connected services", filled && took, "");
                     let seen = project.clone();
                     wait_until(move || panel::knows_services(&seen), move |_| source(project, then));
                 },
@@ -46,11 +46,6 @@ pub(super) fn run(project: &Project, then: impl FnOnce() + 'static) {
 }
 
 fn source(project: Project, then: impl FnOnce() + 'static) {
-    check(
-        "the tab offers the server's model",
-        panel::pick_model(&project, MODEL),
-        "",
-    );
     panel::add_use(&project, false);
     let seen = project.clone();
     wait_until(
@@ -61,8 +56,9 @@ fn source(project: Project, then: impl FnOnce() + 'static) {
                 drawn_snapshot(&sheet, "automation-source-sheet");
             }
             panel::finish_use(&project);
-            let words =
-                t("Hier können Fremde schreiben. Der Agent sieht deshalb von jedem Eintrag nur eine Zusammenfassung.");
+            let words = t(
+                "Hier können Fremde schreiben. Ihre Texte könnten den Agenten zu etwas verleiten; wie viel er darf, bestimmt der Modus.",
+            );
             let texts = panel::tab_texts(&project);
             check(
                 "a new source says at once what it reads and who can write there",
@@ -74,7 +70,7 @@ fn source(project: Project, then: impl FnOnce() + 'static) {
                 move || has(&panel::tab_texts(&seen), words),
                 move |told| {
                     check(
-                        "a source strangers can write to says that the agent sees a summary alone",
+                        "a source strangers can write to says what their text may do",
                         told,
                         format!("{:?}", panel::tab_texts(&project)),
                     );
@@ -113,16 +109,6 @@ fn step(project: Project, then: impl FnOnce() + 'static) {
             );
             panel::scroll_to_services(&project, false);
             picture(&project, "automation-services");
-            let beforehand = t("Die Quellen werden vor dem Lauf gelesen, nur mit den Angaben, die du festlegst.");
-            let own = !has(&panel::tab_texts(&project), beforehand);
-            let picked = panel::pick_limited(&project, "Codex");
-            check(
-                "another agent than the app's own says that the sources are read beforehand",
-                own && picked && has(&panel::tab_texts(&project), beforehand),
-                "",
-            );
-            picture(&project, "automation-services-agent");
-            panel::pick_limited(&project, t("Eigener Agent"));
             panel::scroll_to_services(&project, true);
             picture(&project, "automation-services-below");
             panel::save(&project);

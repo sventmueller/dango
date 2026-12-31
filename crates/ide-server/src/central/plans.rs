@@ -20,6 +20,7 @@ use super::{briefs, projects_of, services};
 use crate::automation_book::now;
 use crate::hub::Hub;
 use crate::limited::reader::plain;
+use crate::tabs::Workspace;
 use crate::tools::for_central;
 
 /// How long the thread sleeps at most, so it notices a clock that was set and a machine that slept.
@@ -33,7 +34,7 @@ fn refused(why: &str) -> Refusal {
     Refusal::coded(refusal::FAILED, why)
 }
 
-fn gone() -> Refusal {
+pub(super) fn gone() -> Refusal {
     Refusal::coded(refusal::GONE, t("Diese Automation gibt es auf dem Server nicht mehr."))
 }
 
@@ -129,7 +130,7 @@ pub(super) fn tell_stopped(hub: &Hub, id: &str, name: &str) {
     });
 }
 
-fn offset() -> i32 {
+pub(super) fn offset() -> i32 {
     let ahead = ide_core::clock::local_tm(now()).map_or(0, |tm| tm.tm_gmtoff / 60);
     i32::try_from(ahead).unwrap_or_default()
 }
@@ -159,11 +160,7 @@ pub(super) fn read(hub: &Hub) -> Result<Plans, Refusal> {
     });
     let templates = templates.collect();
     let listed = hub.automations().state().book.listed(offset());
-    let mut projects = projects_of(hub);
-    {
-        let book = hub.central().book()?;
-        projects.retain(|project| book.sees(&project.id, &project.folder));
-    }
+    let projects = visible(hub)?;
     let of = |id: &str| {
         let automations = listed.automations.iter();
         automations
@@ -186,6 +183,14 @@ pub(super) fn read(hub: &Hub) -> Result<Plans, Refusal> {
         templates,
         paused: listed.paused,
     })
+}
+
+/// The projects the central workspace may look into.
+pub(super) fn visible(hub: &Hub) -> Result<Vec<Workspace>, Refusal> {
+    let mut projects = projects_of(hub);
+    let book = hub.central().book()?;
+    projects.retain(|project| book.sees(&project.id, &project.folder));
+    Ok(projects)
 }
 
 /// Does `work` with the plans and tells of the change.

@@ -1,7 +1,7 @@
-//! The central agent with a subscription: it is offered once its agent is signed in, and the conversation and the
+//! The central agent with the normal sign-in of its agent: it is offered once there is one, and the conversation and the
 //! reader work with it. The agent is a stand-in in a real hull, which macOS always has.
 
-use ide_central::wire::{Operator, OperatorChoice, Operators, SignInLine};
+use ide_central::wire::{Operator, OperatorChoice, Operators};
 
 use super::talking::Talking;
 use super::*;
@@ -15,7 +15,8 @@ fn choice(operators: &Operators, agent: Agent) -> OperatorChoice {
         .clone()
 }
 
-/// Puts stand-ins for all agents in place, which answer every prompt with `answer`.
+/// Puts stand-ins for all agents in place, which answer every prompt with `answer`, and say that they are signed in
+/// while the file of their name in `signed-in` is there.
 fn stand_ins(talking: &Talking, answer: &str) {
     let bin = talking.served.dir.path().join("bin");
     std::fs::create_dir_all(&bin).expect("a folder");
@@ -26,23 +27,33 @@ fn stand_ins(talking: &Talking, answer: &str) {
             Agent::Codex => format!("codex-cli {version}"),
             Agent::OpenCode => version.to_owned(),
         };
-        let script =
-            format!("if [ \"$1\" = --version ]; then echo '{said}'; exit; fi\ncat >/dev/null\necho '{answer}'\n");
+        let signed = match agent {
+            Agent::Claude => r#"{"loggedIn": true, "authMethod": "claude.ai"}"#,
+            Agent::Codex => "Logged in using ChatGPT",
+            Agent::OpenCode => r#"[{"id": "openai", "connections": [{"type": "credential", "method": "oauth"}]}]"#,
+        };
+        let mark = mark(talking, agent);
+        let script = format!(
+            "#!/bin/sh\ncase \"$*\" in\n\
+             --version) echo '{said}'; exit;;\n\
+             'auth status' | 'login status' | auth\\ list*) [ -f '{}' ] && echo '{signed}'; exit;;\n\
+             esac\ncat >/dev/null\necho '{answer}'\n",
+            mark.display()
+        );
         ide_core::testing::script(&bin, agent.command(), &script);
     }
     talking.served.hub.connectors().agents.assume(&bin);
 }
 
-/// As if the user had signed `agent` in.
-fn signed_in(talking: &Talking, agent: Agent) {
-    let folder = talking
-        .served
-        .dir
-        .path()
-        .join("data/limited-logins")
-        .join(agent.command());
+fn mark(talking: &Talking, agent: Agent) -> std::path::PathBuf {
+    let folder = talking.served.dir.path().join("signed-in");
     std::fs::create_dir_all(&folder).expect("a folder");
-    std::fs::write(folder.join("signed-in"), "").expect("a mark");
+    folder.join(agent.command())
+}
+
+/// As if the user had signed `agent` in, for threads as well.
+fn signed_in(talking: &Talking, agent: Agent) {
+    std::fs::write(mark(talking, agent), "").expect("a mark");
 }
 
 fn with(agent: Agent) -> Operator {
@@ -53,39 +64,41 @@ fn with(agent: Agent) -> Operator {
 }
 
 #[test]
-fn every_agent_can_be_signed_in_and_out_and_is_chosen_only_in_between() {
+fn every_agent_is_chosen_once_it_is_signed_in_as_for_threads() {
     let talking = Talking::new("ctr-logins");
     stand_ins(&talking, "Hello.");
     for agent in [Agent::Claude, Agent::Codex, Agent::OpenCode] {
         let operators: Operators = talking.ask(&Call::Operators {});
-        assert_eq!(choice(&operators, agent).subscription, Some(false));
+        let offered = choice(&operators, agent);
+        assert_eq!(offered.subscription, Some(false));
+        assert!(offered.hint.expect("what to do").contains(" login"));
         let operator = with(agent);
         let choose = Call::ChooseOperator {
             operator: operator.clone(),
         };
         assert!(talking.app.addon(CENTRAL, &choose, WAIT).is_err(), "not signed in");
-        let id = || agent.command().to_owned();
-        let signs: SignInLine = talking.ask(&Call::SignInOperator { agent: id() });
-        assert!(
-            signs.line.contains(&format!("limited-sign-in {}", id())),
-            "{}",
-            signs.line
-        );
 
         signed_in(&talking, agent);
         let operators: Operators = talking.ask(&Call::Operators {});
         let offered = choice(&operators, agent);
-        assert_eq!((offered.subscription, &offered.refused), (Some(true), &None));
+        assert_eq!(
+            (offered.subscription, &offered.refused, &offered.hint),
+            (Some(true), &None, &None)
+        );
         assert_eq!(offered.models[0], operator.model);
         assert!(operators.models.iter().any(|model| model.id == operator.model));
         let chosen: Operators = talking.ask(&choose);
         assert_eq!(chosen.chosen, Some(operator));
-
-        let out: Operators = talking.ask(&Call::SignOutOperator { agent: id() });
-        assert_eq!(choice(&out, agent).subscription, Some(false));
     }
-    let own = Call::SignInOperator { agent: "own".into() };
-    assert!(talking.app.addon(CENTRAL, &own, WAIT).is_err());
+    // An app of before still asks for these.
+    let agent = || "claude".to_owned();
+    for call in [
+        Call::SignInOperator { agent: agent() },
+        Call::SignOutOperator { agent: agent() },
+        Call::SignInOperator { agent: "own".into() },
+    ] {
+        assert!(talking.app.addon(CENTRAL, &call, WAIT).is_err());
+    }
 }
 
 #[cfg(target_os = "macos")]

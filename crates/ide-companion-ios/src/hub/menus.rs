@@ -11,7 +11,8 @@ use splat_i18n::t;
 
 use super::HubController;
 use crate::appearance::ns;
-use crate::hub_model::rows::{Going, Row};
+use crate::hub_model::pages::Area;
+use crate::hub_model::rows::{Going, Row, To};
 use crate::{hub_link, screen, voice};
 
 impl HubController {
@@ -79,13 +80,14 @@ impl HubController {
                 }
                 items
             }
-            Row::Waiting { place, .. } | Row::Task { place, .. } => {
-                let place = place.clone();
-                vec![item(
-                    t("Öffnen"),
-                    "arrow.up.forward.app",
-                    Box::new(move |this| this.open(&place)),
-                )]
+            Row::Lead { title, to, .. } => {
+                let mut items = vec![copy(title)];
+                if !matches!(to, To::Told(_)) {
+                    let to = to.clone();
+                    let open = Box::new(move |this: &Self| this.lead(&to));
+                    items.insert(0, item(t("Öffnen"), "arrow.up.forward.app", open));
+                }
+                items
             }
             Row::Going { id, text, going } => {
                 let mut items = vec![copy(text)];
@@ -101,9 +103,48 @@ impl HubController {
                 }
                 items
             }
-            Row::Stale(_) | Row::NothingWaits | Row::Earlier | Row::Works | Row::Silence => Vec::new(),
+            Row::Stale(_)
+            | Row::NothingWaits
+            | Row::NothingRuns
+            | Row::File { .. }
+            | Row::All(_)
+            | Row::Earlier
+            | Row::Works
+            | Row::Marked(_)
+            | Row::Silence => Vec::new(),
         }
     }
+}
+
+/// The button with the pages beside the conversation, which `open` shows.
+pub(super) fn areas(hub: &HubController) -> Retained<UIBarButtonItem> {
+    let mtm = hub.mtm();
+    let choices = Area::ALL.map(|area| {
+        let weak = Weak::from(hub);
+        let choice = screen::action(mtm, area.title(), Some(area.symbol()), move || {
+            if let Some(hub) = weak.load() {
+                hub.show_area(area, None, true);
+            }
+        });
+        Retained::into_super(choice)
+    });
+    pull_down(mtm, t("Bereiche der Zentrale"), "ellipsis", &choices)
+}
+
+/// A bar button that opens a menu of `choices`.
+fn pull_down(
+    mtm: MainThreadMarker,
+    title: &str,
+    symbol: &str,
+    choices: &[Retained<UIMenuElement>],
+) -> Retained<UIBarButtonItem> {
+    let menu = UIMenu::menuWithTitle_children(&ns(""), &NSArray::from_retained_slice(choices), mtm);
+    let item = screen::bar_item(mtm, title, Some(symbol), false, || {});
+    item.setPrimaryAction(None);
+    item.setImage(UIImage::systemImageNamed(&ns(symbol)).as_deref());
+    item.setMenu(Some(&menu));
+    item.setAccessibilityLabel(Some(&ns(title)), mtm);
+    item
 }
 
 /// The button that switches between the hubs of `servers`, `shown` checked.
@@ -120,11 +161,5 @@ pub(super) fn servers(mtm: MainThreadMarker, shown: &str, servers: &[(String, St
         Retained::into_super(choice)
     });
     let choices: Vec<Retained<UIMenuElement>> = choices.collect();
-    let menu = UIMenu::menuWithTitle_children(&ns(""), &NSArray::from_retained_slice(&choices), mtm);
-    let item = screen::bar_item(mtm, t("Server wählen"), Some("desktopcomputer"), false, || {});
-    item.setPrimaryAction(None);
-    item.setImage(UIImage::systemImageNamed(&ns("desktopcomputer")).as_deref());
-    item.setMenu(Some(&menu));
-    item.setAccessibilityLabel(Some(&ns(t("Server wählen"))), mtm);
-    item
+    pull_down(mtm, t("Server wählen"), "desktopcomputer", &choices)
 }

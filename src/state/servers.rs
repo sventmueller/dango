@@ -10,9 +10,9 @@ use std::sync::Arc;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use ide_automations::Moment;
+use ide_central::model::Page;
 use ide_central::model::draft::Editing;
 use ide_central::model::talk::Conversation;
-use ide_central::model::{CentralRow, Page};
 use ide_central::wire::{CentralOverview, QuietHours};
 use ide_remote::Target;
 use ide_remote::restart::Restart;
@@ -22,7 +22,6 @@ use ide_server_sessions::tabs::plan::Closing;
 use ide_server_sessions::tabs::{Bindings, ListReads, Local};
 use ide_servers::failure::Failure;
 use ide_ui_settings::model::whereabouts::{Away, Told, Whereabouts};
-use ide_ui_workspaces::model::PinnedRow;
 use ide_wire::{Event, Reply};
 use objc2::rc::Retained;
 use objc2::runtime::ProtocolObject;
@@ -181,29 +180,27 @@ impl OneRead {
 }
 
 impl CentralShown {
-    /// The row above the workspaces, none while no server has a central workspace or the user switched it off.
-    pub(crate) fn pinned(&self) -> Option<PinnedRow> {
-        let row = self.row()?;
-        Some(PinnedRow {
-            label: row.label.to_owned(),
-            count: row.waiting,
-            symbol: row.symbol.to_owned(),
-            spoken: row.spoken,
-            shown: false,
-        })
+    /// Whether a server has a central workspace that the user did not switch off.
+    pub(crate) fn is_there(&self) -> bool {
+        self.waits().is_some()
     }
 
-    fn row(&self) -> Option<CentralRow> {
+    /// How many entries wait for the user, none while the server that knows is away.
+    pub(crate) fn waiting(&self) -> usize {
+        self.waits().unwrap_or_default()
+    }
+
+    fn waits(&self) -> Option<usize> {
         let is_added = match &*self.stands.borrow() {
             Whereabouts::Nowhere => return None,
             Whereabouts::Unknown => false,
             Whereabouts::At { key, .. } => key.is_some(),
-            _ => return Some(CentralRow::away()),
+            _ => return Some(0),
         };
         let away = self.away.get();
         match &*self.overview.borrow() {
-            Some(overview) => CentralRow::of(overview).map(|row| if away { CentralRow::away() } else { row }),
-            None => (self.switches.get() || is_added && away).then(CentralRow::away),
+            Some(overview) => (overview.on).then_some(if away { 0 } else { overview.waiting.len() }),
+            None => (self.switches.get() || is_added && away).then_some(0),
         }
     }
 
@@ -321,7 +318,35 @@ impl Drop for Wake {
 
 #[cfg(test)]
 mod tests {
+    use ide_central::wire::{EntryPlace, WaitingEntry, WaitsFor};
+
     use super::*;
+
+    #[test]
+    fn the_central_workspace_counts_what_waits_and_goes_with_its_switch() {
+        let shown = CentralShown::default();
+        assert!(!shown.is_there());
+        let overview = CentralOverview {
+            on: true,
+            waiting: vec![WaitingEntry {
+                id: "tab:1".into(),
+                why: WaitsFor::Question,
+                title: "Fix the build".into(),
+                detail: String::new(),
+                agent: None,
+                since: None,
+                place: EntryPlace::default(),
+            }],
+            ..CentralOverview::default()
+        };
+        shown.stands.replace(Whereabouts::Unknown);
+        shown.overview.replace(Some(overview));
+        assert_eq!((shown.is_there(), shown.waiting()), (true, 1));
+        shown.away.set(true);
+        assert_eq!((shown.is_there(), shown.waiting()), (true, 0));
+        shown.overview.replace(Some(CentralOverview::default()));
+        assert!(!shown.is_there());
+    }
 
     #[test]
     fn a_change_during_a_read_is_read_once_after_it() {

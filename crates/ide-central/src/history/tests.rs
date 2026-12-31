@@ -44,6 +44,7 @@ fn say(history: &mut History, once: &str, text: &str, now: u64) -> Option<u64> {
         text: text.into(),
         project: None,
         spoken: false,
+        files: Vec::new(),
     };
     history.say(once, said, now).unwrap()
 }
@@ -295,4 +296,113 @@ fn what_could_not_be_deleted_stays_known_and_goes_with_the_next_attempt() {
     assert_eq!(vault(&folder, &key).names().unwrap().len(), 1);
     let again = History::open(vault(&folder, &key), NOON, 1000).unwrap();
     assert_eq!(again.before(u64::MAX, PAGE).unwrap(), Entries::default());
+}
+
+#[test]
+fn what_the_user_attached_lies_sealed_beside_its_part_and_goes_with_it() {
+    let folder = ide_core::testing::scratch("central-said-files");
+    let key = new_key().unwrap();
+    let mut history = History::open(vault(&folder, &key), NOON, 10).unwrap();
+    let said = |text: &str| Said::User {
+        text: text.into(),
+        project: None,
+        spoken: false,
+        files: Vec::new(),
+    };
+    let notes = || vec![("notes.txt".to_owned(), b"harbour plans".to_vec())];
+    let sealed = || {
+        let names = std::fs::read_dir(folder.path()).unwrap();
+        let names = names.map(|file| file.unwrap().file_name().into_string().unwrap());
+        names.filter(|name| name.starts_with(ATTACHED)).count()
+    };
+    let first = history.say_with("a", said(""), notes(), NOON).unwrap().unwrap();
+    assert!(history.say_with("a", said(""), notes(), NOON).unwrap().is_none());
+    assert_eq!(sealed(), 1, "a repeated call leaves no second copy");
+    let input = history.last_input().unwrap();
+    let [WorkFile { entry, file }] = input.files.as_slice() else {
+        panic!("one file: {input:?}");
+    };
+    assert_eq!((*entry, file.name.as_str(), file.size), (first, "notes.txt", 13));
+    assert_eq!(of_handle(&handle(first, &file.id)), Some((first, file.id.as_str())));
+    assert_eq!(history.search("NOTES").unwrap().0.entries.len(), 1, "found by its name");
+    assert!(history.file(first, "another").unwrap().is_none());
+    assert!(history.file(first + 1, &file.id).unwrap().is_none());
+
+    history.begin((String::new(), Marks::default()), 0, NOON + DAY).unwrap();
+    let mut history = History::open(vault(&folder, &key), NOON + DAY, 1000).unwrap();
+    assert_eq!(
+        history.last_input().unwrap().files,
+        input.files,
+        "it still waits for its answer"
+    );
+    let (_, content) = history.file(first, &file.id).unwrap().unwrap();
+    assert_eq!(content, b"harbour plans");
+    for file in std::fs::read_dir(folder.path()).unwrap() {
+        let bytes = std::fs::read(file.unwrap().path()).unwrap();
+        assert!(!String::from_utf8_lossy(&bytes).contains("harbour"), "it lies open");
+    }
+
+    history
+        .say_with("b", said("two"), [notes(), notes()].concat(), NOON + DAY)
+        .unwrap();
+    assert_eq!(sealed(), 3);
+    history.prune(30, NOON + 40 * DAY).unwrap();
+    assert_eq!(sealed(), 2, "those of the part that is too old went with it");
+    assert!(history.file(first, &file.id).unwrap().is_none());
+    history.clear(NOON + 40 * DAY).unwrap();
+    assert_eq!(sealed(), 0);
+}
+
+#[test]
+fn a_message_that_is_not_kept_leaves_no_file() {
+    let folder = ide_core::testing::scratch("central-said-frozen");
+    let vault = vault(&folder, &new_key().unwrap());
+    let mut history = History::open(Arc::clone(&vault), NOON, 10).unwrap();
+    vault.freeze();
+    let said = Said::User {
+        text: "look".into(),
+        project: None,
+        spoken: false,
+        files: Vec::new(),
+    };
+    let file = ("a.txt".to_owned(), b"a".to_vec());
+    assert!(history.say_with("a", said, vec![file], NOON).is_err());
+    assert!(vault.names().unwrap().is_empty() && history.entries().is_empty());
+}
+
+#[test]
+fn only_the_name_of_an_attached_file_counts_as_one() {
+    assert!(is_attached("said-00000001-0a1b"));
+    for wrong in [
+        "said-1-0a1b",
+        "said-00000001-",
+        "said-00000001-a-b",
+        "said-00000001-../x",
+        "talk-00000001",
+    ] {
+        assert!(!is_attached(wrong), "{wrong}");
+    }
+    assert_eq!(of_handle("7"), None);
+    assert_eq!(of_handle("x-7"), None);
+}
+
+#[test]
+fn an_export_names_the_files_of_a_message() {
+    let said = Said::User {
+        text: "Look".into(),
+        project: None,
+        spoken: false,
+        files: vec![DraftAttachment {
+            id: "0a".into(),
+            name: "plan.pdf".into(),
+            size: 12,
+        }],
+    };
+    let entry = TalkEntry {
+        id: 1,
+        at: 0,
+        revision: 0,
+        said,
+    };
+    assert_eq!(markdown(&[entry]), "**›** Look\n\n*plan.pdf*\n");
 }

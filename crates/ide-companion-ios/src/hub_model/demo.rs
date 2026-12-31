@@ -1,8 +1,12 @@
-//! A hub to show while no Mac has one, beside the workspaces of [`ide_companion::Demo`].
+//! A hub to show while no Mac has one, beside the workspaces of [`ide_companion::Demo`]. `pages` holds what its pages
+//! beside the conversation show.
+
+pub(crate) mod pages;
 
 use ide_central::wire::{
-    Call, Card, CardAsk, CardState, CentralOverview, EntryPlace, Marks, ProjectRef, Said, Talk, TalkEntry, Task,
-    TaskState, WaitingEntry, WaitsFor, Way,
+    AutomationPlace, Call, Card, CardAsk, CardState, CentralOverview, DraftAttachment, EntryPlace, Marks, NextEntry,
+    ProjectRef, RunningEntry, RunningKind, Said, SaidFile, SettingsPage, Talk, TalkEntry, Task, TaskState,
+    WaitingEntry, WaitsFor, Way,
 };
 
 use super::kept::Held;
@@ -10,6 +14,7 @@ use super::{Answer, Heard, Hub};
 
 /// Stands for every server of the sample workspaces.
 pub(crate) const PREFIX: &str = "demo";
+const REVISION: u64 = 13;
 
 fn project(id: &str, name: &str, path: &str) -> ProjectRef {
     ProjectRef {
@@ -33,6 +38,7 @@ fn work(project: Option<ProjectRef>, fits: Vec<ProjectRef>, text: &str) -> Said 
             title: String::new(),
             way: Way::Start,
             text: text.into(),
+            files: Vec::new(),
         },
         marks: Marks {
             private: true,
@@ -49,6 +55,7 @@ fn said() -> Vec<Said> {
             text: "What is open today?".into(),
             project: None,
             spoken: false,
+            files: Vec::new(),
         },
         Said::Step {
             text: "Read the overview".into(),
@@ -65,6 +72,11 @@ fn said() -> Vec<Said> {
             text: "Have a new pricing page made for the website".into(),
             project: None,
             spoken: false,
+            files: vec![DraftAttachment {
+                id: "sketch".into(),
+                name: "Pricing sketch.txt".into(),
+                size: 2_400,
+            }],
         },
         Said::Task(Task {
             project: project("site", "Website", "~/Repos/site"),
@@ -91,10 +103,49 @@ fn said() -> Vec<Said> {
             ],
             "Update the prices on the start page.",
         ),
+        Said::Drafted {
+            draft: "mail".into(),
+            title: "Release 2.4 on Friday".into(),
+        },
+        Said::Noted {
+            note: "n1".into(),
+            text: "The supplier delivers on Tuesdays only.".into(),
+            proposed: true,
+        },
+        Said::Barred {
+            text: "Slack is not released for this conversation.".into(),
+            page: SettingsPage::Central,
+        },
+        Said::Card(Card {
+            state: CardState::Done,
+            revision: 2,
+            ask: CardAsk::Search {
+                connection: "Linear".into(),
+                action: "search_issues".into(),
+                target: "Linear".into(),
+                arguments: "{\n  \"query\": \"login\"\n}".into(),
+                connection_id: Some("linear".into()),
+                mark: None,
+            },
+            marks: Marks::default(),
+            note: String::new(),
+        }),
+        Said::Found {
+            card: 11,
+            connection: "Linear".into(),
+            text: "- **APP-214** The login form loses the session\n- **APP-198** Remember the last account".into(),
+        },
+        Said::Agent {
+            text: "APP-214 is the one Claude works on. The session goes with this line:\n\n```ts\ncookies.set(\"sid\", id, \
+                   { maxAge: 60 });\n```\n\nI wrote a mail about the release for you to read."
+                .into(),
+            agent: "Claude".into(),
+            writes: false,
+        },
     ]
 }
 
-fn overview() -> CentralOverview {
+fn overview(now: u64) -> CentralOverview {
     let waits = |id: &str, why, title: &str, place| WaitingEntry {
         id: id.into(),
         why,
@@ -115,6 +166,37 @@ fn overview() -> CentralOverview {
         thread: Some("thread-app-3".into()),
         ..EntryPlace::default()
     };
+    let site = EntryPlace {
+        workspace: "site".into(),
+        project: "Website".into(),
+        thread: Some("thread-site-1".into()),
+        ..EntryPlace::default()
+    };
+    let of_hub = |id: &str, name: &str| EntryPlace {
+        workspace: "hub".into(),
+        project: "Zentrale".into(),
+        automation: Some(AutomationPlace {
+            automation: id.into(),
+            name: name.into(),
+            run: None,
+        }),
+        ..EntryPlace::default()
+    };
+    let draft = EntryPlace {
+        workspace: "hub".into(),
+        draft: Some("mail".into()),
+        ..EntryPlace::default()
+    };
+    let next = |id: &str, title: &str, due| NextEntry {
+        id: format!("next-{id}"),
+        title: title.into(),
+        due,
+        place: of_hub(id, title),
+    };
+    let signs_in = EntryPlace {
+        workspace: "hub".into(),
+        ..EntryPlace::default()
+    };
     CentralOverview {
         central: "hub".into(),
         on: true,
@@ -124,8 +206,22 @@ fn overview() -> CentralOverview {
             waits("1", WaitsFor::Question, "Fix the login form", thread),
             waits("2", WaitsFor::Approval, "Write the release notes", own(6)),
             waits("3", WaitsFor::Question, "Which project?", own(7)),
+            waits("4", WaitsFor::Draft, "Release 2.4 on Friday", draft),
+            waits("5", WaitsFor::SignIn, "Gmail", signs_in),
         ],
-        ..CentralOverview::default()
+        running: vec![RunningEntry {
+            id: "6".into(),
+            what: RunningKind::Thread,
+            title: "New pricing page".into(),
+            detail: "Writing pricing.html".into(),
+            agent: Some("claude".into()),
+            since: Some(now.saturating_sub(1200)),
+            place: site,
+        }],
+        next: vec![
+            next("call", "Call the tax office back", now + 3 * 3600),
+            next("morning", "Morning overview", now + 20 * 3600),
+        ],
     }
 }
 
@@ -144,9 +240,10 @@ pub(crate) fn hub(now: f64, away: bool) -> Hub {
         said,
     });
     let talk = Talk {
-        revision: 7,
+        revision: REVISION,
         whole: true,
         entries: entries.collect(),
+        takes_files: true,
         ..Talk::default()
     };
     let heard = |answer| Heard {
@@ -156,13 +253,13 @@ pub(crate) fn hub(now: f64, away: bool) -> Hub {
     };
     let mut hub = Hub::default();
     let on = Answer::On {
-        overview: Some(Box::new(overview())),
+        overview: Some(Box::new(overview(seconds))),
         talk,
     };
     hub.take(vec![heard(on)], true, None, if away { now - 3_600_000.0 } else { now });
     if away {
         let why = splat_i18n::t("Der Server antwortet nicht.").to_owned();
-        hub.take(vec![heard(Answer::Silent(why))], false, Some(7), now);
+        hub.take(vec![heard(Answer::Silent(why))], false, Some(REVISION), now);
     }
     hub
 }
@@ -172,10 +269,11 @@ pub(crate) fn answer(held: &Held, call: &Call, now: u64) -> Talk {
     let revision = held.revision + 1;
     let mut talk = Talk {
         revision,
+        takes_files: true,
         ..Talk::default()
     };
     let (id, said) = match call {
-        Call::Say { text, .. } => {
+        Call::Say { text, files, .. } => {
             let next = held.entries.last().map_or(1, |entry| entry.id + 1);
             let text = text.clone();
             (
@@ -184,6 +282,7 @@ pub(crate) fn answer(held: &Held, call: &Call, now: u64) -> Talk {
                     text,
                     project: None,
                     spoken: false,
+                    files: files.iter().enumerate().map(said_file).collect(),
                 },
             )
         }
@@ -200,6 +299,10 @@ pub(crate) fn answer(held: &Held, call: &Call, now: u64) -> Talk {
             Some(said) => (*card, said),
             None => return talk,
         },
+        Call::ClearTalk {} => {
+            talk.whole = true;
+            return talk;
+        }
         _ => return talk,
     };
     talk.entries.push(TalkEntry {
@@ -209,6 +312,14 @@ pub(crate) fn answer(held: &Held, call: &Call, now: u64) -> Talk {
         said,
     });
     talk
+}
+
+fn said_file((at, file): (usize, &SaidFile)) -> DraftAttachment {
+    DraftAttachment {
+        id: at.to_string(),
+        name: file.name.clone(),
+        size: file.content.len() as u64 / 4 * 3,
+    }
 }
 
 fn changed(held: &Held, id: u64, change: impl FnOnce(&mut Card)) -> Option<Said> {

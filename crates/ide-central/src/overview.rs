@@ -4,7 +4,7 @@
 use std::collections::HashMap;
 
 use ide_automations::wire::{AutomationList, ListedAutomation};
-use ide_automations::{Need, Report, Run, Work, report};
+use ide_automations::{Need, Report, Run, Work, report, words};
 use ide_companion::{Attention, Kind, Session, Source, Status, Workspace, attention, working};
 
 use crate::wire::{
@@ -386,15 +386,9 @@ fn need(waiting: &mut Vec<WaitingEntry>, (project, entry): (&Project, &ListedAut
 
 /// What a finding or a failure says, in a line.
 fn said(run: &Run) -> String {
-    let last_line = || {
-        run.output
-            .lines()
-            .rfind(|line| !line.trim().is_empty())
-            .unwrap_or_default()
-    };
     match (run.need, report(&run.output)) {
         (Some(Need::Finding), Report::Finding(what)) => what,
-        (Some(Need::Failure | Need::SignIn | Need::Unclear), _) => last_line().trim().to_owned(),
+        (Some(Need::Failure | Need::SignIn | Need::Unclear), _) => words::why(run).unwrap_or_default(),
         _ => String::new(),
     }
 }

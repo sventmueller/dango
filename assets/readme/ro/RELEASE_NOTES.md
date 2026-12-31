@@ -1,3 +1,5 @@
-- Nou în configurări: Controlul Mac-ului. După ce îl activați, agenții dvs. pot vedea alte aplicații de pe Mac și le pot folosi. Sunteți întrebat înainte ca un agent să vadă o aplicație și înainte să schimbe ceva în ea și îl puteți opri oricând.
-- Centrul răspunde și cu abonamentul dvs. Claude sau ChatGPT, fără cheie API. Autentificați-vă o dată în configurări, la Centru.
-- Remediat: Centrul vă poate citi imediat calendarul și mementourile, chiar dacă permiteți acest lucru în timp ce Dango rulează.
+- Centrul afișează acum automatizările dvs. în dreapta: ce rulează, ce a eșuat, ce urmează și ce s-a finalizat, cu filtre după stare și perioadă. Un clic deschide jurnalul unei rulări sau configurările unei automatizări.
+- Puteți dicta Centrului și puteți atașa fișiere, de exemplu texte, imagini și PDF-uri. Pe iPhone, Centrul are acum și control vocal, configurările sale, conversațiile în curs și automatizările dvs.
+- Agentul unei automatizări lucrează acum ca în orice conversație: cu autentificarea sa normală, cu instrumentele sale și cu conectorii dvs. Întreabă înainte de a schimba ceva printr-un conector; majoritatea acțiunilor le puteți permite permanent doar pentru acea automatizare.
+- Centrul folosește autentificarea normală a agentului pe server. Autentificarea separată din versiunea anterioară a fost eliminată.
+- Remediat: Centrul vă poate citi din nou calendarul și mementourile după ce serverul Dango repornește singur.

@@ -12,7 +12,7 @@ use super::drafts::{Kept, dark_picture, front, front_says, has_button, narrow_pi
 use super::served::{DUE, OF_PROJECT, OUTPUT, PROPOSED, REPORT, TASK};
 use super::talk::{Stage, picture_sheet, sheet, sheet_says, sheet_view};
 use crate::window::beyond::CentralList;
-use crate::window::{app, workspaces};
+use crate::window::workspaces;
 
 fn about(title: &str, name: &str) -> String {
     tf("{}: {}", &[title, name])
@@ -41,6 +41,12 @@ pub(super) fn run(at: Stage, served: Kept) {
                 "the tasks of the projects show by how they stand",
                 shown && said.iter().filter(|text| text.starts_with('#')).count() == 3,
                 format!("{said:?}"),
+            );
+            let overview = crate::probe::overview_of(&at.of.a);
+            check(
+                "the row of the conversation is not marked while another tab is in front",
+                overview.is_some_and(|view| !page::is_talk_picked(&view)),
+                "",
             );
             at.picture("central-tasks");
             let _ = narrow_picture(&at, "central-tasks-narrow");
@@ -168,8 +174,7 @@ fn remind(at: Stage) {
                     wait_until(
                         move || sheet(&probe).is_none(),
                         move |_| {
-                            crate::probe::stand_in_server(&app(), None);
-                            super::moved::run(at.of, at.c);
+                            super::runs::run(at);
                         },
                     );
                 },

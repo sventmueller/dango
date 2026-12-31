@@ -4,7 +4,6 @@
 use std::sync::Arc;
 
 use ide_connectors::mcp;
-use ide_connectors::rights::Role;
 use ide_mcp::link::{Outcome, Reason};
 use ide_mcp::reading::foreign;
 use ide_peering::sent::{Entry, State};
@@ -144,7 +143,7 @@ pub(super) fn connector(hub: &Arc<Hub>, call: &Call, who: &Who) -> Result<Outcom
     let by = Giver {
         key: &who.key,
         name: &who.name,
-        is_automation: who.role == Role::Automation,
+        is_automation: false,
     };
     let connection = call.text("connection");
     // Before the other server can say anything, as its refusal is a text of its own too.

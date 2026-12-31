@@ -1,0 +1,3 @@
+[
+{"method":"set","params":{"automation":{"id":"a","name":"text","workspace":"w","work":{"kind":"session","text":"text","agent":"a","mode":"text","model":"","sources":[{"connection":"a","action":"n","arguments":{"a":"text"},"news":true}],"steps":[{"connection":"a","action":"n","text":"b"}]},"schedule":{"every":"minutes","count":15},"on":true}}}
+]

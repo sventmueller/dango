@@ -43,8 +43,10 @@ impl ActivityBar {
         !self.rule.isHidden()
     }
 
-    pub(crate) fn git_count(&self) -> Option<String> {
-        (!self.count.isHidden()).then(|| self.count.stringValue().to_string())
+    /// The number beside `panel`'s symbol, while it shows.
+    pub(crate) fn count_of(&self, panel: Panel) -> Option<String> {
+        let (_, count) = self.counts.iter().find(|(owner, _)| *owner == panel)?;
+        (!count.isHidden()).then(|| count.stringValue().to_string())
     }
 
     pub(crate) fn button_count(&self) -> usize {

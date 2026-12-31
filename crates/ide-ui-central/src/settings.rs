@@ -2,7 +2,6 @@
 //! what the central agent may see. The server keeps every choice, so the page reads them whenever it comes into view
 //! and after every change.
 
-mod choice;
 mod quiet;
 #[cfg(feature = "selftest")]
 mod selftest_probe;
@@ -14,7 +13,7 @@ use std::cell::{Cell, OnceCell, RefCell};
 use std::path::PathBuf;
 
 use ide_central::model::operator::{Offered, turned};
-use ide_central::wire::{Call, CentralSettings, CentralSources, Operator, Operators, SignInLine};
+use ide_central::wire::{Call, CentralSettings, CentralSources, Operator, Operators};
 use ide_core::explain::Explained;
 use ide_ui_common::alert::confirm_delete;
 use ide_ui_common::build::place_of;
@@ -28,10 +27,10 @@ use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, Message, define_clas
 use objc2_app_kit::{NSModalResponseOK, NSOpenPanel, NSView, NSWindow, NSWindowDidBecomeKeyNotification};
 use objc2_foundation::{NSObjectProtocol, NSString};
 use serde::de::DeserializeOwned;
-use splat_i18n::{t, tf};
+use splat_i18n::t;
 
 use crate::host::{ask, host};
-use choice::{Reach, terms};
+use ide_central::model::settings::{Reach, terms};
 pub(crate) use sheet::set_up;
 use turns::{Edit, Turns};
 
@@ -88,8 +87,6 @@ pub struct Ivars {
     is_ahead: Cell<bool>,
     body: OnceCell<Retained<NSView>>,
     changes: OnceCell<[Observation; 2]>,
-    /// The user went to a terminal to sign an agent in, of whose end nothing tells the page.
-    signs_in: Cell<bool>,
     quiet: quiet::Times,
     /// The server on another machine whose settings it shows.
     server: RefCell<Option<String>>,
@@ -135,16 +132,6 @@ define_class!(
                 });
                 self.pick(operator);
             });
-        }
-
-        #[unsafe(method(ideCentralSignIn:))]
-        fn sign_in_action(&self, sender: Option<&AnyObject>) {
-            guarded((), || self.sign_in(sender));
-        }
-
-        #[unsafe(method(ideCentralSignOut:))]
-        fn sign_out_action(&self, sender: Option<&AnyObject>) {
-            guarded((), || self.sign_out(sender));
         }
 
         #[unsafe(method(ideCentralServers:))]
@@ -327,7 +314,8 @@ impl CentralPage {
         let me = Weak::from(self);
         let key = constant!(NSWindowDidBecomeKeyNotification);
         let returned = observe(mtm, key, None, move |_| {
-            let me = me.load().filter(|me| me.ivars().signs_in.get());
+            // Nothing tells the page once the user has signed an agent in elsewhere.
+            let me = me.load().filter(|me| me.waits_for_sign_in());
             if let Some(me) = me.filter(|me| me.window().is_some_and(|window| window.isKeyWindow())) {
                 me.read();
             }
@@ -335,6 +323,12 @@ impl CentralPage {
         let _ = self.ivars().changes.set([changed, returned]);
         watch_view(&body, read, None);
         form::page(mtm, &body)
+    }
+
+    fn waits_for_sign_in(&self) -> bool {
+        let shown = self.ivars().shown.borrow();
+        let mut operators = shown.operators.iter();
+        operators.any(|operators| operators.agents.iter().any(|agent| agent.hint.is_some()))
     }
 
     fn window(&self) -> Option<Retained<NSWindow>> {
@@ -509,63 +503,6 @@ impl CentralPage {
             (Some(operator), Purpose::SetUp) => self.change(|shown| shown.pending = Some(operator)),
             (None, _) => self.draw(),
         }
-    }
-
-    /// The agent whose row `sender` is in, by id and name.
-    fn agent_of(&self, sender: Option<&AnyObject>) -> Option<(String, String)> {
-        let place = place_of(sender)?;
-        let shown = self.ivars().shown.borrow();
-        let agent = shown.operators.as_ref()?.agents.get(place)?;
-        Some((agent.id.clone(), agent.name.clone()))
-    }
-
-    /// Opens the terminal in which the user signs the agent in; coming back to the page reads whether it went through.
-    fn sign_in(&self, sender: Option<&AnyObject>) {
-        let Some((agent, name)) = self.agent_of(sender) else {
-            return;
-        };
-        let me = Weak::from(self);
-        let asked = host().seat();
-        ask(
-            Call::SignInOperator { agent },
-            move |answer: Result<SignInLine, Explained>| {
-                // Nobody waits for the terminal any more once the page is gone.
-                let Some(me) = me.load() else { return };
-                match (answer, &asked) {
-                    // The line is a command of the server that was asked and must run on no other.
-                    (Ok(answer), Ok(server)) if host().seat() == asked => {
-                        me.ivars().signs_in.set(true);
-                        host().sign_in(&name, &answer.line, server.as_deref());
-                    }
-                    (Ok(_), _) => {
-                        me.fail(t("Der Server hat inzwischen gewechselt. Melde dich noch einmal an.").to_owned())
-                    }
-                    (Err(why), _) => me.fail(why.0),
-                }
-            },
-        );
-    }
-
-    fn sign_out(&self, sender: Option<&AnyObject>) {
-        let (Some((agent, name)), Some(window)) = (self.agent_of(sender), self.window()) else {
-            return;
-        };
-        let me = Weak::from(self);
-        confirm_delete(
-            &window,
-            &tf("{} in der Zentrale abmelden?", &[&name]),
-            t(
-                "Antwortet die Zentrale mit diesem Abo, musst du danach ein anderes Modell wählen. Deine Threads bleiben angemeldet.",
-            ),
-            t("Abmelden"),
-            move || {
-                if let Some(me) = me.load() {
-                    me.ask(Call::SignOutOperator { agent }, |shown, operators| {
-                        shown.operators = Some(operators);
-                    });
-                }
-            },
-        );
     }
 
     /// Chooses who answers and closes the sheet once the server took it.

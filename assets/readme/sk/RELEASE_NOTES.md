@@ -1,3 +1,5 @@
-- Novinka v nastaveniach: Ovládanie Macu. Keď ho zapnete, vaši agenti si môžu prezerať iné aplikácie na Macu a ovládať ich. Skôr než si agent aplikáciu prezrie a skôr než v nej niečo zmení, dostanete otázku, a kedykoľvek ho môžete zastaviť.
-- Centrum odpovedá aj s vaším predplatným Claude alebo ChatGPT, bez kľúča API. Stačí sa raz prihlásiť v nastaveniach v časti Centrum.
-- Opravené: Centrum môže čítať kalendár a pripomienky hneď, aj keď to povolíte počas behu Danga.
+- Centrum teraz vpravo ukazuje vaše automatizácie: čo beží, čo zlyhalo, čo sa chystá a čo je hotové, s filtrom podľa stavu a obdobia. Kliknutím otvoríte protokol behu alebo nastavenia automatizácie.
+- Centru môžete diktovať a prikladať súbory, napríklad texty, obrázky a PDF. Na iPhone má Centrum odteraz aj hlasové ovládanie, svoje nastavenia, bežiace vlákna a vaše automatizácie.
+- Agent automatizácie teraz pracuje ako v každom vlákne: so svojím bežným prihlásením, svojimi nástrojmi a vašimi konektormi. Skôr než cez konektor niečo zmení, opýta sa; väčšinu akcií môžete natrvalo povoliť len pre túto jednu automatizáciu.
+- Centrum používa bežné prihlásenie agenta na serveri. Samostatné prihlásenie z predchádzajúcej verzie zaniklo.
+- Opravené: Centrum môže znova čítať kalendár a pripomienky aj po tom, čo sa server Danga sám reštartoval.

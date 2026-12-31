@@ -208,7 +208,7 @@ pub(crate) fn of_results(content: &[Block]) -> Vec<bool> {
 }
 
 /// Drops the pictures tool calls returned but for the last `keep`, saying `why` in the results; whether any went.
-pub(crate) fn drop_pictures(messages: &mut [Message], keep: usize, why: &str) -> bool {
+pub fn drop_pictures(messages: &mut [Message], keep: usize, why: &str) -> bool {
     let all = (messages.iter()).flat_map(|message| of_results(&message.content));
     let mut left = all.filter(|of_result| *of_result).count().saturating_sub(keep);
     let any = left > 0;
@@ -231,7 +231,7 @@ pub(crate) fn drop_pictures(messages: &mut [Message], keep: usize, why: &str) ->
 }
 
 /// Lets go of the older pictures once tool calls returned many, since every request carries them all.
-pub(crate) fn bound_pictures(messages: &mut [Message]) {
+pub fn bound_pictures(messages: &mut [Message]) {
     let (most, keep) = RESULT_PICTURES;
     let held = (messages.iter()).flat_map(|message| of_results(&message.content));
     if held.filter(|of_result| *of_result).count() > most {

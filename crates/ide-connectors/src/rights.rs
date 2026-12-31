@@ -18,6 +18,8 @@ pub enum Role {
     Thread,
     /// An agent the app did not start.
     Outside,
+    /// The agent of an automation, which has the rights of a thread; [`beforehand`] is for the steps the server does
+    /// itself.
     Automation,
     /// It sums up strangers' content and has no tool at all.
     Reader,
@@ -111,8 +113,8 @@ pub struct Use {
 
 pub fn ask(role: Role, used: &Use) -> Ask {
     match role {
-        Role::Thread | Role::Outside => {}
-        Role::Automation | Role::Order => return Ask::Refused("Only what the user chose beforehand is open here."),
+        Role::Thread | Role::Outside | Role::Automation => {}
+        Role::Order => return Ask::Refused("Only what the user chose beforehand is open here."),
         Role::Reader | Role::Server | Role::Unknown => return Ask::Refused("You may not use connectors."),
         Role::Central => return ask_central(used),
     }
@@ -129,6 +131,16 @@ pub fn ask(role: Role, used: &Use) -> Ask {
         (_, Class::Read, Field::Plain | Field::Own | Field::Statement) => Ask::Once(Scope::Connection),
         (_, Class::Read, Field::Text | Field::Others | Field::Address) if used.context.private => Ask::EveryTime,
         (_, Class::Read, Field::Text | Field::Others | Field::Address) => Ask::Once(Scope::Target(used.target.clone())),
+    }
+}
+
+/// Whether the user may allow one automation for good what they are asked every time otherwise. Deleting, paying and
+/// giving rights away stays theirs, as does an action they want to be asked for.
+pub fn lasts_in_automation(used: &Use) -> bool {
+    match (used.setting, used.class) {
+        (Setting::Off | Setting::Asks, _) => false,
+        (Setting::Reads, _) => true,
+        (Setting::Usual, class) => class != Class::Delete,
     }
 }
 
@@ -266,6 +278,18 @@ pub struct Permit {
     pub scope: Scope,
     /// The marks of the actions it holds for.
     pub actions: Vec<String>,
+    /// The one automation it holds for; none for every agent of the project.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub automation: Option<Automated>,
+}
+
+/// An automation as it was when the user allowed it something.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Automated {
+    pub id: String,
+    pub name: String,
+    /// The mark of all it does, so a permit ends with any change.
+    pub mark: String,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -289,6 +313,18 @@ impl Permits {
             self.0.push(permit);
             self.0.drain(..self.0.len().saturating_sub(MOST));
         }
+    }
+
+    /// Takes back what the automation `id` may do, but for what it was allowed as it is with `mark`.
+    pub fn take_from_automation(&mut self, id: &str, mark: Option<&str>) {
+        self.0.retain(|permit| {
+            (permit.automation.as_ref()).is_none_or(|one| one.id != id || Some(one.mark.as_str()) == mark)
+        });
+    }
+
+    /// Whether the automation `id` was allowed anything.
+    pub fn has_automation(&self, id: &str) -> bool {
+        (self.0.iter()).any(|permit| permit.automation.as_ref().is_some_and(|one| one.id == id))
     }
 
     pub fn take_back(&mut self, connection: &str, project: Option<&Path>) {
@@ -451,10 +487,70 @@ mod tests {
         }
     }
 
+    fn automated(id: &str, mark: &str) -> Automated {
+        Automated {
+            id: id.into(),
+            name: id.to_uppercase(),
+            mark: mark.into(),
+        }
+    }
+
+    #[test]
+    fn the_agent_of_an_automation_is_asked_like_a_thread() {
+        for class in [Class::Read, Class::Write, Class::Delete] {
+            for reach in [Field::Plain, Field::Own, Field::Text, Field::Address] {
+                for private in [false, true] {
+                    let mut one = used(class, reach);
+                    one.context.private = private;
+                    assert_eq!(ask(Role::Automation, &one), ask(Role::Thread, &one), "{one:?}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn an_automation_may_do_for_good_what_neither_deletes_nor_is_to_be_asked_for() {
+        let lasts = |class, setting| {
+            lasts_in_automation(&Use {
+                setting,
+                ..used(class, Field::Plain)
+            })
+        };
+        assert!(lasts(Class::Read, Setting::Usual) && lasts(Class::Write, Setting::Usual));
+        assert!(!lasts(Class::Delete, Setting::Usual));
+        for setting in [Setting::Asks, Setting::Off] {
+            assert!(!lasts(Class::Read, setting) && !lasts(Class::Write, setting));
+        }
+    }
+
+    #[test]
+    fn a_permit_of_an_automation_ends_with_what_it_was_given_for() {
+        let permit = |id: &str, mark: &str| Permit {
+            role: Role::Automation,
+            project: "/p".into(),
+            server: None,
+            connection: "c".into(),
+            account: "me".into(),
+            scope: Scope::Target("x".into()),
+            actions: vec!["post".into()],
+            automation: Some(automated(id, mark)),
+        };
+        let mut permits = Permits::default();
+        permits.give(permit("a", "1"));
+        permits.give(permit("b", "1"));
+        assert!(permits.allow(&permit("a", "1")) && !permits.allow(&permit("a", "2")));
+        permits.take_from_automation("a", Some("1"));
+        assert!(permits.allow(&permit("a", "1")), "it is as it was");
+        permits.take_from_automation("a", Some("2"));
+        assert!(!permits.has_automation("a") && permits.allow(&permit("b", "1")));
+        permits.take_from_automation("b", None);
+        assert_eq!(permits, Permits::default());
+    }
+
     #[test]
     fn every_other_role_and_one_unknown_get_nothing() {
         let unknown: Role = serde_json::from_str("\"brand_new\"").unwrap();
-        for role in [Role::Automation, Role::Order, Role::Reader, unknown] {
+        for role in [Role::Order, Role::Reader, unknown] {
             assert!(
                 matches!(ask(role, &used(Class::Read, Field::Plain)), Ask::Refused(_)),
                 "{role:?}"
@@ -495,6 +591,7 @@ mod tests {
             account: "me".into(),
             scope: Scope::Connection,
             actions: vec![action.into()],
+            automation: None,
         };
         let all = [
             permit(None, "a"),
@@ -529,6 +626,7 @@ mod tests {
                 account: "me".into(),
                 scope: Scope::Connection,
                 actions: vec!["a1".into()],
+                automation: None,
             };
             change(&mut permit);
             permit
@@ -543,6 +641,7 @@ mod tests {
             |permit: &mut Permit| permit.account = "other".into(),
             |permit: &mut Permit| permit.scope = Scope::Target("x".into()),
             |permit: &mut Permit| permit.actions = vec!["a2".into()],
+            |permit: &mut Permit| permit.automation = Some(automated("x", "m")),
         ] {
             assert!(!permits.allow(&permit(change)));
         }

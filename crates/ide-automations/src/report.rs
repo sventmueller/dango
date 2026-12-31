@@ -3,6 +3,8 @@
 /// What the last line starts with.
 const MARK: &str = "RESULT:";
 const NOTHING: &str = "nothing";
+/// The same for work the agent could not do.
+const FAILED: &str = "RESULT FAILED:";
 
 /// What an agent's last words say of its work.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -11,6 +13,8 @@ pub enum Report {
     Nothing,
     /// What the user has to know, in a sentence.
     Finding(String),
+    /// The agent could not do what it was asked, and why.
+    Failed(String),
     /// The agent did not end as it was asked to.
     Missing,
 }
@@ -18,7 +22,7 @@ pub enum Report {
 /// `prompt` with the request to end in the line that [`report`] reads.
 pub fn asking(prompt: &str) -> String {
     format!(
-        "{}\n\n---\nThis prompt runs by a schedule, and nobody may be watching. End your last message with exactly one line: `{MARK} {NOTHING}` if the user needs to know or do nothing, or else `{MARK} ` followed by one sentence that says what.",
+        "{}\n\n---\nThis prompt runs by a schedule, and nobody may be watching. End your last message with exactly one line: `{MARK} {NOTHING}` if the user needs to know or do nothing, or else `{MARK} ` followed by one sentence that says what. Only if you could not do the work itself, for example because of a missing permission, tool, file or sign-in, end with `{FAILED} ` followed by one sentence that says why; a problem your work brought to light is a result and no failure.",
         prompt.trim_end()
     )
 }
@@ -27,13 +31,12 @@ pub fn asking(prompt: &str) -> String {
 pub fn report(words: &str) -> Report {
     let last = words.lines().rev().map(|line| line.trim_matches(is_decoration));
     let last = last.into_iter().find(|line| !line.is_empty()).unwrap_or_default();
-    let Some(said) = (last.get(..MARK.len()))
-        .filter(|mark| mark.eq_ignore_ascii_case(MARK))
-        .and_then(|_| last.get(MARK.len()..))
-    else {
+    if let Some(why) = after(last, FAILED) {
+        return Report::Failed(why.to_owned());
+    }
+    let Some(said) = after(last, MARK) else {
         return Report::Missing;
     };
-    let said = said.trim_matches(is_decoration);
     if said.is_empty() {
         Report::Missing
     } else if said.trim_end_matches('.').eq_ignore_ascii_case(NOTHING) {
@@ -43,18 +46,26 @@ pub fn report(words: &str) -> Report {
     }
 }
 
+/// What stands behind `mark` in `line`, if it starts with it.
+fn after<'a>(line: &'a str, mark: &str) -> Option<&'a str> {
+    let start = line.get(..mark.len())?;
+    let said = line.get(mark.len()..)?;
+    start
+        .eq_ignore_ascii_case(mark)
+        .then(|| said.trim_matches(is_decoration))
+}
+
 /// `words` as the user reads them, without the last line, which is for the server; what that line says where nothing
 /// stands above it.
 pub fn readable(words: &str) -> String {
     let said = match report(words) {
         Report::Missing => return words.to_owned(),
         Report::Nothing => String::new(),
-        Report::Finding(said) => said,
+        Report::Finding(said) | Report::Failed(said) => said,
     };
     let marked = |line: &str| {
-        line.trim_matches(is_decoration)
-            .get(..MARK.len())
-            .is_some_and(|mark| mark.eq_ignore_ascii_case(MARK))
+        let line = line.trim_matches(is_decoration);
+        [MARK, FAILED].iter().any(|mark| after(line, mark).is_some())
     };
     let lines: Vec<&str> = words.lines().collect();
     let above = lines
@@ -101,5 +112,19 @@ mod tests {
             assert_eq!(report(missing), Report::Missing, "{missing}");
         }
         assert!(asking("Check it.\n").starts_with("Check it.\n\n---\n"));
+    }
+
+    #[test]
+    fn work_that_could_not_be_done_is_told_from_a_problem_it_found() {
+        let failed = Report::Failed("No access to the mailbox.".into());
+        assert_eq!(report("Tried.\n**RESULT FAILED: No access to the mailbox.**\n"), failed);
+        assert_eq!(report("RESULT FAILED:"), Report::Failed(String::new()));
+        assert_eq!(
+            report("RESULT: failed tests: 0"),
+            Report::Finding("failed tests: 0".into())
+        );
+        assert_eq!(report("failed tests: 0"), Report::Missing);
+        assert_eq!(readable("Tried it.\nRESULT FAILED: No access."), "Tried it.");
+        assert_eq!(readable("RESULT FAILED: No access."), "No access.");
     }
 }

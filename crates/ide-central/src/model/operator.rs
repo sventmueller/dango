@@ -7,7 +7,8 @@ use crate::wire::{Operator, OperatorChoice, Operators};
 pub struct AgentLine {
     pub id: String,
     pub name: String,
-    /// Why it cannot be picked; one the server offers without a model has none it can work with.
+    /// Why it cannot be picked, or not with its sign-in; one the server offers without a model has none it can work
+    /// with.
     pub refused: Option<String>,
     pub can: bool,
 }
@@ -62,7 +63,7 @@ impl Offered {
                 .map(|agent| AgentLine {
                     id: agent.id.clone(),
                     name: agent.name.clone(),
-                    refused: agent.refused.clone(),
+                    refused: agent.refused.clone().or_else(|| agent.hint.clone()),
                     can: can(agent),
                 })
                 .collect(),
@@ -121,6 +122,7 @@ mod tests {
             refused: refused.map(str::to_owned),
             models: models.iter().map(|id| (*id).to_owned()).collect(),
             subscription: None,
+            hint: None,
         };
         let model = |id: &str| OfferedModel {
             id: id.into(),

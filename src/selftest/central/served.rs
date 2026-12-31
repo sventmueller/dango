@@ -8,8 +8,8 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use ide_automations::wire::ListedAutomation;
 use ide_automations::{Automation, Brief, Moment, Need, Outcome, Run, Schedule, Source, Weekday, Work};
 use ide_central::wire::{
-    Call, Draft, DraftAttachment, DraftDeed, DraftKind, DraftState, DraftText, Drafts, EntryPlace, Marks, PlanTemplate,
-    Plans, ProjectPlans, ProjectRef, RunningKind, TaskLine, TaskState, Tasks,
+    AutomationRuns, Call, Draft, DraftAttachment, DraftDeed, DraftKind, DraftState, DraftText, Drafts, EntryPlace,
+    Marks, PlanTemplate, Plans, ProjectPlans, ProjectRef, RunningKind, RunsOf, TaskLine, TaskState, Tasks,
 };
 use ide_wire::Content;
 
@@ -24,6 +24,8 @@ pub(super) const DUE: &str = "Steuerbescheid prüfen";
 pub(super) const OF_PROJECT: &str = "Abhängigkeiten prüfen";
 pub(super) const OUTPUT: &str = "Zwei Threads warten auf dich.";
 pub(super) const TASK: &str = "Export als CSV";
+pub(super) const REASON: &str = "Der Paketserver antwortet nicht.";
+pub(super) const LOG: &str = "Prüfe 214 Abhängigkeiten";
 const TEMPLATE: &str = "Tagesabschluss";
 
 pub(super) struct Served {
@@ -168,6 +170,35 @@ fn plans(project: &ProjectRef) -> Plans {
     }
 }
 
+/// The automations of `plans` with a day of runs: those of the project failed, went well often and were stopped once.
+fn runs(plans: &Plans) -> AutomationRuns {
+    let run =
+        |ago: u64, outcome, output: &str| Run::started(now() - ago).ended(now() - ago + 40, outcome, output.into());
+    let of_project = || {
+        let failed = run(9000, Outcome::Failed, &format!("{LOG}\n{REASON}"));
+        let stopped = run(12_000, Outcome::Stopped, "");
+        let good = (4..10).map(|hours| run(hours * 3600, Outcome::Done, "RESULT: nothing"));
+        [failed, stopped].into_iter().chain(good).collect()
+    };
+    let own = plans.own.iter().map(|listed| RunsOf {
+        project: None,
+        listed: listed.clone(),
+        runs: listed.last.iter().chain(&listed.needs).take(1).cloned().collect(),
+    });
+    let theirs = plans.projects.iter().flat_map(|project| {
+        project.automations.iter().map(|listed| RunsOf {
+            project: Some(project.project.clone()),
+            listed: listed.clone(),
+            runs: of_project(),
+        })
+    });
+    AutomationRuns {
+        offset: 0,
+        paused: false,
+        automations: own.chain(theirs).collect(),
+    }
+}
+
 fn tasks(project: &ProjectRef) -> Tasks {
     let line = |id: &str, what, title: &str, state, line: &str| TaskLine {
         id: id.into(),
@@ -229,6 +260,17 @@ impl Served {
                 }
                 Call::Plans {} => Content::of(&served.plans),
                 Call::Tasks {} => Content::of(&tasks(&project)),
+                Call::AutomationRuns { .. } => Content::of(&runs(&served.plans)),
+                Call::ReadRun { automation, started } => {
+                    let runs = runs(&served.plans);
+                    let mut runs = runs
+                        .automations
+                        .iter()
+                        .filter(|of| of.listed.automation.id == *automation);
+                    // The stand-in counts from the time it is asked, which may be a second later.
+                    let is_it = |run: &&Run| run.started.abs_diff(*started) < 60;
+                    Content::of(runs.next()?.runs.iter().find(is_it)?)
+                }
                 Call::SetPlan { automation } => {
                     served.set(automation);
                     Content::of(&served.plans)

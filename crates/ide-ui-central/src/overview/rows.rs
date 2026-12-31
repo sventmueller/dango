@@ -2,8 +2,13 @@
 
 use ide_central::model::{Line, Page, Written};
 
+/// The id of [`Row::Talk`].
+pub(super) const TALK: &str = "talk";
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) enum Row {
+    /// The way to the conversation, which stands above the groups in the sidebar.
+    Talk,
     Heading(&'static str),
     Entry(Box<Entry>),
 }
@@ -40,13 +45,19 @@ impl Entry {
 impl Row {
     pub(super) fn entry(&self) -> Option<&Entry> {
         match self {
-            Row::Heading(_) => None,
+            Row::Talk | Row::Heading(_) => None,
             Row::Entry(entry) => Some(entry),
         }
     }
 
-    fn id(&self) -> &str {
+    /// Whether the user can select it.
+    pub(super) fn is_choice(&self) -> bool {
+        !matches!(self, Row::Heading(_))
+    }
+
+    pub(super) fn id(&self) -> &str {
         match self {
+            Row::Talk => TALK,
             Row::Heading(title) => title,
             Row::Entry(entry) => &entry.line.id,
         }
@@ -84,9 +95,9 @@ pub(super) fn changed(old: &[Row], new: &[Row]) -> Option<Vec<usize>> {
     Some(old.iter().zip(new).enumerate().filter_map(differs).collect())
 }
 
-/// Where the entry `id` stands among `rows`.
+/// Where the entry `id`, or [`TALK`], stands among `rows`.
 pub(super) fn position(rows: &[Row], id: &str) -> Option<usize> {
-    let is_it = |row: &Row| row.entry().is_some_and(|entry| entry.line.id == id);
+    let is_it = |row: &Row| row.is_choice() && row.id() == id;
     rows.iter().position(is_it)
 }
 

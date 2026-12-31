@@ -72,7 +72,7 @@ fn code_box(mtm: MainThreadMarker, code: &str) -> Retained<UIView> {
     );
     text.setTranslatesAutoresizingMaskIntoConstraints(false);
     let view = UIView::new(mtm);
-    view.setBackgroundColor(Some(&UIColor::secondarySystemBackgroundColor()));
+    view.setBackgroundColor(Some(&UIColor::tertiarySystemFillColor()));
     round(&view, 10.0);
     view.addSubview(&text);
     activate(&[

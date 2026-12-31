@@ -1,10 +1,12 @@
-//! The `central` scenario (docs/phase-43.md, E620–E630): the row above the workspaces shows the central workspace with
-//! its one fixed tab, the conversation, beside the overview, whose entries open in their own project; two windows show the same, a restart of the server
-//! keeps it, and the settings choose its projects and switch it off.
+//! The `central` scenario (docs/phase-43.md, E620–E630): the first symbol of the activity bar shows the overview in the
+//! sidebar of every workspace, whose first row leads to the central workspace with its one fixed tab, the conversation,
+//! and whose entries open in their own project; two windows show the same, a restart of the server keeps it, and the
+//! settings choose its projects and switch it off.
 
 mod drafts;
 mod moved;
 mod plans;
+mod runs;
 mod served;
 mod settings;
 mod stand_in;
@@ -17,7 +19,6 @@ use ide_automations::{Automation, Moment, Schedule, Work};
 use ide_central::wire::CentralOverview;
 use ide_ui_central::probe as page;
 use ide_ui_common::workspace_host::TabKind;
-use ide_ui_workspaces::probe::{click_pinned, pinned_row};
 use ide_wire::capability::AUTOMATIONS;
 use objc2::MainThreadMarker;
 use objc2::rc::Retained;
@@ -69,15 +70,20 @@ fn id_of(controller: &WindowController) -> Option<String> {
     app().server_workspaces().entry_of(&folder).map(|entry| entry.id)
 }
 
-/// The count of the row above the workspaces of `controller`'s window; none without a row.
+/// The number beside the symbol of the central workspace in `controller`'s window; none without the symbol.
 fn count(controller: &WindowController) -> Option<usize> {
-    let row = pinned_row(&*controller.workspace().panel()?)?;
-    Some(row.count)
+    let symbols = crate::probe::shown_symbols(controller);
+    symbols.contains(&Panel::Central).then(|| {
+        let number = crate::probe::symbol_count(controller, Panel::Central);
+        number.and_then(|number| number.parse().ok()).unwrap_or(0)
+    })
 }
 
+/// Shows the overview in the sidebar of `controller`'s window and opens the conversation from there.
 fn click(controller: &WindowController) {
-    if let Some(panel) = controller.workspace().panel() {
-        click_pinned(&panel);
+    controller.sidebar().activate_panel(Panel::Central);
+    if let Some(view) = view(controller) {
+        page::open_talk(&view);
     }
 }
 
@@ -135,9 +141,15 @@ fn automate(of: Projects) {
         move |has_row| {
             let count = count(&of.b);
             check(
-                "the row stands above the workspaces and counts the one reply the artificial server holds",
-                has_row && count == Some(1),
+                "the symbol stands first and counts the one reply the artificial server holds",
+                has_row && count == Some(1) && crate::probe::shown_symbols(&of.b).first() == Some(&Panel::Central),
                 format!("{count:?}"),
+            );
+            of.b.sidebar().activate_panel(Panel::Central);
+            check(
+                "the symbol changes the sidebar alone",
+                on_screen(&of.b) && view(&of.b).is_some() && !is_central_shown(&of.b),
+                "",
             );
             click(&of.b);
             let probe = of.b.clone();
@@ -151,7 +163,7 @@ fn automate(of: Projects) {
 
 fn fixed(of: Projects, shown: bool) {
     check(
-        "a click on the row shows the server's overview",
+        "the first row of the overview leads to the conversation",
         shown,
         format!("{:?}", texts(&of.b)),
     );
@@ -171,8 +183,8 @@ fn fixed(of: Projects, shown: bool) {
         !symbols.is_empty() && !symbols.iter().any(|panel| LACKING.contains(panel)),
         format!("{symbols:?}"),
     );
-    let selected = central.workspace().panel().and_then(|panel| pinned_row(&panel));
-    check("its row is marked", selected.is_some_and(|row| row.shown), "");
+    let is_marked = view(&of.b).is_some_and(|view| page::is_talk_picked(&view));
+    check("the row of the conversation is marked", is_marked, "");
     let opened = view(&of.b).is_some_and(|view| page::pick(&view, NIGHTLY) && page::press_return(&view));
     let probe = of.b.clone();
     wait_until(
@@ -243,7 +255,7 @@ fn stands_in(of: Projects, overview: CentralOverview) {
                 format!("{said:?}"),
             );
             let count = crate::probe::central_window(&of.b).and_then(|central| count(&central));
-            check("the row counts what waits", count == Some(6), format!("{count:?}"));
+            check("the symbol counts what waits", count == Some(6), format!("{count:?}"));
             looks(&of);
             keeps_selection(&of, overview);
             opens_terminal(of);
@@ -257,7 +269,7 @@ fn looks(of: &Projects) {
     let Some(window) = central.and_then(|central| central.window()) else {
         return;
     };
-    starts_below_bars(&of.b);
+    lines_up(&of.b);
     snapshot(&window, "central-overview");
     // SAFETY: The appearance's name is a constant AppKit defines for the life of the process.
     let dark = unsafe { NSAppearanceNameDarkAqua };
@@ -268,12 +280,25 @@ fn looks(of: &Projects) {
     check("the row of a long title is as high as its lines", whole, "");
 }
 
-/// The overview begins right below the toolbar and the tab bar, not under them.
-fn starts_below_bars(controller: &WindowController) {
-    let room = view(controller).and_then(|view| page::room_above(&view));
+/// Every row of the overview begins below the panel's title, as the rows of the other panels do.
+fn lines_up(controller: &WindowController) {
+    let edges = view(controller)
+        .map(|view| page::leading_edges(&view))
+        .unwrap_or_default();
+    // A label draws its text 2 points into its frame, which the title does 8 points from the edge.
     check(
-        "the overview begins right below the window's bars",
-        room.is_some_and(|room| (0.0..=30.0).contains(&room)),
+        "the overview's rows line up with the panel's title",
+        !edges.is_empty() && edges.iter().all(|edge| (6.0..=8.0).contains(edge)),
+        format!("{edges:?}"),
+    );
+}
+
+/// The automations begin below the toolbar and the tab bar, not under them.
+fn starts_below_bars(controller: &WindowController) {
+    let room = crate::probe::automations_of(controller).and_then(|view| page::room_above(&view));
+    check(
+        "the automations begin below the window's bars",
+        room.is_some_and(|room| (0.0..=100.0).contains(&room)),
         format!("{room:?}"),
     );
 }

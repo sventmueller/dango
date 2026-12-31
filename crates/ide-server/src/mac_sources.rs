@@ -16,7 +16,6 @@ use ide_mac_sources::words::Card;
 use ide_wire::capability::MAC_SOURCES;
 use ide_wire::{Content, Refusal, refusal};
 use serde_json::Value;
-use splat_i18n::t;
 
 use crate::hub::Hub;
 use crate::mac_sources_book::MacSources;
@@ -237,10 +236,7 @@ pub(crate) fn answer(hub: &Hub, call: Call) -> Result<Content, Refusal> {
     let problem = done.err().or_else(|| state.as_ref().err().cloned());
     let shown = Shown {
         state: state.ok(),
-        problem: problem.map(|problem| match problem {
-            Refused::Caller => t("Dieser Server darf die Quellen des Macs nicht lesen, weil macOS ihn nicht selbst gestartet hat. Starte ihn neu.").to_owned(),
-            other => other.explain(),
-        }),
+        problem: problem.map(|problem| problem.explain()),
         automations: sources.reach(),
         drafts: sources.drafts().clone(),
     };

@@ -1,5 +1,5 @@
-//! The part of an automation's tab for work with connected services: the server's model, the sources and the steps after
-//! the run, each set up in a sheet, and the user's agreement to an automation somebody else made or changed.
+//! The part of an automation's tab for connected services: the sources, the steps after the run and the server's model,
+//! each set up in a sheet, and the user's agreement to an automation somebody else made or changed.
 
 use std::cell::RefCell;
 
@@ -26,7 +26,7 @@ use crate::host::{host, read_services};
 use crate::model::waits;
 use crate::needs::{spares, suits};
 use crate::services::{
-    Notice, Purpose, Services, Use, beforehand_words, fits, fits_words, limited_agents, limited_name,
+    Notice, Purpose, Reading, Services, Use, beforehand_words, fits, fits_words, limited_agents, limited_name,
 };
 
 /// The width of the menu of models beside its button.
@@ -41,7 +41,7 @@ type Drawn = (
     Vec<Step>,
     Option<Services>,
     Option<String>,
-    bool,
+    Reading,
     Vec<usize>,
 );
 
@@ -131,10 +131,12 @@ impl ServicesForm {
         }
     }
 
-    pub(super) fn show(&self, shown: bool) {
-        page::show(&self.agent, shown);
-        page::show(&self.model_line, shown);
-        show_full(&self.column, shown);
+    /// Shows the lists where `draft` can use services that are `there`, and the model where it needs one.
+    pub(super) fn show(&self, draft: &Draft, there: bool) {
+        let has_model = draft.kind == Kind::Connected;
+        page::show(&self.agent, has_model);
+        page::show(&self.model_line, has_model);
+        show_full(&self.column, draft.kind.has_services() && there);
     }
 
     /// Fills the menu and the lists with what `draft` uses of `services`, which are none until the server answered.
@@ -146,7 +148,7 @@ impl ServicesForm {
             draft.steps.clone(),
             services.cloned(),
             problem.map(str::to_owned),
-            draft.limited.is_some(),
+            Reading::of(draft),
             draft.templated.as_ref().map(Templated::open).unwrap_or_default(),
         );
         if self.drawn.borrow().as_ref() == Some(&now) {
@@ -248,7 +250,13 @@ impl ServicesForm {
             let (title, about, add) = match purpose {
                 Purpose::Source => (
                     t("Quellen"),
-                    t("Was der Agent während des Laufs lesen darf."),
+                    if Reading::of(draft) == Reading::Session {
+                        t(
+                            "Was der Agent ohne Rückfrage lesen darf. Alles andere aus den Konnektoren fragt er dich, und was du ihm dabei immer erlaubst, fragt er nicht wieder.",
+                        )
+                    } else {
+                        t("Was der Agent während des Laufs lesen darf.")
+                    },
                     t("Quelle hinzufügen …"),
                 ),
                 Purpose::Step => (
@@ -261,7 +269,7 @@ impl ServicesForm {
             views.push(page::note(mtm, about));
             let rows = uses.iter().enumerate();
             let rows: Vec<Row> = rows
-                .map(|(place, used)| row(tab, (purpose, place), used, services, draft.limited.is_some()))
+                .map(|(place, used)| row(tab, (purpose, place), used, services, Reading::of(draft)))
                 .collect();
             let open = draft.templated.iter().filter(|_| purpose == Purpose::Source);
             let open = open.flat_map(|templated| {
@@ -316,11 +324,11 @@ fn row(
     (purpose, place): (Purpose, usize),
     used: &Use,
     services: Option<&Services>,
-    beforehand: bool,
+    reading: Reading,
 ) -> Row {
     let mtm = tab.mtm();
     let unread = Services::default();
-    let mut line = services.unwrap_or(&unread).brief(purpose, used, beforehand);
+    let mut line = services.unwrap_or(&unread).brief(purpose, used, reading);
     if services.is_none() {
         (line.notice, line.title) = (Notice::None, used.action.clone());
         t("Lädt …").clone_into(&mut line.detail);
@@ -397,13 +405,13 @@ impl AutomationTab {
         let (Some(form), Some(draft)) = (form.as_ref(), draft.as_ref()) else {
             return;
         };
-        let uses = draft.kind == Kind::Connected;
+        let uses = draft.kind.has_services();
         let services = ivars.services.borrow();
         if uses {
             let problem = ivars.services_problem.borrow();
             form.services.fill(self, draft, services.as_ref(), problem.as_deref());
         }
-        form.services.show(uses);
+        form.services.show(draft, form.has_services);
         // Until the services are read, the lists do not say what the user would agree to.
         let can = !dirty && !waiting && services.is_some();
         form.consent.show(self.waits_for_user(), can);
@@ -420,7 +428,7 @@ impl AutomationTab {
         let ivars = self.ivars();
         let looked = {
             let draft = ivars.draft.borrow();
-            let Some(draft) = draft.as_ref().filter(|draft| draft.kind == Kind::Connected) else {
+            let Some(draft) = draft.as_ref().filter(|draft| draft.kind.has_services()) else {
                 return;
             };
             let sources = draft.sources.iter().map(|source| source.connection.clone());
@@ -534,7 +542,7 @@ impl AutomationTab {
             let draft = draft.as_ref();
             let others = draft.iter().flat_map(|draft| draft.sources.iter().enumerate());
             Setting {
-                beforehand: draft.is_some_and(|draft| draft.limited.is_some()),
+                reading: draft.map_or(Reading::Session, Reading::of),
                 watched: others
                     .into_iter()
                     .any(|(place, source)| source.news && at != Some(place)),

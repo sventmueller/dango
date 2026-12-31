@@ -1,3 +1,5 @@
-- Nytt i innstillingene: Mac-styring. Når du slår det på, kan agentene dine se på andre apper på Macen og betjene dem. Du blir spurt før en agent ser på en app og før den endrer noe der, og du kan stoppe den når som helst.
-- Sentralen svarer også med Claude- eller ChatGPT-abonnementet ditt, uten API-nøkkel. Logg inn én gang i innstillingene under Sentralen.
-- Rettet: Sentralen kan lese kalenderen og påminnelsene dine med en gang, også når du tillater det mens Dango kjører.
+- Sentralen viser nå automatiseringene dine til høyre: hva som kjører, hva som mislyktes, hva som kommer og hva som er ferdig, filtrert etter status og periode. Et klikk åpner loggen for en kjøring eller innstillingene for en automatisering.
+- Du kan diktere til Sentralen og legge ved filer, for eksempel tekster, bilder og PDF-er. På iPhone har Sentralen nå også stemmestyring, sine innstillinger, trådene som kjører, og automatiseringene dine.
+- Agenten i en automatisering jobber nå som i en vanlig tråd: med sin vanlige pålogging, verktøyene sine og koblingene dine. Den spør før den endrer noe via en kobling; de fleste handlinger kan du tillate permanent for akkurat den automatiseringen.
+- Sentralen bruker agentens vanlige pålogging på serveren. Den egne påloggingen fra forrige versjon er borte.
+- Rettet: Sentralen kan igjen lese kalenderen og påminnelsene dine etter at Dangos server har startet seg selv på nytt.

@@ -65,7 +65,7 @@ fn framed(mtm: MainThreadMarker, grid: &UIView) -> Retained<UIView> {
     scroll.setAlwaysBounceVertical(false);
     scroll.setTranslatesAutoresizingMaskIntoConstraints(false);
     round(&scroll, 10.0);
-    scroll.setBackgroundColor(Some(&UIColor::secondarySystemBackgroundColor()));
+    scroll.setBackgroundColor(Some(&UIColor::tertiarySystemFillColor()));
     grid.setTranslatesAutoresizingMaskIntoConstraints(false);
     scroll.addSubview(grid);
     let holder = UIView::new(mtm);

@@ -15,6 +15,7 @@ base64.workspace = true
 ide-automations.workspace = true
 ide-central.workspace = true
 ide-core.workspace = true
+ide-thread.workspace = true
 ide-ui-agent-cards = { path = "../ide-ui-agent-cards" }
 ide-ui-agent-composer = { path = "../ide-ui-agent-composer" }
 ide-ui-agent-kit = { path = "../ide-ui-agent-kit" }

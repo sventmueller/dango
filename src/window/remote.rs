@@ -13,13 +13,14 @@ pub(crate) fn unavailable() -> &'static str {
     t("In einem entfernten Arbeitsbereich nicht verfügbar: Worktrees gibt es nur für Ordner auf diesem Mac.")
 }
 
-/// Whether a remote workspace offers `panel`: its workspaces, its files, the search in them, the problems the servers
+/// Whether a remote workspace offers `panel`: the central workspace, its workspaces, its files, the search in them, the problems the servers
 /// of its copy report, Git on the server, its agents, the tests, debugger, containers and CI of the server and the
 /// Software Factory and the automations there.
 pub(crate) fn offers(panel: Panel) -> bool {
     matches!(
         panel,
-        Panel::Workspaces
+        Panel::Central
+            | Panel::Workspaces
             | Panel::Files
             | Panel::Search
             | Panel::Problems
@@ -69,6 +70,7 @@ mod tests {
         assert_eq!(
             offered,
             [
+                Panel::Central,
                 Panel::Workspaces,
                 Panel::Files,
                 Panel::Search,

@@ -96,10 +96,6 @@ fn codex_order(order: &Order) -> Result<ide_codex::Confinement, LaunchError> {
         instructions,
         untrusted,
         mcp_servers: order.mcp_servers.clone(),
-        barred: Some(ide_core::paths::sign_ins_dir())
-            .filter(|folder| folder.exists())
-            .into_iter()
-            .collect(),
     })
 }
 

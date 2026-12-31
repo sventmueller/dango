@@ -1,3 +1,5 @@
-- Nowość w ustawieniach: Sterowanie Makiem. Po włączeniu agenci mogą oglądać inne aplikacje na Macu i ich używać. Zanim agent obejrzy aplikację i zanim coś w niej zmieni, pojawi się pytanie, a zatrzymać go można w każdej chwili.
-- Centrum odpowiada też w ramach subskrypcji Claude lub ChatGPT, bez klucza API. Wystarczy zalogować się raz w ustawieniach w sekcji Centrum.
-- Naprawiono: Centrum może od razu czytać kalendarz i przypomnienia, nawet jeśli zezwolisz na to, gdy Dango już działa.
+- Centrum pokazuje teraz po prawej automatyzacje: co działa, co się nie powiodło, co nadchodzi i co jest gotowe, z filtrem stanu i okresu. Kliknięcie otwiera dziennik przebiegu albo ustawienia automatyzacji.
+- Do Centrum można dyktować i dołączać pliki, na przykład teksty, obrazy i PDF-y. Na iPhonie Centrum ma teraz także sterowanie głosowe, swoje ustawienia, trwające wątki i automatyzacje.
+- Agent automatyzacji pracuje teraz jak w każdym wątku: ze swoim zwykłym logowaniem, swoimi narzędziami i twoimi łącznikami. Pyta, zanim zmieni coś przez łącznik; większość działań można zezwolić na stałe tylko tej jednej automatyzacji.
+- Centrum używa zwykłego logowania agenta na serwerze. Osobne logowanie z poprzedniej wersji znika.
+- Naprawiono: Centrum znów może czytać kalendarz i przypomnienia po tym, jak serwer Dango sam uruchomi się ponownie.

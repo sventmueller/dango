@@ -95,7 +95,7 @@ pub(super) fn heading_height(mtm: MainThreadMarker, title: &str) -> f64 {
 pub(super) type Press<'a> = (&'a AnyObject, Sel);
 
 /// The title and the second line of `entry`, each on one line.
-fn texts(mtm: MainThreadMarker, entry: &Entry) -> (Retained<NSTextField>, Retained<NSTextField>) {
+pub(super) fn texts(mtm: MainThreadMarker, entry: &Entry) -> (Retained<NSTextField>, Retained<NSTextField>) {
     let text = |text: &str, points: f64| {
         let field = label(mtm, text);
         ui_size::set_system_font(&field, points);
@@ -129,7 +129,7 @@ fn arrow(mtm: MainThreadMarker, row: usize, entry: &Entry, (target, action): Pre
     Some(button)
 }
 
-fn colour(tone: Tone) -> Retained<NSColor> {
+pub(super) fn colour(tone: Tone) -> Retained<NSColor> {
     match tone {
         Tone::Fails => paint::red(),
         Tone::Asks | Tone::Tells | Tone::Works | Tone::Quiet => paint::icon_muted(),

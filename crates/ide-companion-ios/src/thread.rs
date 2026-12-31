@@ -2,8 +2,8 @@
 //! bar to send a prompt with images or stop the agent; what the user sends goes to the Mac as a command (E242).
 
 mod ask;
-mod attach;
-mod bar;
+pub(crate) mod attach;
+pub(crate) mod bar;
 mod card;
 mod cells;
 mod chip;

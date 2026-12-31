@@ -76,6 +76,7 @@ fn is_known(name: &str) -> bool {
         name,
         memory::FILE | sources::FILE | drafts::FILE | plans::FILE | plans::SEEN
     ) || history::is_part(name)
+        || history::is_attached(name)
         || attached().unwrap_or_default()
 }
 

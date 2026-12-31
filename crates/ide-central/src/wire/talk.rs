@@ -2,7 +2,12 @@
 
 use serde::{Deserialize, Serialize};
 
-use super::Operator;
+use super::{DraftAttachment, Operator};
+
+/// The most files the user may attach to what they say, and the most bytes they have together. In Base64 they stay below
+/// the 32 MiB the iPhone's app takes in one answer.
+pub const SAID_FILES: usize = 20;
+pub const SAID_BYTES: u64 = 18 * 1024 * 1024;
 
 /// Whose content something holds, as `ide_connectors::rights::Marks` has it.
 // The recorded shape of the protocol tells types by this name, and the add-on `connectors` has a `Marks` too.
@@ -57,6 +62,9 @@ pub struct Talk {
     /// Whether the server takes what the user says by speech.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub takes_speech: bool,
+    /// Whether it takes files with what the user says.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub takes_files: bool,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -105,6 +113,9 @@ pub enum Said {
         /// Whether these are words the user spoke.
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         spoken: bool,
+        /// What the user attached, read with [`super::Call::ReadSaidFile`].
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        files: Vec<DraftAttachment>,
     },
     Agent {
         text: String,
@@ -163,6 +174,8 @@ pub enum SettingsPage {
     /// Calendar, reminders, contacts and chats of the user's Mac.
     MacSources,
     Connectors,
+    /// What the central workspace may read and who answers in it.
+    Central,
     #[serde(other)]
     Unknown,
 }
@@ -229,8 +242,10 @@ pub enum CardAsk {
         #[serde(default, skip_serializing_if = "String::is_empty")]
         title: String,
         way: Way,
-        /// All the agent gets.
+        /// All the agent gets but for `files`.
         text: String,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        files: Vec<WorkFile>,
     },
     /// To send words to a service that others or the public may see.
     Search {
@@ -258,6 +273,21 @@ pub enum CardAsk {
     },
     #[serde(other)]
     Unknown,
+}
+
+/// A file as the user attaches it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SaidFile {
+    pub name: String,
+    /// In Base64.
+    pub content: String,
+}
+
+/// A file the user attached to what they said in `entry`, on its way to an agent.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct WorkFile {
+    pub entry: u64,
+    pub file: DraftAttachment,
 }
 
 /// How work is given.

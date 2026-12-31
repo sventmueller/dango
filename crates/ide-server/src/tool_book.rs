@@ -15,6 +15,7 @@ use ide_mcp::catalog::{self, Group, Offered};
 use ide_mcp::policy::Caller;
 use ide_secrets::SecretStore;
 
+use crate::automation_rights::Own;
 use crate::models::Models;
 use crate::tabs::{Tabs, place};
 
@@ -35,6 +36,8 @@ pub(crate) struct Connectors {
     pub(crate) folder: OnceLock<PathBuf>,
     /// The agents its limited sessions start.
     pub(crate) agents: crate::programs::Programs,
+    /// Which of them were signed in a moment ago.
+    pub(crate) signed_in: crate::programs::SignedIn,
 }
 
 impl Connectors {
@@ -89,8 +92,6 @@ pub(crate) struct ToolServer {
     pub(crate) told: Mutex<Vec<(String, std::time::Instant)>>,
     /// The calls a client carries out now.
     pub(crate) carried: Mutex<Vec<Carried>>,
-    /// The threads an automation is about to start, whose agents hear nothing of the connected services.
-    pub(crate) unattended: Mutex<HashSet<String>>,
     /// The threads on their way to another agent.
     pub(crate) handing: Mutex<HashSet<String>>,
     pub(crate) apps: Apps,
@@ -124,6 +125,8 @@ pub(crate) struct Who {
     pub(crate) caller: Caller,
     /// What it is to the connectors.
     pub(crate) role: Role,
+    /// The automation it works for.
+    pub(crate) works_for: Option<Arc<Own>>,
     /// The thread, or the agent outside.
     pub(crate) key: String,
     /// Its name as the user knows it.

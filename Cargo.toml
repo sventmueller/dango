@@ -162,6 +162,8 @@ objc2-quartz-core = { version = "0.3.2", features = ["objc2-core-graphics", "obj
 objc2-user-notifications = { version = "0.3.2", default-features = false, features = ["std", "block2", "bitflags", "UNUserNotificationCenter", "UNNotification", "UNNotificationAction", "UNNotificationCategory", "UNNotificationRequest", "UNNotificationContent", "UNNotificationResponse", "UNNotificationSettings", "UNNotificationTrigger", "UNNotificationSound"] }
 objc2-security = { version = "0.3.2", default-features = false, features = ["std", "objc2", "SecBase", "SecTrust"] }
 objc2-web-kit = "0.3.2"
+objc2-pdf-kit = { version = "0.3.2", default-features = false, features = ["std", "objc2-app-kit", "objc2-core-foundation", "PDFDocument", "PDFPage"] }
+objc2-vision = { version = "0.3.2", default-features = false, features = ["std", "objc2-core-graphics", "VNObservation", "VNRequest", "VNRequestHandler", "VNRecognizeTextRequest", "VNTypes"] }
 # With the features any member needs, so that the workspace-hack does not carry SQLite into programs without it.
 rusqlite = { version = "0.44.0", features = ["bundled", "hooks", "limits"] }
 serde = { version = "1", features = ["derive"] }
@@ -344,6 +346,8 @@ objc2-foundation.workspace = true
 objc2-quartz-core.workspace = true
 objc2-user-notifications.workspace = true
 objc2-web-kit.workspace = true
+objc2-pdf-kit.workspace = true
+objc2-vision.workspace = true
 image = { version = "0.25", default-features = false, features = ["png"] }
 serde.workspace = true
 serde_json.workspace = true

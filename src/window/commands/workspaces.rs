@@ -83,7 +83,7 @@ impl Commands for WorkspaceCommands {
                 ]
                 .contains(&a) =>
                 {
-                    window.context().central().pinned().is_some()
+                    window.context().central().is_there()
                 }
                 a if a == sel!(ideSendDraft:) => workspaces::draft_can(window, DraftCommand::Send),
                 a if a == sel!(ideAttachToDraft:) => workspaces::draft_can(window, DraftCommand::Attach),

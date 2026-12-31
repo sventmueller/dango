@@ -9,7 +9,7 @@ use ide_ui_workspaces::swap::{hide, place as place_all, regroup, set_aside, stil
 use ide_window_model::order;
 use objc2::rc::Retained;
 use objc2::{MainThreadMarker, MainThreadOnly};
-use objc2_app_kit::{NSWindow, NSWindowOrderingMode};
+use objc2_app_kit::{NSView, NSWindow, NSWindowOrderingMode};
 use objc2_foundation::NSRect;
 
 use super::Workspace;
@@ -76,6 +76,7 @@ pub(super) struct Away {
 /// How the sidebar of the workspace that showed looked, which the one taking its place takes on.
 pub(super) struct Look {
     panel: Option<Panel>,
+    overview: Option<Retained<NSView>>,
     open: bool,
     width: f64,
     collapsed: bool,
@@ -88,6 +89,7 @@ impl Look {
         }
         Look {
             panel: controller.sidebar().picked_panel(),
+            overview: controller.workspace().shown_overview(),
             open: controller.sidebar().panel_open(),
             width: controller.sidebar().panel_width(),
             collapsed: controller.tabs().current().is_some_and(|tab| tab.sidebar_collapsed()),
@@ -241,10 +243,10 @@ impl Workspace<'_> {
         self.controller
             .sidebar()
             .set_saved_panel_width(super::super::sidebar::activity_width() + look.width);
-        // The row that leads to the central workspace and back stands in this panel only.
+        // What the central workspace has beside its conversation stands in this panel only.
         let panel = look
             .panel
-            .map(|panel| if self.is_central() { Panel::Workspaces } else { panel });
+            .map(|panel| if self.is_central() { Panel::Central } else { panel });
         if let Some(panel) = panel {
             self.controller
                 .sidebar()
@@ -252,6 +254,9 @@ impl Workspace<'_> {
         }
         if self.controller.sidebar().panel_open() != look.open {
             self.controller.sidebar().set_panel_open(look.open);
+        }
+        if let (Some(other), Some(own)) = (&look.overview, self.shown_overview()) {
+            self.controller.context().beyond().central.stand_as(&own, other);
         }
     }
 }

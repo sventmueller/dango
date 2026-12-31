@@ -164,3 +164,42 @@ fn the_file_system_under_linux_holds_only_what_is_bound() {
     assert!(home < config, "the later bind counts");
     assert!(!words.windows(2).any(|run| run == ["--ro-bind", "/"]), "{words:?}");
 }
+
+#[test]
+fn of_a_folder_of_the_users_only_the_named_entries_are_open() {
+    let mut scene = scene("hull-part");
+    if !starts(&scene) {
+        return;
+    }
+    let folder = scene.scratch.join("agent");
+    std::fs::create_dir_all(folder.join("talks")).unwrap();
+    for (file, words) in [("auth.json", "a sign-in"), ("history", "hush"), ("talks/one", "hush")] {
+        std::fs::write(folder.join(file), words).unwrap();
+    }
+    scene.hull = scene.hull.clone().part(&folder, &["auth."]);
+    for open in [
+        "cat \"$AT/agent/auth.json\" | grep sign-in",
+        "echo renewed > \"$AT/agent/auth.new\" && mv \"$AT/agent/auth.new\" \"$AT/agent/auth.json\"",
+    ] {
+        assert!(scene.runs(open), "{open}");
+    }
+    assert_eq!(std::fs::read_to_string(folder.join("auth.json")).unwrap(), "renewed\n");
+    for shut in [
+        "cat \"$AT/agent/history\" | grep hush",
+        "cat \"$AT/agent/talks/one\"",
+        "echo x > \"$AT/agent/talks/two\"",
+    ] {
+        assert!(!scene.runs(shut), "{shut}");
+    }
+}
+
+#[test]
+#[cfg(target_os = "macos")]
+fn only_a_hull_that_opens_the_keychain_reaches_it() {
+    let list = "/usr/bin/security show-keychain-info /Library/Keychains/System.keychain";
+    let mut scene = scene("hull-keychain");
+    assert!(!scene.runs(list));
+    scene.hull = scene.hull.clone().keychain();
+    assert!(scene.runs(list));
+    assert!(!scene.runs("cat \"$AT/secret/key\""));
+}

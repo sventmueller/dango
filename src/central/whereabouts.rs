@@ -234,7 +234,7 @@ pub(super) fn shown_now(cx: &AppContext) -> (Whereabouts, Option<Away>) {
 /// Goes by what every server told last: another one is asked from now on where the central workspace went there.
 pub(super) fn settle(cx: &AppContext) {
     let state = cx.central();
-    let (before, had_row) = (server(cx), state.pinned().is_some());
+    let (before, had_row) = (server(cx), state.is_there());
     let now = found(cx);
     let key = now.key().cloned();
     let is_other = key.is_some() && key != before;

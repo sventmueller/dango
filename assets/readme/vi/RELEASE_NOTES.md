@@ -1,3 +1,5 @@
-- Mới trong cài đặt: Điều khiển Mac. Khi bạn bật, các tác nhân có thể xem và thao tác những ứng dụng khác trên máy Mac. Bạn được hỏi trước khi tác nhân xem một ứng dụng và trước khi thay đổi gì ở đó, và bạn có thể dừng tác nhân bất cứ lúc nào.
-- Trung tâm cũng trả lời bằng gói đăng ký Claude hoặc ChatGPT của bạn, không cần khóa API. Hãy đăng nhập một lần trong cài đặt, ở mục Trung tâm.
-- Đã sửa: Trung tâm có thể đọc lịch và lời nhắc của bạn ngay, kể cả khi bạn cho phép lúc Dango đang chạy.
+- Trung tâm nay hiển thị các mục tự động hóa ở bên phải: mục đang chạy, thất bại, sắp tới và hoàn tất, lọc theo trạng thái và khoảng thời gian. Một cú bấm sẽ mở nhật ký của lần chạy hoặc cài đặt của mục tự động hóa.
+- Bạn có thể đọc chính tả cho Trung tâm và đính kèm tệp như văn bản, hình ảnh và PDF. Trên iPhone, Trung tâm nay cũng có điều khiển bằng giọng nói, cài đặt của Trung tâm, các luồng đang chạy và các mục tự động hóa của bạn.
+- Tác nhân của mục tự động hóa nay làm việc như trong mọi luồng: với đăng nhập thông thường, công cụ của nó và các trình kết nối của bạn. Nó hỏi trước khi thay đổi điều gì qua trình kết nối; bạn có thể cho phép vĩnh viễn hầu hết các tác vụ chỉ riêng cho mục tự động hóa đó.
+- Trung tâm dùng đăng nhập thông thường của tác nhân trên máy chủ. Đăng nhập riêng của phiên bản trước đã bị bỏ.
+- Đã sửa: Trung tâm lại có thể đọc lịch và lời nhắc của bạn sau khi máy chủ của Dango tự khởi động lại.

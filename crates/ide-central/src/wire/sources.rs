@@ -36,12 +36,15 @@ pub struct OperatorChoice {
     pub refused: Option<String>,
     /// The ids of the models it can work with.
     pub models: Vec<String>,
-    /// Whether it is signed in to a subscription for the central workspace; none where it takes none.
+    /// Whether it is signed in on the server, as for threads, and answers with that; none where it has no sign-in.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub subscription: Option<bool>,
+    /// What the user does so that it can answer with its sign-in, in their words.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hint: Option<String>,
 }
 
-/// What the user runs in a terminal of the server to sign an agent in.
+/// What the user ran in a terminal of a server before 6.10 to sign an agent in for the central workspace alone.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SignInLine {
     pub line: String,
@@ -79,9 +82,8 @@ impl VisibleConnections {
 
 impl Default for VisibleConnections {
     fn default() -> VisibleConnections {
-        VisibleConnections::Only {
-            connections: Vec::new(),
-        }
+        // As a thread has every service that is connected; it only reads there on its own.
+        VisibleConnections::All { except: Vec::new() }
     }
 }
 

@@ -77,6 +77,16 @@ pub(crate) fn outcome(thread: &Thread, after: Option<EntryId>) -> Outcome {
     Outcome::Succeeded
 }
 
+/// How the last turn of `thread` ended, whoever asked for it.
+pub fn last_outcome(thread: &Thread) -> Outcome {
+    let asked = thread.entries(&Lane::Main).iter().rev();
+    let asked = asked
+        .filter(|entry| matches!(entry.kind, EntryKind::UserMessage(_)))
+        .map(|entry| entry.id)
+        .next();
+    outcome(thread, asked)
+}
+
 /// How many subagents and background items of `thread` still run; a background item the agent keeps for itself, such
 /// as a monitor, does not count.
 pub fn running_work(thread: &Thread) -> usize {

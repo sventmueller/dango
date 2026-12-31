@@ -142,7 +142,6 @@ pub fn status(pid: u32) -> Option<super::Status> {
         parent: stat.parent,
         group: stat.group,
         zombie: stat.state == 'Z',
-        stopped: stat.state == 'T',
     })
 }
 

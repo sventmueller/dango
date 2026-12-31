@@ -15,8 +15,6 @@ pub struct Need {
     /// What is there for it, or that nothing is.
     pub detail: String,
     pub is_there: bool,
-    /// It is the server's model rather than a connected service.
-    pub is_model: bool,
 }
 
 /// Whether to offer `listed` first for `place`.
@@ -57,21 +55,9 @@ pub fn needs(template: &'static Template, services: &Services, project: Option<&
                 None => found,
             },
             is_there: !names.is_empty(),
-            is_model: false,
         }
     };
-    let models: Vec<&str> = services.models.iter().map(|model| model.name.as_str()).collect();
-    let model = Need {
-        what: t("Modell"),
-        detail: if models.is_empty() {
-            t("Kein Modell eingerichtet").to_owned()
-        } else {
-            models.join(", ")
-        },
-        is_there: !models.is_empty(),
-        is_model: true,
-    };
-    template.places.iter().map(place).chain([model]).collect()
+    template.places.iter().map(place).collect()
 }
 
 #[cfg(test)]
@@ -87,13 +73,13 @@ mod tests {
             let needs = needs(template, services, None);
             needs.iter().map(|need| need.is_there).collect::<Vec<_>>()
         };
-        assert_eq!(there(&services), [false, false]);
+        assert_eq!(there(&services), [false]);
         services.connections = vec![listed("own")];
         assert!(needs(template, &services, None)[0].detail.contains("selbst auswählen"));
         services.connections[0].recipe = Some("sentry".into());
-        assert_eq!(there(&services), [true, false]);
+        assert_eq!(there(&services), [true]);
         services.connections[0].state = State::SignIn;
-        assert_eq!(there(&services), [false, false], "nobody can use it before the sign-in");
+        assert_eq!(there(&services), [false], "nobody can use it before the sign-in");
     }
 
     #[test]

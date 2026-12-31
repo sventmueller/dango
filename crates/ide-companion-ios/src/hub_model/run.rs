@@ -1,10 +1,14 @@
 //! The central workspace as this run holds it, which [`crate::context`] keeps.
 
 use std::cell::{Cell, OnceCell, RefCell};
+use std::collections::HashMap;
 
 use dispatch2::{DispatchQueue, DispatchRetained};
 
+use ide_central::model::draft::Editing;
+
 use super::Hub;
+use super::demo::pages::Sample;
 use super::kept::Held;
 
 #[derive(Default)]
@@ -22,6 +26,10 @@ pub(crate) struct Run {
     pub(crate) looks: Cell<u32>,
     /// When all servers were last asked, in milliseconds since 1970.
     pub(crate) asked_all: Cell<f64>,
+    /// What the user changed of drafts and the server does not have, by their ids.
+    pub(crate) written_on: RefCell<HashMap<String, Editing>>,
+    /// What the sample's pages show, once one was opened.
+    pub(crate) sample: RefCell<Option<Sample>>,
     queue: OnceCell<DispatchRetained<DispatchQueue>>,
 }
 

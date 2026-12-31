@@ -32,6 +32,9 @@ pub(crate) struct Held {
     /// The server takes what the user says by speech.
     #[serde(skip)]
     pub(crate) takes_speech: bool,
+    /// It takes files with what the user says, and tells of what ran by itself.
+    #[serde(skip)]
+    pub(crate) takes_files: bool,
 }
 
 impl Held {
@@ -47,6 +50,7 @@ impl Held {
             works: talk.works,
             marks: talk.marks,
             takes_speech: talk.takes_speech,
+            takes_files: talk.takes_files,
         }
     }
 
@@ -56,6 +60,7 @@ impl Held {
         self.works = talk.works;
         self.marks = talk.marks;
         self.takes_speech = talk.takes_speech;
+        self.takes_files = talk.takes_files;
         if talk.whole {
             self.take_whole(talk.entries, talk.earlier);
             return;

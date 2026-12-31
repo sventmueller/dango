@@ -1,13 +1,16 @@
 use ide_central::model::Written;
-use ide_central::wire::{Call, CardAsk, CardState, CentralOverview, Entries, EntryPlace, Said, Talk, TalkEntry, Way};
+use ide_central::wire::{
+    Call, CardAsk, CardState, CentralOverview, Entries, EntryPlace, Said, SettingsPage, Talk, TalkEntry, Way,
+};
 use ide_companion::outbox::{Entry, Note};
 use ide_companion::{Action, Command, Demo, Source};
 use splat_i18n::t;
 
 use super::cards::{self, Act, CardView};
 use super::kept::{self, Held, KEPT};
+use super::pages::Area;
 use super::place::{Leads, leads};
-use super::rows::{self, Change, Going, Row, Section, Seen};
+use super::rows::{self, Change, Going, Row, Section, Seen, To};
 use super::{Answer, Heard, Hub, Standing, demo};
 
 const NOW: f64 = 1_000_000_000.0;
@@ -21,6 +24,7 @@ fn entry(id: u64, text: &str) -> TalkEntry {
             text: text.into(),
             project: None,
             spoken: false,
+            files: Vec::new(),
         },
     }
 }
@@ -119,7 +123,7 @@ fn a_whole_answer_keeps_only_the_earlier_ones_it_follows_on() {
 fn a_silent_mac_leaves_what_was_there_and_says_no_number() {
     let mut hub = demo::hub(NOW, false);
     assert!(hub.is_current());
-    assert_eq!(hub.waiting(), Some(3));
+    assert_eq!(hub.waiting(), Some(5));
     let prefix = hub.held().unwrap().prefix.clone();
     hub.take(vec![heard(&prefix, silent())], false, Some(7), NOW + 9.0);
     assert!(!hub.is_current());
@@ -452,15 +456,133 @@ fn say(text: &str, sent: f64) -> Entry {
 #[test]
 fn what_waits_stands_above_the_conversation() {
     let sections = shown(&demo::hub(NOW, false), &[], false, rows::PAGE);
-    assert_eq!(sections.len(), 2);
-    assert_eq!(sections[0].title, Some(t("Wartet auf dich")));
-    assert_eq!(sections[0].rows.len(), 3);
-    assert_eq!(rows::find(&sections, 6), Some((1, 5)));
+    let titles: Vec<_> = sections.iter().map(|section| section.title).collect();
+    let all = ["Wartet auf dich", "Läuft", "Als Nächstes", "Gespräch"].map(|title| Some(t(title)));
+    assert_eq!(titles, all);
+    assert_eq!(sections[0].rows.len(), 5);
+    assert_eq!(rows::find(&sections, 6), Some((3, 6)));
     assert_eq!(rows::find(&sections, 99), None);
     let away = shown(&demo::hub(NOW, true), &[], false, rows::PAGE);
     assert!(matches!(&away[0].rows[..], [Row::Stale(line)] if line.contains("03:12")));
-    assert_eq!(away.len(), 3);
+    assert_eq!(away.len(), 5);
     assert!(shown(&Hub::default(), &[], false, rows::PAGE).is_empty());
+}
+
+fn leads_to(sections: &[Section]) -> Vec<(String, To)> {
+    let rows = sections.iter().flat_map(|section| &section.rows);
+    rows.filter_map(|row| match row {
+        Row::Lead { title, to, .. } => Some((title.clone(), to.clone())),
+        _ => None,
+    })
+    .collect()
+}
+
+#[test]
+fn what_is_of_the_central_workspace_opens_its_page() {
+    let leads = leads_to(&shown(&demo::hub(NOW, false), &[], false, rows::PAGE));
+    let to = |title: &str| leads.iter().find(|(known, _)| known == title).unwrap().1.clone();
+    let mail = To::Area(Area::Drafts, Some("mail".into()));
+    assert_eq!(
+        leads.iter().filter(|(_, to)| *to == mail).count(),
+        2,
+        "it waits and stands in the conversation"
+    );
+    assert_eq!(to("Morning overview"), To::Area(Area::Plans, Some("morning".into())));
+    assert_eq!(to(t("Vorschlag für eine Notiz")), To::Area(Area::Memory, None));
+    assert!(matches!(to("Gmail"), To::Told(_)), "a service is signed in on the Mac");
+    assert!(matches!(to("New pricing page"), To::Place(place) if place.thread.is_some()));
+}
+
+#[test]
+fn what_it_may_not_read_leads_to_where_that_is_changed() {
+    let to = |page| {
+        let mut talk = talk(1, true, []);
+        let text = "Closed.".to_owned();
+        talk.entries.push(TalkEntry {
+            said: Said::Barred { text, page },
+            ..entry(1, "")
+        });
+        leads_to(&shown(&hub_of(talk), &[], false, 9)).pop().map(|(_, to)| to)
+    };
+    assert_eq!(to(SettingsPage::Central), Some(To::Area(Area::Settings, None)));
+    assert!(matches!(to(SettingsPage::Connectors), Some(To::Told(_))));
+    assert!(matches!(to(SettingsPage::MacSources), Some(To::Told(_))));
+}
+
+#[test]
+fn many_that_run_show_the_first_and_a_way_to_all() {
+    let hub = hub_with(|overview| {
+        let one = overview.running[0].clone();
+        overview.running = (0..9)
+            .map(|id| ide_central::wire::RunningEntry {
+                id: id.to_string(),
+                ..one.clone()
+            })
+            .collect();
+        overview.projects = 3;
+    });
+    let rows = &shown(&hub, &[], false, 9)[1].rows;
+    assert_eq!(rows.len(), 6);
+    assert_eq!(rows.last(), Some(&Row::All(Area::Tasks)));
+    let blind = hub_with(|overview| {
+        *overview = CentralOverview {
+            on: true,
+            ..CentralOverview::default()
+        };
+    });
+    assert_eq!(
+        leads_to(&shown(&blind, &[], false, 9))
+            .first()
+            .map(|(_, to)| to.clone()),
+        Some(To::Area(Area::Settings, None))
+    );
+}
+
+/// The sample hub with what `change` makes of its overview.
+fn hub_with(change: impl FnOnce(&mut CentralOverview)) -> Hub {
+    let sample = demo::hub(NOW, false);
+    let mut overview = sample.held().unwrap().overview.clone();
+    change(&mut overview);
+    let mut hub = Hub::default();
+    let answer = Answer::On {
+        overview: Some(Box::new(overview)),
+        talk: talk(1, true, [1]),
+    };
+    hub.take(vec![heard("a", answer)], true, None, NOW);
+    hub
+}
+
+#[test]
+fn the_way_to_all_threads_stands_while_none_works() {
+    let hub = hub_with(|overview| {
+        overview.running.clear();
+        overview.next.clear();
+    });
+    let sections = shown(&hub, &[], false, 9);
+    assert_eq!(sections[1].rows, [Row::NothingRuns, Row::All(Area::Tasks)]);
+    assert_eq!(sections[2].rows, [Row::All(Area::Plans)]);
+}
+
+#[test]
+fn a_file_stands_under_what_was_said_with_it() {
+    let file = ide_central::wire::DraftAttachment {
+        id: "f".into(),
+        name: "a.pdf".into(),
+        size: 9,
+    };
+    let mut talk = talk(1, true, []);
+    talk.entries.push(TalkEntry {
+        said: Said::User {
+            text: String::new(),
+            project: None,
+            spoken: false,
+            files: vec![file],
+        },
+        ..entry(1, "")
+    });
+    let sections = shown(&hub_of(talk), &[], false, 9);
+    let rows = &sections.last().expect("the conversation").rows;
+    assert!(matches!(&rows[1], Row::File { id: 1, file, .. } if file == "f"));
 }
 
 #[test]
@@ -471,7 +593,17 @@ fn earlier_entries_are_offered_and_an_empty_conversation_says_so() {
     assert_eq!(rows[0], Row::Earlier);
     assert!(!shown(&hub, &[], false, 9)[1].rows.contains(&Row::Earlier));
     let empty = shown(&hub_of(talk(1, true, [])), &[], false, 9);
-    assert_eq!(empty[0].rows, [Row::NothingWaits]);
+    assert_eq!(empty[0].rows[0], Row::NothingWaits);
+    assert!(
+        matches!(
+            &empty[0].rows[1..],
+            [Row::Lead {
+                to: To::Area(Area::Settings, None),
+                ..
+            }]
+        ),
+        "no project is chosen"
+    );
     assert_eq!(empty[1].rows, [Row::Silence]);
 }
 

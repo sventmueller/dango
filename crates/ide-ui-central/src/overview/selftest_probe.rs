@@ -6,7 +6,7 @@ impl OverviewView {
     /// What the list says row by row, a heading marked with "#"; the title of what stands in its place without one.
     pub(crate) fn texts(&self) -> Vec<String> {
         let rows = self.ivars().rows.borrow();
-        if rows.is_empty() {
+        if rows.iter().all(|row| *row == Row::Talk) {
             let away = self.ivars().away.borrow();
             let title = self
                 .words(&self.ivars().page.borrow(), None, away.as_ref())
@@ -14,9 +14,10 @@ impl OverviewView {
             return title.into_iter().collect();
         }
         (rows.iter())
-            .map(|row| match row {
-                Row::Heading(title) => format!("#{title}"),
-                Row::Entry(entry) => entry.spoken(),
+            .filter_map(|row| match row {
+                Row::Talk => None,
+                Row::Heading(title) => Some(format!("#{title}")),
+                Row::Entry(entry) => Some(entry.spoken()),
             })
             .collect()
     }
@@ -39,6 +40,40 @@ impl OverviewView {
     pub(crate) fn picked(&self) -> Option<String> {
         let row = usize::try_from(self.ivars().ui.get()?.table.selectedRow()).ok()?;
         self.entry(row, |entry| entry.line.title.clone())
+    }
+
+    /// Does what a click on the entry titled `title` does; whether there is one.
+    pub(crate) fn click_on(&self, title: &str) -> bool {
+        let row = self.row_with(title);
+        if let Some(row) = row {
+            self.open(row.cast_signed());
+        }
+        row.is_some()
+    }
+
+    /// Selects the way to the conversation, as a click does, and opens it.
+    pub(crate) fn open_talk(&self) -> bool {
+        self.select(Some(rows::TALK));
+        self.press_return()
+    }
+
+    pub(crate) fn is_talk_picked(&self) -> bool {
+        self.selected_id().as_deref() == Some(rows::TALK)
+    }
+
+    /// How far each row's content begins from the leading edge of the list.
+    pub(crate) fn leading_edges(&self) -> Vec<f64> {
+        self.layoutSubtreeIfNeeded();
+        let Some(ui) = self.ivars().ui.get() else {
+            return Vec::new();
+        };
+        let edge = |row: usize| {
+            let cell = ui.table.viewAtColumn_row_makeIfNecessary(0, row.cast_signed(), true)?;
+            cell.layoutSubtreeIfNeeded();
+            let first = cell.subviews().firstObject()?;
+            Some(first.convertRect_toView(first.bounds(), Some(&ui.table)).origin.x)
+        };
+        (0..self.ivars().rows.borrow().len()).filter_map(edge).collect()
     }
 
     /// Presses Return on the selected entry.

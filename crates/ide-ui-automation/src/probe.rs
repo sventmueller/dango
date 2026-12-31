@@ -81,22 +81,12 @@ pub fn run_now(state: &State) {
 
 /// Fills the form of that tab with `name` and `text` for work with connected services; whether it took them.
 pub fn fill_connected(state: &State, name: &str, text: &str) -> bool {
-    tab(state).is_some_and(|tab| tab.fill_in(Kind::Connected, name, text))
+    tab(state).is_some_and(|tab| tab.fill_in(Kind::Prompt, name, text))
 }
 
 /// Whether that tab knows what its server has connected.
 pub fn knows_services(state: &State) -> bool {
     tab(state).is_some_and(|tab| tab.knows_services())
-}
-
-/// Picks the agent of that name for the work with services of that tab; whether there is one.
-pub fn pick_limited(state: &State, name: &str) -> bool {
-    tab(state).is_some_and(|tab| tab.pick_limited(name))
-}
-
-/// Picks the model of that tab whose title holds `title`; whether there is one.
-pub fn pick_model(state: &State, title: &str) -> bool {
-    tab(state).is_some_and(|tab| tab.pick_model(title))
 }
 
 /// Opens the sheet of a new source, or of a new `step`.

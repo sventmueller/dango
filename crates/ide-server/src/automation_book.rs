@@ -7,7 +7,10 @@ use std::sync::{Arc, Condvar, Mutex, MutexGuard, OnceLock};
 use std::time::Duration;
 
 use ide_automations::{Book, Ending, Inbox, Marks};
+use ide_connectors::rights::Marks as Whose;
 use ide_core::{IgnoringPoison, LockRepairing};
+
+use crate::automation_rights::Own;
 
 /// How long the thread sleeps at most, so it notices a clock that was set and a machine that slept.
 const NAP: Duration = Duration::from_secs(20);
@@ -55,14 +58,21 @@ pub(crate) enum Agreements {
 }
 
 /// An agent that works on a prompt.
-#[derive(Debug, Clone)]
+#[derive(Clone)]
 pub(crate) struct Working {
     pub(crate) run: RunId,
     pub(crate) tab: String,
     pub(crate) session: u64,
     /// When the run has taken as long as it may, in seconds since 1970.
     pub(crate) until: u64,
+    /// Since when its agent waits for the user, which does not count.
+    pub(crate) asks_since: Option<u64>,
+    pub(crate) own: Arc<Own>,
+    pub(crate) after: Option<Arc<After>>,
 }
+
+/// What the server does once an agent ended with its last words and content of whose in its context; how the run ended.
+pub(crate) type After = dyn Fn(&str, Whose) -> Ending + Send + Sync;
 
 /// One run of an automation: its id and when it began.
 #[derive(Debug, Clone, PartialEq, Eq)]

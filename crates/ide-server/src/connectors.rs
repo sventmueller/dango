@@ -21,11 +21,7 @@ const LOOK: Duration = Duration::from_secs(600);
 /// Keeps the connectors of `hub` in `folder` from now on.
 pub(crate) fn start(hub: &Arc<Hub>, folder: &Path) {
     drop(hub.connectors().folder.set(folder.to_owned()));
-    let logins = crate::limited::logins::Logins::beside(folder);
-    ide_core::thread::detach_or_run("server-limited-leftovers", move || {
-        crate::limited::leftovers::sweep();
-        logins.sweep();
-    });
+    let (swept, connectors) = (Arc::downgrade(hub), folder.to_owned());
     let agents = Arc::downgrade(hub);
     let environment = move || {
         let hub = agents.upgrade();
@@ -33,6 +29,12 @@ pub(crate) fn start(hub: &Arc<Hub>, folder: &Path) {
             .unwrap_or_default()
     };
     (hub.connectors().agents).open(folder, Box::new(environment.clone()));
+    ide_core::thread::detach_or_run("server-limited-leftovers", move || {
+        crate::limited::leftovers::sweep();
+        if let Some(hub) = swept.upgrade() {
+            crate::limited::logins::sweep(&hub, &connectors);
+        }
+    });
     let secrets = secrets(folder);
     drop(hub.connectors().secrets.set(Arc::clone(&secrets)));
     match Models::open(folder.join("models.json"), Arc::clone(&secrets)) {

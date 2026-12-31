@@ -49,6 +49,7 @@ fn factory_work(title: String, work: Work) -> Option<AutomationWork> {
         Work::Script { .. }
         | Work::Prompt { .. }
         | Work::Connected(_)
+        | Work::Session(_)
         | Work::Distant(_)
         | Work::Reminder { .. }
         | Work::Brief(_)

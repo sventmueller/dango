@@ -6,7 +6,7 @@ use std::path::PathBuf;
 
 use ide_central::wire::{Call, CentralSettings, CentralSources, QuietHours};
 
-use super::choice::{Reach, service_switched, services_turned, switched};
+use ide_central::model::settings::{Reach, service_switched, services_turned, switched};
 
 /// What the user changed.
 #[derive(Debug, Clone, PartialEq)]

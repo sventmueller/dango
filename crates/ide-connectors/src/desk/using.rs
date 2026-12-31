@@ -17,7 +17,7 @@ use crate::mail::{self, Enclosed};
 use crate::mcp::{self, Failure, Outcome, Peer};
 use crate::news::{News, Since};
 use crate::recipe::{Action, Class, Topic};
-use crate::rights::{Marks, Permit, Role, Scope, Setting, Use};
+use crate::rights::{Automated, Marks, Permit, Role, Scope, Setting, Use};
 use crate::schema::{self, Misfit};
 use crate::signin::{self, NotSignedIn};
 use crate::wire::{Ended, Hold, Kind, State, Used};
@@ -69,11 +69,14 @@ pub struct Wanted {
 
 impl Wanted {
     /// What the user would allow for good with `scope`: for reading, every action of the connection that only reads,
-    /// as the question names the connection and not the action.
+    /// as the question names the connection and not the action. It holds for the project's automations as well.
     pub fn permit(&self, scope: Scope) -> Permit {
         let reads = |action: &&Action| action.class == Class::Read || self.connection.setting(action) == Setting::Reads;
         Permit {
-            role: self.role,
+            role: match self.role {
+                Role::Automation => Role::Thread,
+                role => role,
+            },
             project: self.project.clone(),
             server: None,
             connection: self.connection.id.clone(),
@@ -86,6 +89,7 @@ impl Wanted {
                 .filter(reads)
                 .map(Action::print)
                 .collect(),
+            automation: None,
         }
     }
 
@@ -94,6 +98,15 @@ impl Wanted {
         Permit {
             actions: vec![self.action.print()],
             ..self.permit(scope)
+        }
+    }
+
+    /// What the user would allow `automation` alone for good: this action, whatever it is called with.
+    pub fn permit_automation(&self, automation: &Automated) -> Permit {
+        Permit {
+            role: Role::Automation,
+            automation: Some(automation.clone()),
+            ..self.need(Scope::Target(self.used.target.clone()))
         }
     }
 

@@ -25,7 +25,10 @@ impl Refused {
     /// What an agent reads.
     pub fn told(&self) -> String {
         match self {
-            Refused::Caller | Refused::Role => {
+            Refused::Caller => {
+                "This server may not read messages, calendar, reminders and contacts of this Mac; the user has to restart it.".into()
+            }
+            Refused::Role => {
                 "Only the user's central workspace reads messages, calendar, reminders and contacts of this Mac.".into()
             }
             Refused::Unswitched => {
@@ -74,7 +77,8 @@ impl Refused {
 impl Explain for Refused {
     fn explain(&self) -> String {
         match self {
-            Refused::Caller | Refused::Role => t("Das darf nur die Zentrale.").into(),
+            Refused::Caller => t("Dieser Server darf die Quellen des Macs nicht lesen, weil macOS ihn nicht selbst gestartet hat. Starte ihn neu.").into(),
+            Refused::Role => t("Das darf nur die Zentrale.").into(),
             Refused::Unswitched => t("Für Automationen der Zentrale ist das nicht eingeschaltet.").into(),
             Refused::Chat => t("Dieser Chat ist nicht freigegeben.").into(),
             Refused::Standing { source, standing } => match standing {
@@ -200,6 +204,12 @@ fn reminder_parts(reminder: &ReminderText, place: &Place, time: &dyn Fn(i64) -> 
 mod tests {
     use super::*;
     use crate::wire::Event;
+
+    #[test]
+    fn a_server_macos_did_not_start_is_told_from_one_who_is_not_the_central_workspace() {
+        assert_ne!(Refused::Caller.explain(), Refused::Role.explain());
+        assert!(Refused::Caller.told().contains("restart"));
+    }
 
     #[test]
     fn the_question_shows_every_part_as_it_was_and_as_it_is_to_be() {

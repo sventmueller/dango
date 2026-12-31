@@ -171,11 +171,8 @@ impl WindowController {
             this.inspector().begin_central(&tab);
         }
         this.tabs().make_current(&tab);
-        if this.workspace().is_central() {
-            this.sidebar().leave_out_symbols(&activity_bar::hidden());
-        }
         this.sidebar()
-            .show_panel(sidebar::first_shown(sidebar.panel, &activity_bar::hidden()));
+            .start_with(sidebar::first_shown(sidebar.panel, &activity_bar::hidden()));
         if !sidebar.open {
             this.sidebar().set_panel_open(false);
         }

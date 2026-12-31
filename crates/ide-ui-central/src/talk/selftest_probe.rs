@@ -29,6 +29,17 @@ impl HubView {
         }
     }
 
+    /// Attaches the file at `path` to the message; whether the button for that can be used.
+    pub(crate) fn attach(&self, path: std::path::PathBuf) -> bool {
+        let ui = self.ivars().ui.get();
+        ui.is_some_and(|ui| ui.message.attach_as_user(path))
+    }
+
+    /// How many attachments wait in the message field.
+    pub(crate) fn attached(&self) -> usize {
+        self.ivars().ui.get().map_or(0, |ui| ui.message.attached())
+    }
+
     /// Empties the message field; whether it shows its placeholder then.
     pub(crate) fn clear(&self) -> bool {
         (self.ivars().ui.get()).is_some_and(|ui| ui.message.clear())

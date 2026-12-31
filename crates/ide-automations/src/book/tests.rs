@@ -220,7 +220,7 @@ fn a_run_with_orders_goes_on_after_the_server_ended() {
 }
 
 #[test]
-fn the_latest_runs_are_kept_and_an_older_file_is_read() {
+fn the_runs_of_a_month_are_kept_and_an_older_file_is_read() {
     let dir = ide_core::testing::Scratch::new("automations-older");
     let file = dir.path().join("automations.json");
     let older = serde_json::json!([{
@@ -237,8 +237,47 @@ fn the_latest_runs_are_kept_and_an_older_file_is_read() {
     book.pause(true, 1100);
     let book = Book::open(file, 1200).unwrap();
     let runs = book.runs("a").unwrap().runs;
-    assert_eq!((runs.len(), runs[0].started), (RUNS, 1039));
+    assert_eq!((runs.len(), runs[0].started), (41, 1039));
     assert!(book.listed(0).paused);
+}
+
+#[test]
+fn an_earlier_run_keeps_the_end_of_its_output_and_a_failure_all_of_it() {
+    let mut book = Book::default();
+    book.set(automation("a"), 0).unwrap();
+    let long = "word\n".repeat(GLIMPSE);
+    let run = |book: &mut Book, at: u64, ending: Ending| {
+        book.begin("a", at).unwrap();
+        book.end("a", (at, at), ending);
+    };
+    run(&mut book, 1, Ending::done(long.clone()));
+    run(&mut book, 2, Ending::failed(&long));
+    for at in 10..10 + RUNS as u64 {
+        run(&mut book, at, Ending::done(long.clone()));
+    }
+    let kept = |book: &Book, at: u64| book.run("a", at).map(|run| run.output.len());
+    assert!(kept(&book, 1).unwrap() <= GLIMPSE);
+    assert_eq!(kept(&book, 2), kept(&book, 10));
+    run(&mut book, KEPT_FOR + 3, Ending::done(""));
+    assert_eq!(
+        (kept(&book, 1), kept(&book, 2)),
+        (None, None),
+        "they are more than a month old"
+    );
+    assert!(kept(&book, 11).is_some(), "the latest stay however old they are");
+}
+
+#[test]
+fn a_run_the_user_stopped_is_no_failure() {
+    let mut book = Book::default();
+    book.set(automation("a"), 0).unwrap();
+    for at in 1..=GIVES_UP.into() {
+        book.begin("a", at).unwrap();
+        book.end("a", (at, at), Ending::stopped("stopped"));
+    }
+    let run = book.last("a").unwrap();
+    assert!(!run.fails() && run.need.is_none());
+    assert!(book.next().is_some(), "it stays on");
 }
 
 #[test]

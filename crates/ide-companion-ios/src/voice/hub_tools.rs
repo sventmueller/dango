@@ -65,6 +65,7 @@ fn tell(mtm: MainThreadMarker, text: String, done: impl FnOnce(Outcome) + Send +
         text,
         project: None,
         spoken: true,
+        files: Vec::new(),
     };
     hub_link::change(mtm, &prefix, call, move |mtm, said| {
         done(match said {

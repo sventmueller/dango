@@ -979,7 +979,7 @@ const ADDED: &[(&str, &str, Tie)] = &[
     ("enum Standing", "unknown", Tie::Guarded(MAC_SOURCES)),
     ("enum MessageApp", "imessage", Tie::Guarded(MAC_SOURCES)),
     ("enum MessageApp", "whatsapp", Tie::Guarded(MAC_SOURCES)),
-    // Sent only to a server that says of an agent whether it has a subscription.
+    // Sent only by an app of 1.0.63 to a server that says of an agent whether it has a subscription.
     ("enum Call", "sign_in_operator", Tie::Skippable),
     ("enum Call", "sign_out_operator", Tie::Skippable),
     ("sign_in_operator", "agent", Tie::Skippable),

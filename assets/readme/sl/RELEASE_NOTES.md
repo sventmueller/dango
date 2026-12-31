@@ -1,3 +1,5 @@
-- Novo v nastavitvah: Upravljanje Maca. Ko ga vklopite, si lahko vaši agenti ogledajo druge aplikacije v Macu in jih upravljajo. Preden si agent ogleda aplikacijo in preden v njej kaj spremeni, dobite vprašanje, ustavite pa ga lahko kadar koli.
-- Središče odgovarja tudi z vašo naročnino na Claude ali ChatGPT, brez ključa API. Enkrat se prijavite v nastavitvah pod Središče.
-- Popravljeno: Središče lahko takoj bere vaš koledar in opomnike, tudi če to dovolite, ko Dango že teče.
+- Središče zdaj na desni prikazuje vaše avtomatizacije: kaj je v teku, kaj ni uspelo, kaj prihaja in kaj je končano, s filtrom po stanju in obdobju. Klik odpre dnevnik zagona ali nastavitve avtomatizacije.
+- Središču lahko narekujete in prilagate datoteke, na primer besedila, slike in PDF-je. V iPhonu ima Središče zdaj tudi glasovno upravljanje, svoje nastavitve, vaše niti v teku in vaše avtomatizacije.
+- Agent avtomatizacije zdaj dela kot v vsaki niti: s svojim običajnim vpisom, svojimi orodji in vašimi povezovalniki. Preden prek povezovalnika kaj spremeni, vpraša; večino dejanj lahko trajno dovolite samo za to avtomatizacijo.
+- Središče uporablja običajen vpis agenta v strežniku. Ločenega vpisa iz prejšnje različice ni več.
+- Popravljeno: Središče lahko znova bere vaš koledar in opomnike, potem ko se strežnik Danga sam znova zažene.

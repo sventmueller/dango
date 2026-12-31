@@ -519,6 +519,13 @@ fn probe_window(controller: &window::WindowController) {
     }
 }
 
+/// The symbols that show among those the user can hide.
+fn chosen_symbols(controller: &window::WindowController) -> Vec<Panel> {
+    let mut symbols = crate::probe::shown_symbols(controller);
+    symbols.retain(|panel| crate::probe::choosable_panels().any(|own| own == *panel));
+    symbols
+}
+
 /// The ticked items of the context menu of `panel`'s symbol, by title, and the titles of those that are enabled.
 fn symbol_menu_state(controller: &window::WindowController, panel: Panel) -> (Vec<String>, Vec<String>) {
     let Some(menu) = crate::probe::activity_menu(controller, panel) else {
@@ -581,7 +588,7 @@ fn probe_symbol_menu(controller: &window::WindowController) {
     // The workspaces' symbol switches workspaces and does not count among the panels'.
     check(
         "the last symbol stays and its item cannot hide it",
-        crate::probe::shown_symbols(controller) == [Panel::Workspaces, Panel::Ci]
+        chosen_symbols(controller) == [Panel::Workspaces, Panel::Ci]
             && ticked == [Panel::Workspaces.title(), Panel::Ci.title()]
             && !enabled.iter().any(|title| title == Panel::Ci.title()),
         format!(
@@ -609,7 +616,7 @@ fn probe_symbol_menu(controller: &window::WindowController) {
     controller.sidebar().activate_panel(Panel::Agents);
     check(
         "every symbol comes back",
-        crate::probe::shown_symbols(controller) == crate::probe::choosable_panels().collect::<Vec<_>>(),
+        chosen_symbols(controller) == crate::probe::choosable_panels().collect::<Vec<_>>(),
         format!("{:?}", crate::probe::shown_symbols(controller)),
     );
     window::toggle_activity_symbol(&crate::window::app(), Panel::Workspaces);
@@ -619,7 +626,7 @@ fn probe_symbol_menu(controller: &window::WindowController) {
     );
     window::toggle_activity_symbol(&crate::window::app(), Panel::Workspaces);
     let on = (
-        crate::probe::shown_symbols(controller),
+        chosen_symbols(controller),
         crate::probe::workspaces_rule_shown(controller),
     );
     check(

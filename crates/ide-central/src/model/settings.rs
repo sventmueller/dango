@@ -1,32 +1,33 @@
 //! Which projects and services the user lets the central workspace see and how long it keeps the conversation, as the
-//! page's controls change it, without AppKit.
+//! controls of its settings change it.
 
-use ide_central::wire::{CentralSettings, CentralSources, VisibleConnections, VisibleProjects};
 use splat_i18n::{t, tf};
 
-/// The entries of the page's menu, in their order.
+use crate::wire::{CentralSettings, CentralSources, VisibleConnections, VisibleProjects};
+
+/// The entries of the menu for projects and for services, in their order.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(super) enum Reach {
+pub enum Reach {
     All,
     Only,
 }
 
 impl Reach {
-    pub(super) const BOTH: [Reach; 2] = [Reach::All, Reach::Only];
+    pub const BOTH: [Reach; 2] = [Reach::All, Reach::Only];
 
-    pub(super) fn of(settings: &CentralSettings) -> Reach {
+    pub fn of(settings: &CentralSettings) -> Reach {
         match settings.visible {
             VisibleProjects::All { .. } => Reach::All,
             VisibleProjects::Only { .. } => Reach::Only,
         }
     }
 
-    pub(super) fn place(self) -> usize {
+    pub fn place(self) -> usize {
         Reach::BOTH.iter().position(|one| *one == self).unwrap_or(0)
     }
 
     /// What the menu turned to this entry asks for: all without exceptions, or those visible now and none to come.
-    pub(super) fn turned(self, settings: &CentralSettings) -> VisibleProjects {
+    pub fn turned(self, settings: &CentralSettings) -> VisibleProjects {
         match self {
             Reach::All => VisibleProjects::All { except: Vec::new() },
             Reach::Only => VisibleProjects::Only {
@@ -40,7 +41,7 @@ impl Reach {
 }
 
 /// What the switch of `project` turned to `on` asks for.
-pub(super) fn switched(settings: &CentralSettings, project: &str, on: bool) -> VisibleProjects {
+pub fn switched(settings: &CentralSettings, project: &str, on: bool) -> VisibleProjects {
     let with = |ids: &[String], has: bool| {
         let others = ids.iter().filter(|id| *id != project).cloned();
         others.chain(has.then(|| project.to_owned())).collect()
@@ -56,7 +57,7 @@ pub(super) fn switched(settings: &CentralSettings, project: &str, on: bool) -> V
 }
 
 /// The place of what the central agent may read of the connected services in the menu of [`Reach`].
-pub(super) fn reach_of(sources: &CentralSources) -> Reach {
+pub fn reach_of(sources: &CentralSources) -> Reach {
     match sources.connections {
         VisibleConnections::All { .. } => Reach::All,
         VisibleConnections::Only { .. } => Reach::Only,
@@ -64,7 +65,7 @@ pub(super) fn reach_of(sources: &CentralSources) -> Reach {
 }
 
 /// What the menu of the services turned to `reach` asks for.
-pub(super) fn services_turned(reach: Reach, sources: &CentralSources) -> VisibleConnections {
+pub fn services_turned(reach: Reach, sources: &CentralSources) -> VisibleConnections {
     match reach {
         Reach::All => VisibleConnections::All { except: Vec::new() },
         Reach::Only => VisibleConnections::Only {
@@ -77,7 +78,7 @@ pub(super) fn services_turned(reach: Reach, sources: &CentralSources) -> Visible
 }
 
 /// What the switch of the service `connection` turned to `on` asks for.
-pub(super) fn service_switched(sources: &CentralSources, connection: &str, on: bool) -> VisibleConnections {
+pub fn service_switched(sources: &CentralSources, connection: &str, on: bool) -> VisibleConnections {
     let with = |ids: &[String], has: bool| {
         let others = ids.iter().filter(|id| *id != connection).cloned();
         others.chain(has.then(|| connection.to_owned())).collect()
@@ -93,7 +94,7 @@ pub(super) fn service_switched(sources: &CentralSources, connection: &str, on: b
 }
 
 /// How many days the conversation may be kept, as the menu offers it; `days`, what is kept now, is always among them.
-pub(super) fn terms(days: u32) -> Vec<u32> {
+pub fn terms(days: u32) -> Vec<u32> {
     let mut terms = vec![30, 90, 365, 1095];
     if !terms.contains(&days) {
         terms.push(days);
@@ -102,7 +103,7 @@ pub(super) fn terms(days: u32) -> Vec<u32> {
     terms
 }
 
-pub(super) fn term_title(days: u32) -> String {
+pub fn term_title(days: u32) -> String {
     match days {
         365 => t("1 Jahr").to_owned(),
         1095 => tf("{} Jahre", &["3"]),
@@ -113,7 +114,7 @@ pub(super) fn term_title(days: u32) -> String {
 
 #[cfg(test)]
 mod tests {
-    use ide_central::wire::{ConnectionChoice, ProjectChoice};
+    use crate::wire::{ConnectionChoice, ProjectChoice};
 
     use super::*;
 

@@ -1,5 +1,5 @@
 //! The steps of the `connectors` scenario for a database: the sheet for a PostgreSQL server, an SQLite file that connects,
-//! and an automation that reads it only with a statement the user wrote.
+//! and an automation that reads it with a statement the user wrote.
 
 use objc2::sel;
 use objc2_app_kit::NSPopUpButton;
@@ -11,7 +11,7 @@ use super::super::window_commands::type_into;
 use super::super::{check, drawn_snapshot, give_up, snapshot};
 use super::automation::has;
 use super::own::{holds, picture};
-use super::{MODEL, Project, SCENARIO, field_called, find, on_sheet, page, press, sheet, sheet_says, texts_of};
+use super::{Project, SCENARIO, field_called, find, on_sheet, page, press, sheet, sheet_says, texts_of};
 use crate::automation as panel;
 use crate::util::ns;
 
@@ -121,7 +121,6 @@ fn detail(project: Project, looked: bool, then: impl FnOnce() + 'static) {
             wait_until(
                 move || panel::knows_services(&seen),
                 move |_| {
-                    panel::pick_model(&project, MODEL);
                     panel::add_use(&project, false);
                     panel::pick_connection(&project, FILE);
                     let seen = project.clone();
@@ -136,12 +135,10 @@ fn detail(project: Project, looked: bool, then: impl FnOnce() + 'static) {
 }
 
 fn source(project: &Project, offered: bool, then: impl FnOnce() + 'static) {
-    panel::finish_use(project);
     let texts = texts_of(panel::use_sheet(project).and_then(|sheet| sheet.contentView()));
-    let why = t("Leg die SQL-Anweisung fest. In einer Automation darf der Agent sie nicht selbst schreiben.");
     check(
-        "a source that reads a database is refused without a statement of the user's",
-        offered && has(&texts, why),
+        "a source that reads a database says that the agent writes the statement where the user does not",
+        offered && has(&texts, t("Bleibt sie leer, schreibt der Agent sie selbst.")),
         format!("{texts:?}"),
     );
     panel::type_argument(project, "sql", STATEMENT);

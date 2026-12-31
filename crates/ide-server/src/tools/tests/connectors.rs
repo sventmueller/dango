@@ -237,16 +237,9 @@ fn an_agent_knows_the_services_of_its_project_before_it_looks() {
         let told = known(hello).expect("told");
         assert!(told.contains("for this project: Notes. Use them"), "{told}");
     }
-    let begins = |thread: &str| {
-        let hub = &served.hub;
-        let of = (&ide_thread::ThreadId::from(thread), served.folder.as_path());
-        crate::known_services::to_thread(hub.tool_server(), hub.connectors(), hub.tabs(), of)
-    };
-    assert!(begins("new").is_some_and(|told| told.contains("Notes")));
-    let unattended = || (served.hub.tool_server().unattended).lock_or_reset("the threads of automations");
-    unattended().insert("nightly".into());
-    assert_eq!(begins("nightly"), None, "an automation's agent may not use them");
-    assert!(unattended().is_empty());
+    let hub = &served.hub;
+    let begins = crate::known_services::to_thread(hub.connectors(), hub.tabs(), served.folder.as_path());
+    assert!(begins.is_some_and(|told| told.contains("Notes")));
     assert_eq!(
         changes.load(std::sync::atomic::Ordering::Relaxed),
         1,

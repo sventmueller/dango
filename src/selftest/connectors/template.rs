@@ -1,5 +1,5 @@
 //! The steps of the `connectors` scenario for an automation from a template: what it needs, a source that starts it with
-//! something new, an agent that does not fit the model, the trial and the question before it is switched on.
+//! something new, the trial and the question before it is switched on.
 
 use ide_automations::templates::Template;
 use objc2_app_kit::NSAlertSecondButtonReturn;
@@ -8,7 +8,7 @@ use splat_i18n::t;
 use super::super::helpers::{alert_texts, answer_alert, no_alert, wait_until};
 use super::super::{check, drawn_snapshot, give_up};
 use super::automation::{has, picture};
-use super::{MODEL, Project, SCENARIO};
+use super::{Project, SCENARIO};
 use crate::automation as panel;
 
 /// The template's place that takes any service.
@@ -57,7 +57,6 @@ fn places(project: Project, filled: bool, then: impl FnOnce() + 'static) {
                 drawn_snapshot(&sheet, "automation-news-sheet");
             }
             panel::finish_use(&project);
-            panel::pick_model(&project, MODEL);
             let texts = panel::tab_texts(&project);
             let looks = t("So oft sieht der Server nach, ob es etwas Neues gibt. Einen Agenten startet er nur dann.");
             check(
@@ -67,16 +66,6 @@ fn places(project: Project, filled: bool, then: impl FnOnce() + 'static) {
             );
             panel::scroll_to_services(&project, true);
             picture(&project, "automation-news");
-            panel::pick_limited(&project, "Claude");
-            let texts = panel::tab_texts(&project);
-            check(
-                "an agent that does not work with the model says so",
-                has(&texts, "Claude arbeitet nur mit") || has(&texts, "Anthropic"),
-                format!("{texts:?}"),
-            );
-            panel::scroll_to_services(&project, false);
-            picture(&project, "automation-agent-unfit");
-            panel::pick_limited(&project, t("Eigener Agent"));
             panel::save(&project);
             let seen = project.clone();
             wait_until(
@@ -104,7 +93,7 @@ fn trial(project: Project, kept: bool, then: impl FnOnce() + 'static) {
                     && has(
                         &alert_texts(),
                         t(
-                            "Ein Probelauf zeigt, was die Automation findet und senden würde. Gesendet wird dabei nichts.",
+                            "Ein Probelauf zeigt, was die Schritte nach dem Lauf senden würden, und sendet es nicht. Der Agent selbst arbeitet dabei wie sonst.",
                         ),
                     ),
                 format!("{:?}", alert_texts()),

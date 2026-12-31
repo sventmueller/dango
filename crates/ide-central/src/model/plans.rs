@@ -1,9 +1,8 @@
-//! The central workspace's own automations as their tab words and edits them (docs/phase-43.md, E631).
+//! The central workspace's own automations as an app words and edits them (docs/phase-43.md, E631).
 
 use ide_automations::wire::ListedAutomation;
+use ide_automations::words::{self, Every, Words};
 use ide_automations::{Automation, Brief, LONGEST_REMINDER, Moment, Run, Schedule, Source, Weekday, Work};
-use ide_ui_automation::draft::Every;
-use ide_ui_automation::model::{self as words, Words};
 use splat_i18n::{t, tf};
 
 const HOUR: u64 = 3600;
@@ -18,16 +17,16 @@ fn kind(work: &Work) -> &'static str {
 }
 
 /// The run of `entry` whose result the user has not seen.
-pub(super) fn unseen(entry: &ListedAutomation) -> Option<&Run> {
+pub fn unseen(entry: &ListedAutomation) -> Option<&Run> {
     entry.needs.first()
 }
 
-pub(super) fn is_reminder(entry: &ListedAutomation) -> bool {
+pub fn is_reminder(entry: &ListedAutomation) -> bool {
     matches!(entry.automation.work, Work::Reminder { .. })
 }
 
 /// What stands under the name of `entry`, one of the central workspace's own.
-pub(super) fn below(entry: &ListedAutomation, how: &Words) -> String {
+pub fn below(entry: &ListedAutomation, how: &Words) -> String {
     let automation = &entry.automation;
     let state = match unseen(entry) {
         Some(run) if is_reminder(entry) => tf("Fällig seit {}", &[&(how.time)(run.started)]),
@@ -51,7 +50,7 @@ pub(super) fn below(entry: &ListedAutomation, how: &Words) -> String {
 }
 
 /// What stands under the name of `entry`, an automation of a project whose schedules are `paused`.
-pub(super) fn below_in_project(entry: &ListedAutomation, paused: bool, how: &Words) -> String {
+pub fn below_in_project(entry: &ListedAutomation, paused: bool, how: &Words) -> String {
     let when = words::schedule(&entry.automation.schedule, how);
     let first = format!("{when} · {}", words::detail(entry, paused, how));
     match entry.last.as_ref().filter(|run| !run.is_running()) {
@@ -61,7 +60,7 @@ pub(super) fn below_in_project(entry: &ListedAutomation, paused: bool, how: &Wor
 }
 
 /// What `automation` reads and when, for a proposal the user has not agreed to.
-pub(super) fn proposes(automation: &Automation, how: &Words) -> String {
+pub fn proposes(automation: &Automation, how: &Words) -> String {
     let when = words::schedule(&automation.schedule, how);
     let first = format!("{} · {when}", kind(&automation.work));
     match &automation.work {
@@ -85,9 +84,9 @@ fn reads(brief: &Brief) -> String {
     own.chain(sources).collect::<Vec<_>>().join(", ")
 }
 
-/// A field of the sheet, to point the user at.
+/// A field of the form, to point the user at.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(super) enum Field {
+pub enum Field {
     Name,
     Text,
     Reads,
@@ -96,10 +95,10 @@ pub(super) enum Field {
     Time,
 }
 
-/// One of the own automations as its sheet edits it, with what every schedule keeps while the user switches between
+/// One of the own automations as its form edits it, with what every schedule keeps while the user switches between
 /// them.
 #[derive(Debug, Clone, PartialEq)]
-pub(super) struct PlanDraft {
+pub struct PlanDraft {
     id: String,
     pub on: bool,
     pub name: String,
@@ -119,7 +118,7 @@ pub(super) struct PlanDraft {
 
 impl PlanDraft {
     /// A new reminder with the id `id`, an hour after `now`.
-    pub(super) fn reminder(id: String, now: u64) -> PlanDraft {
+    pub fn reminder(id: String, now: u64) -> PlanDraft {
         PlanDraft {
             id,
             on: true,
@@ -136,8 +135,8 @@ impl PlanDraft {
         }
     }
 
-    /// `automation` to be changed; none for one of a newer version, of which the sheet would lose something.
-    pub(super) fn of(automation: &Automation, now: u64) -> Option<PlanDraft> {
+    /// `automation` to be changed; none for one of a newer version, of which the form would lose something.
+    pub fn of(automation: &Automation, now: u64) -> Option<PlanDraft> {
         let (text, brief) = match &automation.work {
             Work::Reminder { text, .. } => (text.clone(), None),
             Work::Brief(brief) => (brief.text.clone(), Some(brief.clone())),
@@ -176,18 +175,18 @@ impl PlanDraft {
         Some(draft)
     }
 
-    pub(super) fn sources(&self) -> &[Source] {
+    pub fn sources(&self) -> &[Source] {
         self.brief.as_ref().map_or(&[], |brief| &brief.sources)
     }
 
-    pub(super) fn remove_source(&mut self, at: usize) {
+    pub fn remove_source(&mut self, at: usize) {
         if let Some(brief) = self.brief.as_mut().filter(|brief| at < brief.sources.len()) {
             brief.sources.remove(at);
         }
     }
 
     /// The automation the fields make at `now`, or which of them is wrong and why.
-    pub(super) fn automation(&self, now: u64) -> Result<Automation, (Field, String)> {
+    pub fn automation(&self, now: u64) -> Result<Automation, (Field, String)> {
         let said = |field, why: &str| Err((field, why.to_owned()));
         let text = self.text.trim();
         // A reminder is called what it says until the user names it.

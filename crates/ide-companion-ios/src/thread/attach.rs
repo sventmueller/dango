@@ -39,18 +39,18 @@ const SIDE: CGFloat = 36.0;
 /// How far touches reach beyond the drawn button, so a finger gets the 44 pt it needs.
 const REACH: CGFloat = 4.0;
 /// The side of an image's thumbnail.
-pub(super) const TILE: CGFloat = 56.0;
-const LONGEST: CGFloat = 2048.0;
+pub(crate) const TILE: CGFloat = 56.0;
+pub(crate) const LONGEST: CGFloat = 2048.0;
 const QUALITY: CGFloat = 0.8;
 /// The type every image of the photo library conforms to.
-const IMAGE_TYPE: &str = "public.image";
+pub(crate) const IMAGE_TYPE: &str = "public.image";
 
 extern_class!(
     /// PhotosUI's picker, which objc2-photos-ui binds on macOS only.
     #[unsafe(super(UIViewController, UIResponder, NSObject))]
     #[thread_kind = MainThreadOnly]
     #[name = "PHPickerViewController"]
-    pub(super) struct PickerController;
+    pub(crate) struct PickerController;
 );
 
 define_class!(
@@ -146,41 +146,12 @@ impl Attacher {
     /// The "+" button, whose menu offers the camera, where there is one, and the photo library.
     pub(super) fn button(&self) -> Retained<UIButton> {
         let mtm = self.mtm();
-        // SAFETY: `initWithFrame:` is UIView's designated initializer and the class adds no ivars.
-        let button: Retained<PlusButton> = unsafe { msg_send![PlusButton::alloc(mtm), initWithFrame: CGRect::ZERO] };
-        let button = button.into_super();
-        let configuration = UIButtonConfiguration::grayButtonConfiguration(mtm);
-        configuration.setBaseForegroundColor(Some(&UIColor::labelColor()));
-        configuration.setImage(UIImage::systemImageNamed(&ns("plus")).as_deref());
-        configuration.setPreferredSymbolConfigurationForImage(Some(
-            &UIImageSymbolConfiguration::configurationWithPointSize_weight(16.0, UIImageSymbolWeight::Medium),
-        ));
-        configuration.setContentInsets(NSDirectionalEdgeInsets {
-            top: 0.0,
-            leading: 0.0,
-            bottom: 0.0,
-            trailing: 0.0,
-        });
-        configuration.setCornerStyle(UIButtonConfigurationCornerStyle::Capsule);
-        button.setConfiguration(Some(&configuration));
-        button.setAccessibilityLabel(Some(&ns(t("Datei anhängen"))), mtm);
-        button.setTranslatesAutoresizingMaskIntoConstraints(false);
-        activate(&[
-            button.widthAnchor().constraintEqualToConstant(SIDE),
-            button.heightAnchor().constraintEqualToConstant(SIDE),
-        ]);
         let mut items = Vec::new();
         if UIImagePickerController::isSourceTypeAvailable(UIImagePickerControllerSourceType::Camera, mtm) {
             items.push(self.item(t("Foto aufnehmen"), "camera", Self::camera));
         }
         items.push(self.item(t("Fotos"), "photo.on.rectangle", Self::library));
-        button.setMenu(Some(&UIMenu::menuWithTitle_children(
-            &ns(""),
-            &NSArray::from_retained_slice(&items),
-            mtm,
-        )));
-        button.setShowsMenuAsPrimaryAction(true);
-        button
+        plus_button(mtm, &items)
     }
 
     fn item(&self, title: &str, symbol: &str, run: fn(&Self)) -> Retained<UIMenuElement> {
@@ -238,6 +209,40 @@ impl Attacher {
     }
 }
 
+/// The "+" button with a menu of `items`.
+pub(crate) fn plus_button(mtm: MainThreadMarker, items: &[Retained<UIMenuElement>]) -> Retained<UIButton> {
+    // SAFETY: `initWithFrame:` is UIView's designated initializer and the class adds no ivars.
+    let button: Retained<PlusButton> = unsafe { msg_send![PlusButton::alloc(mtm), initWithFrame: CGRect::ZERO] };
+    let button = button.into_super();
+    let configuration = UIButtonConfiguration::grayButtonConfiguration(mtm);
+    configuration.setBaseForegroundColor(Some(&UIColor::labelColor()));
+    configuration.setImage(UIImage::systemImageNamed(&ns("plus")).as_deref());
+    configuration.setPreferredSymbolConfigurationForImage(Some(
+        &UIImageSymbolConfiguration::configurationWithPointSize_weight(16.0, UIImageSymbolWeight::Medium),
+    ));
+    configuration.setContentInsets(NSDirectionalEdgeInsets {
+        top: 0.0,
+        leading: 0.0,
+        bottom: 0.0,
+        trailing: 0.0,
+    });
+    configuration.setCornerStyle(UIButtonConfigurationCornerStyle::Capsule);
+    button.setConfiguration(Some(&configuration));
+    button.setAccessibilityLabel(Some(&ns(t("Datei anhängen"))), mtm);
+    button.setTranslatesAutoresizingMaskIntoConstraints(false);
+    activate(&[
+        button.widthAnchor().constraintEqualToConstant(SIDE),
+        button.heightAnchor().constraintEqualToConstant(SIDE),
+    ]);
+    button.setMenu(Some(&UIMenu::menuWithTitle_children(
+        &ns(""),
+        &NSArray::from_retained_slice(items),
+        mtm,
+    )));
+    button.setShowsMenuAsPrimaryAction(true);
+    button
+}
+
 /// Attaches the JPEG file `made`, named `name`, to the next prompt of `owner`, or says that there is none.
 fn attach(owner: &ThreadController, made: Option<(PathBuf, Shared)>, name: Option<String>) {
     let picked = made.map(|(path, Shared(thumb))| Picked { path, name, thumb });
@@ -273,7 +278,7 @@ fn load(owner: &ThreadController, result: &PHPickerResult) {
 }
 
 /// An image made off the main thread.
-pub(super) struct Shared(pub(super) Retained<UIImage>);
+pub(crate) struct Shared(pub(crate) Retained<UIImage>);
 
 // SAFETY: a UIImage is immutable once made, and Apple documents it as safe to create and use from any thread.
 unsafe impl Send for Shared {}
@@ -315,7 +320,7 @@ pub(crate) fn shrink(from: &Path, to: &Path, longest: CGFloat) -> bool {
 }
 
 /// `image` drawn at most `longest` px on its long side, as a JPEG of quality 0.8.
-fn jpeg(image: &UIImage, longest: CGFloat) -> Option<Vec<u8>> {
+pub(crate) fn jpeg(image: &UIImage, longest: CGFloat) -> Option<Vec<u8>> {
     // SAFETY: reading the size of a valid image.
     let size = unsafe { image.size() };
     if size.width <= 0.0 || size.height <= 0.0 {
@@ -369,6 +374,11 @@ pub(super) fn picture(path: &Path) -> Option<Retained<UIImage>> {
 /// The image of the file at `path`, scaled down for a square of `side` points.
 pub(super) fn thumbnail(path: &Path, side: CGFloat) -> Option<Retained<UIImage>> {
     let image = UIImage::imageWithContentsOfFile(&ns(&path.to_string_lossy()))?;
+    square(&image, side)
+}
+
+/// `image` scaled down for a square of `side` points.
+pub(crate) fn square(image: &UIImage, side: CGFloat) -> Option<Retained<UIImage>> {
     // SAFETY: reading the size of a valid image.
     let size = unsafe { image.size() };
     let short = size.width.min(size.height);
@@ -381,11 +391,11 @@ pub(super) fn thumbnail(path: &Path, side: CGFloat) -> Option<Retained<UIImage>>
             width: (size.width * scale).round(),
             height: (size.height * scale).round(),
         })
-        .or(Some(image))
+        .or_else(|| Some(image.retain()))
 }
 
 /// A rounded square thumbnail of `image`.
-pub(super) fn tile(mtm: MainThreadMarker, image: &UIImage) -> Retained<UIView> {
+pub(crate) fn tile(mtm: MainThreadMarker, image: &UIImage) -> Retained<UIView> {
     let view = UIImageView::initWithImage(UIImageView::alloc(mtm), Some(image));
     view.setContentMode(UIViewContentMode::ScaleAspectFill);
     round(&view, 10.0);

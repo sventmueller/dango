@@ -19,6 +19,8 @@ use splat_i18n::{t, tf};
 mod bridge;
 #[path = "server_app/cloud.rs"]
 mod cloud;
+#[path = "server_app/pdf.rs"]
+mod pdf;
 #[path = "server_factory.rs"]
 mod server_factory;
 
@@ -48,22 +50,16 @@ fn localized_strings() -> String {
 }
 
 fn main() {
-    // Before anything else, as in its hull there is nothing but the project.
-    if std::env::args().nth(1).as_deref() == Some(ide_server::LIMITED_FILES) {
-        if let Err(error) = ide_server::serve_limited_files() {
-            eprintln!("{error}");
+    match std::env::args().nth(1).as_deref() {
+        // Before anything else, as in its hull there is nothing but the project.
+        Some(ide_server::LIMITED_FILES) => {
+            if let Err(error) = ide_server::serve_limited_files() {
+                eprintln!("{error}");
+            }
+            return;
         }
-        return;
-    }
-    let args: Vec<String> = std::env::args().collect();
-    if let [_, command, rest @ ..] = args.as_slice()
-        && command == ide_server::logins::COMMAND
-    {
-        let code = ide_server::logins::sign_in(rest).unwrap_or_else(|error| {
-            eprintln!("{error}");
-            1
-        });
-        std::process::exit(code);
+        Some(ide_server::READ_PDF) => return pdf::serve(),
+        _ => {}
     }
     let Some(mtm) = ide_core::main_thread::marker() else {
         return;

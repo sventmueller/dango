@@ -53,6 +53,7 @@ mod tests {
                 title: String::new(),
                 way: Way::Start,
                 text: text.into(),
+                files: Vec::new(),
             },
             marks,
             note: String::new(),

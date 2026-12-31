@@ -92,8 +92,16 @@ pub(crate) fn hub_of(controller: &WindowController) -> Option<Retained<objc2_app
     fixed_tab(controller).map(|(_, view)| view)
 }
 
-/// The overview in the inspector of the central workspace in `controller`'s window.
+/// The overview in the sidebar of the workspace that shows in `controller`'s window, while its panel shows there.
 pub(crate) fn overview_of(controller: &WindowController) -> Option<Retained<objc2_app_kit::NSView>> {
+    let shown = super::members(controller)
+        .into_iter()
+        .find(|member| !member.workspace().is_away())?;
+    shown.workspace().shown_overview()
+}
+
+/// The automations in the inspector of the central workspace in `controller`'s window.
+pub(crate) fn automations_of(controller: &WindowController) -> Option<Retained<objc2_app_kit::NSView>> {
     crate::window::inspector::selftest_probe::content(&*central::central_of(controller)?)
 }
 

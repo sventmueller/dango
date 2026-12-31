@@ -1,4 +1,4 @@
-//! The central workspace among the workspaces of a window (docs/phase-43.md, E621): the pinned row above them shows it,
+//! The central workspace among the workspaces of a window (docs/phase-43.md, E621): its panel in the sidebar leads to it,
 //! it has no folder but one fixed tab, and each window has its own, made when the user first shows it and the last of its
 //! group, so the places of the projects stay theirs.
 
@@ -45,7 +45,7 @@ pub(super) fn is_shown(controller: &WindowController) -> bool {
 /// Shows the central workspace in `controller`'s window; nothing happens while the server has none or it is off.
 pub(crate) fn show_central(controller: &WindowController) {
     let cx = controller.context();
-    if !super::enabled() || cx.central().pinned().is_none() {
+    if !super::enabled() || !cx.central().is_there() {
         return;
     }
     let central = central_of(controller).unwrap_or_else(|| {
@@ -58,10 +58,15 @@ pub(crate) fn show_central(controller: &WindowController) {
     show(&central);
 }
 
+/// Shows the central workspace as [`show_central`] does and hands it out, unless there is none or a sheet keeps it away.
+pub(crate) fn come_to_central(controller: &WindowController) -> Option<Retained<WindowController>> {
+    show_central(controller);
+    central_of(controller).filter(|_| is_shown(controller))
+}
+
 /// Shows the central workspace as [`show_central`] does, ready for a message to it.
 pub(crate) fn write_to_central(controller: &WindowController) {
-    show_central(controller);
-    let Some(central) = central_of(controller).filter(|_| is_shown(controller)) else {
+    let Some(central) = come_to_central(controller) else {
         return;
     };
     // The window lays the workspace out and hands the keyboard around as it comes to the front.
@@ -74,8 +79,7 @@ pub(crate) fn write_to_central(controller: &WindowController) {
 
 /// Shows `list` in the central workspace of `controller`'s window, which comes to the front.
 pub(crate) fn show_list(controller: &WindowController, list: CentralList) {
-    show_central(controller);
-    let Some(central) = central_of(controller).filter(|_| is_shown(controller)) else {
+    let Some(central) = come_to_central(controller) else {
         return;
     };
     central.later(move |central| central.context().beyond().central.show_list(central, list));
@@ -160,14 +164,15 @@ pub(super) fn rather_a_project(cx: &AppContext, next: u64, others: &[u64]) -> u6
     instead.unwrap_or(next)
 }
 
-/// The server's word on the central workspace changed: every window's row follows, and the central workspaces go where
-/// there is no row any more.
+/// The server's word on the central workspace changed: every window's symbol follows, and the central workspaces go
+/// where there is none any more.
 pub(crate) fn central_changed(cx: &AppContext) {
-    if cx.central().pinned().is_none() {
+    if !cx.central().is_there() {
         withdraw(cx);
     }
+    let waiting = cx.central().waiting();
     for window in cx.windows().all() {
-        window.workspace().refresh_panel();
+        window.sidebar().follow_central(waiting);
     }
 }
 
@@ -199,13 +204,39 @@ impl Workspace<'_> {
 
     /// Whether the workspace goes without `panel`.
     pub(in crate::window) fn lacks(&self, panel: Panel) -> bool {
-        self.is_central() && LACKING.contains(&panel)
+        match panel {
+            Panel::Central => !self.controller.context().central().is_there() || !super::enabled(),
+            _ => self.is_central() && LACKING.contains(&panel),
+        }
     }
 
     /// `hidden`, the panels the user hid, and those the workspace goes without.
     pub(in crate::window) fn with_lacking(&self, hidden: &[Panel]) -> Vec<Panel> {
-        let lacking = LACKING.into_iter().filter(|panel| self.lacks(*panel));
+        let lacking = Panel::ALL.into_iter().filter(|panel| self.lacks(*panel));
         hidden.iter().copied().chain(lacking).collect()
+    }
+
+    /// Puts the overview into the sidebar, made the first time it shows there.
+    pub(in crate::window) fn install_overview(&self) {
+        if self.state.overview.borrow().is_some() {
+            return;
+        }
+        let overview = self.controller.context().beyond().central.overview(self.controller);
+        self.state.overview.replace(Some(overview));
+        self.place_overview();
+    }
+
+    /// The overview, while the sidebar shows it.
+    pub(super) fn shown_overview(&self) -> Option<Retained<NSView>> {
+        let is_shown = self.controller.sidebar().shown_panel() == Some(Panel::Central);
+        self.state.overview.borrow().clone().filter(|_| is_shown)
+    }
+
+    /// Puts the overview, once there is one, on its page of the sidebar, whose pages are made anew for a folder.
+    pub(super) fn place_overview(&self) {
+        if let Some(overview) = self.state.overview.borrow().as_ref() {
+            self.controller.sidebar().set_panel_page(Panel::Central, overview);
+        }
     }
 
     /// Opens the tab the central workspace always has.
@@ -223,7 +254,7 @@ impl Workspace<'_> {
     }
 
     /// Whether document `id` is the one that stays as long as the window does.
-    pub(in crate::window) fn holds_fixed(&self, id: TabId) -> bool {
+    pub(crate) fn holds_fixed(&self, id: TabId) -> bool {
         self.is_central()
             && self.keeps()
             && (self.controller.tabs().documents().iter())

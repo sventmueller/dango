@@ -17,10 +17,6 @@ use serde::de::DeserializeOwned;
 /// Hears what the server answered, or why it did not.
 pub type Then = Box<dyn FnOnce(Result<Content, Explained>)>;
 
-/// Nobody knows which server has the central workspace, as while it moves.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Unknown;
-
 pub trait Host {
     /// What the overview shows now.
     fn page(&self) -> Page;
@@ -37,6 +33,10 @@ pub trait Host {
     fn is_sought(&self) -> bool;
     /// What the server that has it is called after "auf"; none for this Mac's.
     fn server_name(&self) -> Option<String>;
+    /// Whether the conversation is in front in the window of `workspace`, not a project or another tab.
+    fn shows_conversation(&self, workspace: WorkspaceId) -> bool;
+    /// Shows the conversation in the window of `workspace`.
+    fn show_conversation(&self, workspace: WorkspaceId);
     /// Opens what `line` stands for in its own project, in the window of `workspace` or in the one that has it open.
     fn open(&self, workspace: WorkspaceId, line: &Line);
     /// Opens the thread of `task` in its project, as [`Host::open`] does.
@@ -49,10 +49,6 @@ pub trait Host {
     fn show_services(&self);
     /// Shows the models on that page.
     fn show_models(&self);
-    /// Which server has it, by its key and none for this Mac's; an error while the app does not know.
-    fn seat(&self) -> Result<Option<String>, Unknown>;
-    /// Runs `line`, which signs `agent` in to its subscription, in a terminal of `server`, which made the line.
-    fn sign_in(&self, agent: &str, line: &str, server: Option<&str>);
     /// Shows the page of the settings with the calendar, reminders and chats of this Mac.
     fn show_sources(&self);
     /// Shows the reply to a chat `draft`, which is none of the drafts of the central workspace, in the window of

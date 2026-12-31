@@ -1,3 +1,5 @@
-- Nieuw in de instellingen: Mac-bediening. Als je dit inschakelt, kunnen je agents andere apps op je Mac bekijken en bedienen. Je krijgt een vraag voordat een agent een app bekijkt en voordat hij daar iets wijzigt, en je kunt hem altijd stoppen.
-- De hub antwoordt ook met je Claude- of ChatGPT-abonnement, zonder API-sleutel. Log één keer in bij de instellingen onder Hub.
-- Opgelost: de hub kan je agenda en herinneringen meteen lezen, ook als je dat toestaat terwijl Dango actief is.
+- De hub toont nu rechts je automatiseringen: wat bezig is, wat is mislukt, wat gepland staat en wat is voltooid, gefilterd op status en periode. Met een klik open je het logboek van een run of de instellingen van een automatisering.
+- Je kunt de hub dicteren en bestanden bijvoegen, zoals teksten, afbeeldingen en pdf’s. Op de iPhone heeft de hub nu ook spraakbediening, zijn instellingen, je lopende threads en je automatiseringen.
+- De agent van een automatisering werkt nu zoals in elke thread: met zijn normale login, zijn gereedschap en jouw connectors. Hij vraagt het voordat hij via een connector iets wijzigt; de meeste acties kun je voor die ene automatisering blijvend toestaan.
+- De hub gebruikt de normale login van de agent op de server. De aparte login van de vorige versie is vervallen.
+- Opgelost: de hub kan je agenda en herinneringen weer lezen nadat de server van Dango zichzelf opnieuw heeft gestart.

@@ -49,30 +49,6 @@ impl AutomationTab {
         self.ivars().services.borrow().is_some()
     }
 
-    /// Picks the server's model whose title holds `title`; whether there is one.
-    pub(crate) fn pick_model(&self, title: &str) -> bool {
-        self.pick(title, |form| &form.services.model)
-    }
-
-    /// Picks the agent of that name for the work with services; whether there is one.
-    pub(crate) fn pick_limited(&self, name: &str) -> bool {
-        self.pick(name, |form| &form.services.agent)
-    }
-
-    fn pick(&self, title: &str, menu: impl Fn(&Form) -> &objc2_app_kit::NSPopUpButton) -> bool {
-        let picked = self.ivars().form.borrow().as_ref().is_some_and(|form| {
-            let menu = menu(form);
-            let titles = menu.itemTitles();
-            let place = titles.iter().position(|one| one.to_string().contains(title));
-            if let Some(place) = place.and_then(|place| isize::try_from(place).ok()) {
-                menu.selectItemAtIndex(place);
-            }
-            place.is_some()
-        });
-        self.edited();
-        picked
-    }
-
     /// Presses "Quelle hinzufügen …", or "Schritt hinzufügen …" for a `step`.
     pub(crate) fn press_add_use(&self, step: bool) {
         use crate::services::Purpose;

@@ -26,7 +26,7 @@ const BUTTON_SIZE: f64 = 32.0;
 const SETTINGS_INSET: f64 = 4.0;
 /// How wide the line under the workspaces' symbol is, which sets it apart from the panels of one folder.
 const RULE_WIDTH: f64 = 20.0;
-/// The size of the number of changes beside the Git symbol, the smallest that stays legible.
+/// The size of the number beside a symbol, the smallest that stays legible.
 const COUNT_FONT_SIZE: f64 = 8.0;
 /// Where the number starts, from the middle of the Git symbol, in the corner its merge leaves empty; three digits end
 /// about 3.5 pt short of the workspaces list's selection beside the bar.
@@ -37,14 +37,16 @@ const COUNT_BOTTOM: f64 = 10.5;
 const COUNT_MOST: usize = 999;
 /// The most thousands the number shows, so it stays as wide as three digits.
 const THOUSANDS_MOST: usize = 9;
+/// The panels whose symbol has a number beside it.
+const COUNTING: [Panel; 2] = [Panel::Central, Panel::Git];
 
 pub(crate) struct ActivityBar {
     view: Retained<NSView>,
     buttons: Vec<(Panel, Retained<NSButton>)>,
     /// The line under the workspaces' symbol, which goes with it.
     rule: Retained<NSBox>,
-    /// The number of changes beside the Git symbol.
-    count: Retained<NSTextField>,
+    /// The numbers beside symbols: what waits for the user, and the changes.
+    counts: Vec<(Panel, Retained<NSTextField>)>,
     /// The errors and warnings of the window's folder, which the Problems symbol shows.
     problems: Cell<Levels>,
     selected: Cell<Option<Panel>>,
@@ -111,11 +113,10 @@ impl ActivityBar {
         if let Some(problems) = &problems {
             place_above(&view, problems, &settings);
         }
-        let git = buttons
-            .iter()
-            .find(|(panel, _)| *panel == Panel::Git)
-            .map(|(_, button)| button);
-        let count = count_label(mtm, &view, &stack, git);
+        let counts = buttons.iter().filter(|(panel, _)| COUNTING.contains(panel));
+        let counts = counts
+            .map(|(panel, button)| (*panel, count_label(mtm, &view, &stack, button)))
+            .collect();
         auto_layout(&[&stack, &settings]);
         activate([
             stack.topAnchor().constraintEqualToAnchor(&view.topAnchor()),
@@ -133,7 +134,7 @@ impl ActivityBar {
             view,
             buttons,
             rule,
-            count,
+            counts,
             problems: Cell::default(),
             selected: Cell::new(None),
         };
@@ -147,8 +148,12 @@ impl ActivityBar {
             button.setHidden(hidden.contains(panel));
         }
         self.rule.setHidden(hidden.contains(&Panel::Workspaces));
-        self.show_count();
+        self.show_counts();
         self.show_problems();
+    }
+
+    pub(crate) fn has_symbol(&self, panel: Panel) -> bool {
+        (self.buttons.iter()).any(|(other, button)| *other == panel && !button.isHidden())
     }
 
     /// Shows `levels` on the Problems symbol, which leaves the bar without any unless its panel shows.
@@ -181,14 +186,12 @@ impl ActivityBar {
         button.setHidden(!any && self.selected.get() != Some(Panel::Problems));
     }
 
-    fn show_count(&self) {
-        let git_hidden = self
-            .buttons
-            .iter()
-            .find(|(panel, _)| *panel == Panel::Git)
-            .is_none_or(|(_, button)| button.isHidden());
-        self.count
-            .setHidden(git_hidden || self.count.stringValue().length() == 0);
+    fn show_counts(&self) {
+        for (panel, count) in &self.counts {
+            let symbol = self.buttons.iter().find(|(owner, _)| owner == panel);
+            let is_hidden = symbol.is_none_or(|(_, button)| button.isHidden());
+            count.setHidden(is_hidden || count.stringValue().length() == 0);
+        }
     }
 
     pub(crate) fn view(&self) -> &NSView {
@@ -210,8 +213,8 @@ impl ActivityBar {
             } else {
                 paint::text_muted()
             };
-            if *candidate == Panel::Git {
-                self.count.setTextColor(Some(&color));
+            if let Some((_, count)) = self.counts.iter().find(|(owner, _)| owner == candidate) {
+                count.setTextColor(Some(&color));
             }
             button.setContentTintColor(Some(&color));
             button.setAccessibilitySelected(selected);
@@ -229,17 +232,21 @@ impl ActivityBar {
         self.describe(panel, &description);
     }
 
-    /// Names `count` changes with the label and tooltip of `panel`'s symbol.
+    /// Shows `count` beside `panel`'s symbol where that has a number, and names it with the symbol's label and tooltip:
+    /// what waits in the central workspace, else changes.
     pub(crate) fn set_count(&self, panel: Panel, count: usize) {
         let description = match count {
             0 => panel.title().to_string(),
+            n if panel == Panel::Central => {
+                format!("{}, {}", panel.title(), tf("{} warten auf dich", &[&n.to_string()]))
+            }
             1 => tf("{}, 1 Änderung", &[panel.title()]),
             n => tf("{}, {} Änderungen", &[panel.title(), &n.to_string()]),
         };
         self.describe(panel, &description);
-        if panel == Panel::Git {
-            self.count.setStringValue(&ns(&count_text(count)));
-            self.show_count();
+        if let Some((_, label)) = self.counts.iter().find(|(owner, _)| *owner == panel) {
+            label.setStringValue(&ns(&count_text(count)));
+            self.show_counts();
         }
     }
 
@@ -269,9 +276,10 @@ impl ActivityBar {
 }
 
 /// The panels whose symbol the user can hide and show, in the order of the bar; the Problems symbol comes and goes
-/// by itself.
+/// by itself, and that of the central workspace with its switch in the settings.
 pub(crate) fn choosable() -> impl Iterator<Item = Panel> {
-    Panel::ALL.into_iter().filter(|panel| *panel != Panel::Problems)
+    let is_chosen = |panel: &Panel| !matches!(panel, Panel::Problems | Panel::Central);
+    Panel::ALL.into_iter().filter(is_chosen)
 }
 
 /// Whether the symbol of `panel` can go while those of `hidden` are gone: one panel's symbol stays. The workspaces'
@@ -318,7 +326,7 @@ fn rule(mtm: MainThreadMarker) -> Retained<NSBox> {
     line
 }
 
-/// The number of changes as the Git symbol shows it: nothing without any, past [`COUNT_MOST`] the whole thousands
+/// The number as a symbol shows it: nothing without any, past [`COUNT_MOST`] the whole thousands
 /// reached, at most [`THOUSANDS_MOST`], and a plus.
 fn count_text(count: usize) -> String {
     match count {
@@ -328,13 +336,8 @@ fn count_text(count: usize) -> String {
     }
 }
 
-/// The number beside `git`, in `view` beneath `stack`, so a click on it outside the symbol's square selects nothing.
-fn count_label(
-    mtm: MainThreadMarker,
-    view: &NSView,
-    stack: &NSStackView,
-    git: Option<&Retained<NSButton>>,
-) -> Retained<NSTextField> {
+/// The number beside `button`, in `view` beneath `stack`, so a click on it outside the symbol's square selects nothing.
+fn count_label(mtm: MainThreadMarker, view: &NSView, stack: &NSStackView, button: &NSButton) -> Retained<NSTextField> {
     let label = crate::util::label(mtm, "");
     label.setHidden(true);
     label.setAccessibilityElement(false);
@@ -345,14 +348,13 @@ fn count_label(
     );
     ui_size::set_font(&label, &font);
     view.addSubview_positioned_relativeTo(&label, NSWindowOrderingMode::Below, Some(stack));
-    let Some(git) = git else { return label };
     label.setTranslatesAutoresizingMaskIntoConstraints(false);
     let left = label
         .leadingAnchor()
-        .constraintEqualToAnchor_constant(&git.centerXAnchor(), COUNT_LEFT);
+        .constraintEqualToAnchor_constant(&button.centerXAnchor(), COUNT_LEFT);
     let bottom = label
         .bottomAnchor()
-        .constraintEqualToAnchor_constant(&git.centerYAnchor(), COUNT_BOTTOM);
+        .constraintEqualToAnchor_constant(&button.centerYAnchor(), COUNT_BOTTOM);
     for (constraint, base) in [(&left, COUNT_LEFT), (&bottom, COUNT_BOTTOM)] {
         constraint.setActive(true);
         ui_size::follow_length(constraint, base);

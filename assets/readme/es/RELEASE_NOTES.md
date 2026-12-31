@@ -1,3 +1,5 @@
-- Novedad en los ajustes: Control del Mac. Al activarlo, tus agentes pueden ver otras apps de tu Mac y manejarlas. Se te pregunta antes de que un agente mire una app y antes de que cambie algo en ella, y puedes detenerlo en cualquier momento.
-- El Centro también responde con tu suscripción a Claude o ChatGPT, sin clave de API. Inicia sesión una vez en los ajustes, en Centro.
-- Corregido: el Centro puede leer tu calendario y tus recordatorios de inmediato, aunque lo permitas con Dango en marcha.
+- El Centro muestra ahora a la derecha tus automatizaciones: qué está en curso, qué ha fallado, qué viene a continuación y qué ha terminado, con filtros por estado y periodo. Un clic abre el registro de una ejecución o los ajustes de una automatización.
+- Puedes dictar al Centro y adjuntar archivos, como textos, imágenes y PDF. En el iPhone, el Centro también tiene ahora control por voz, sus ajustes, tus hilos en curso y tus automatizaciones.
+- El agente de una automatización trabaja ahora como en cualquier hilo: con su sesión normal, sus herramientas y tus conectores. Pregunta antes de cambiar algo mediante un conector; puedes permitir la mayoría de las acciones de forma permanente solo para esa automatización.
+- El Centro usa la sesión normal del agente en el servidor. El inicio de sesión aparte de la versión anterior desaparece.
+- Corregido: el Centro vuelve a poder leer tu calendario y tus recordatorios después de que el servidor de Dango se reinicie por sí solo.

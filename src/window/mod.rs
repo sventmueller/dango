@@ -291,7 +291,7 @@ define_class!(
 
 impl WindowController {
     /// Runs `f` with this window's controller once the main queue gets to it, if the window is still open.
-    fn later(&self, f: impl FnOnce(&WindowController) + Send + 'static) {
+    pub(crate) fn later(&self, f: impl FnOnce(&WindowController) + Send + 'static) {
         deliver(self.id(), f);
     }
 

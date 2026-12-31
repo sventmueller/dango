@@ -1,6 +1,7 @@
 //! A card of the conversation as the iPhone shows it: all the agent would get or send, and the buttons that decide on
 //! exactly that. The server refuses a decision on a card that reads differently by then.
 
+use ide_central::model::card::{Face, Outcome};
 use ide_central::wire::{Call, Card, CardAsk, CardState, ProjectRef, Way};
 use splat_i18n::{t, tf};
 
@@ -34,8 +35,7 @@ pub(crate) struct CardView {
     pub(crate) marks: Vec<&'static str>,
     pub(crate) note: String,
     /// What became of it; none while it is open.
-    pub(crate) state: Option<&'static str>,
-    pub(crate) failed: bool,
+    pub(crate) outcome: Option<Outcome>,
     pub(crate) act: Act,
     /// The project, once it is known, and the agent of work that is still open, which the card is changed with.
     work: Option<(Option<String>, String)>,
@@ -54,8 +54,7 @@ impl CardView {
             text: String::new(),
             marks: marks(card),
             note: card.note.clone(),
-            state: state(card.state),
-            failed: card.state == CardState::Failed,
+            outcome: Face::of(card).outcome,
             act: Act::Elsewhere,
             work: None,
         };
@@ -69,11 +68,16 @@ impl CardView {
                 title,
                 way,
                 text,
+                files,
                 ..
             } => {
                 view.symbol = "sparkles";
                 view.title = way_title(*way, title);
                 view.facts = work_facts(project.as_ref(), agent_name, mode);
+                if !files.is_empty() {
+                    let names: Vec<&str> = files.iter().map(|file| file.file.name.as_str()).collect();
+                    view.facts.push(labelled(t("Anhänge"), &names.join(", ")));
+                }
                 view.text.clone_from(text);
                 view.act = match (project, way) {
                     (None, _) => Act::Choose(fits.clone()),
@@ -196,16 +200,4 @@ fn marks(card: &Card) -> Vec<&'static str> {
         .foreign
         .then(|| t("Entstand mit Text, den Fremde schreiben können"));
     private.into_iter().chain(foreign).collect()
-}
-
-fn state(state: CardState) -> Option<&'static str> {
-    match state {
-        CardState::Open => None,
-        CardState::Taken => Some(t("Unterwegs …")),
-        CardState::Done => Some(t("Erledigt")),
-        CardState::Failed => Some(t("Fehlgeschlagen")),
-        CardState::Discarded => Some(t("Verworfen")),
-        CardState::Unclear => Some(t("Unklar, ob es ausgeführt wurde")),
-        CardState::Unknown => Some(t("Unbekannter Stand")),
-    }
 }

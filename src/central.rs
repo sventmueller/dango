@@ -22,7 +22,8 @@ pub(crate) use whereabouts::{added_changed, away, is_sought, server, server_name
 /// answer what is sent to it.
 fn patience(call: &Call) -> Duration {
     let is_long = match call {
-        Call::ReadAttachment { .. } => true,
+        Call::ReadAttachment { .. } | Call::ReadSaidFile { .. } => true,
+        Call::Say { files, .. } => !files.is_empty(),
         Call::UseDraft { deed, .. } => matches!(deed, DraftDeed::Attach { .. } | DraftDeed::Send {}),
         _ => false,
     };
@@ -212,8 +213,13 @@ pub(crate) fn conversation(cx: &AppContext) -> Option<Rc<Conversation>> {
 /// Changes what the app keeps of the conversation, which every tab with it then shows.
 pub(crate) fn change_talk(cx: &AppContext, change: impl FnOnce(&mut Conversation)) {
     let state = cx.central();
-    let mut talk = state.talk.take().unwrap_or_default();
+    let held = state.talk.take();
+    let before = held.as_ref().map(|talk| talk.entries.len());
+    let mut talk = held.unwrap_or_default();
     change(Rc::make_mut(&mut talk));
+    if before.is_none_or(|before| talk.entries.len() < before) {
+        ide_ui_central::sweep_opened(&talk);
+    }
     state.talk.replace(Some(talk));
     ide_ui_central::talk_changed();
 }

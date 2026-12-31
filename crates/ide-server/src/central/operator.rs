@@ -5,9 +5,13 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 
-use ide_agent::{Block, Cancel, Delta, Message, Provider, Request, Role, Stop, ToolSpec};
+use ide_agent::conversation::{bound_pictures, drop_pictures};
+use ide_agent::{
+    Block, Cancel, Delta, ErrorKind, Message, Provider, ProviderError, Reply, Request, Role, Stop, ToolSpec,
+};
 use ide_central::tools::{self as offered};
-use ide_central::wire::{OfferedModel, Operator, OperatorChoice, Operators, SignInLine, Spent};
+use ide_central::wire::{OfferedModel, Operator, OperatorChoice, Operators, Spent};
+use ide_mcp::link::Part;
 use ide_server_cloud::catalogue;
 use ide_wire::{Refusal, refusal};
 use splat_i18n::{t, tf};
@@ -17,7 +21,7 @@ use crate::hub::Hub;
 use crate::limited::agents::{self, Agent, NotDone, SignIn, Works};
 use crate::limited::exit::Allowance;
 use crate::limited::leftovers;
-use crate::limited::logins::{self, Logins};
+use crate::limited::logins::{self, Login, Status};
 use crate::limited::offers;
 use crate::limited::reader::{self, Digest, NotRead};
 use crate::limited::toolbox::Toolbox;
@@ -30,6 +34,8 @@ const OWN: &str = "own";
 const ROUNDS: usize = 40;
 /// The most the tools may bring for one answer, in bytes.
 const BROUGHT: usize = 600_000;
+/// How much of that a picture takes, roughly what a model counts for one in characters.
+const PICTURE: usize = 6_400;
 /// The longest a coding agent works on one answer.
 const LONGEST: Duration = Duration::from_secs(30 * 60);
 const ALLOWANCE: Allowance = Allowance {
@@ -51,7 +57,7 @@ pub(super) enum Engine {
 /// Where a coding agent has its model from.
 pub(super) enum From {
     Model(Access),
-    Subscription(logins::Chosen),
+    Login(Login),
 }
 
 /// What the model is told.
@@ -97,19 +103,21 @@ pub(super) fn offered(hub: &Hub) -> Result<Operators, Refusal> {
         refused: None,
         models: models.iter().map(|model| model.id.clone()).collect(),
         subscription: None,
+        hint: None,
     };
-    let logins = kept_logins(hub);
     let mut agents = vec![own];
+    let statuses = statuses(hub);
     for agent in offers::agents(hub) {
-        let known = Agent::of(&agent.id);
-        let plan = known.and_then(|known| Some(plan_models(logins.as_ref()?, known)));
+        let known = statuses.iter().find(|(known, _)| known.command() == agent.id);
+        let plan = known.map(|(known, status)| login_models(hub, *known, status));
         let plan = plan.unwrap_or_default();
         agents.push(OperatorChoice {
             id: agent.id,
             name: agent.name,
             refused: agent.refused,
             models: plan.iter().map(|model| model.id.clone()).chain(agent.models).collect(),
-            subscription: known.map(|known| logins.as_ref().is_some_and(|logins| logins.has(known))),
+            subscription: known.map(|(_, status)| matches!(status, Status::SignedIn { .. })),
+            hint: known.and_then(|(known, status)| status.hint(*known)),
         });
         models.extend(plan);
     }
@@ -126,50 +134,53 @@ pub(super) fn offered(hub: &Hub) -> Result<Operators, Refusal> {
     })
 }
 
-/// The subscription of `agent` as models to choose from.
-fn plan_models(logins: &Logins, agent: Agent) -> Vec<OfferedModel> {
-    let plan = match agent {
+/// Whether each agent is signed in, asked at once as each takes a moment to say.
+fn statuses(hub: &Hub) -> Vec<(Agent, Status)> {
+    let agents = [Agent::Claude, Agent::Codex, Agent::OpenCode];
+    std::thread::scope(|scope| {
+        let asked = agents.map(|agent| scope.spawn(move || (agent, logins::status(hub, agent))));
+        asked.into_iter().filter_map(|asked| asked.join().ok()).collect()
+    })
+}
+
+/// What `agent` has with its sign-in, as models to choose from.
+fn login_models(hub: &Hub, agent: Agent, status: &Status) -> Vec<OfferedModel> {
+    let Status::SignedIn { plan } = status else {
+        return Vec::new();
+    };
+    let name = match agent {
+        _ if !plan => t("API-Schlüssel"),
         Agent::Claude => t("Claude-Abo"),
         Agent::Codex | Agent::OpenCode => t("ChatGPT-Abo"),
     };
-    let models = logins.models(agent).into_iter();
+    let models = logins::models(agent, &logins::environment(hub, agent)).into_iter();
     models
         .map(|(id, model)| OfferedModel {
             id,
-            name: plan.to_owned(),
+            name: name.to_owned(),
             model,
         })
         .collect()
 }
 
-/// The line that signs the agent `id` in, once its program is there.
-pub(super) fn sign_in(hub: &Hub, id: &str) -> Result<SignInLine, Refusal> {
-    let (agent, logins) = subscriber(hub, id)?;
-    // One that runs already began before anything kept it out of the folder.
-    if !logins.root().exists() {
-        crate::connectors::no_order_runs(hub, false)?;
-        logins.begin().map_err(refused)?;
+/// Refuses to sign the agent `id` in or out, which an earlier app still offers.
+pub(super) fn signs_nobody(id: &str) -> Refusal {
+    match Agent::of(id) {
+        Some(agent) => refused(logins::moved(agent)),
+        None => refused(t("Diesen Agenten kennt der Server nicht.")),
     }
-    let program = hub.connectors().agents.program(agent).map_err(refused)?;
-    let line = logins.line(agent, &program).map_err(refused)?;
-    Ok(SignInLine { line })
 }
 
-/// Forgets the subscription of the agent `id`; a choice that named it stays and says so.
-pub(super) fn sign_out(hub: &Hub, id: &str) -> Result<(), Refusal> {
-    let (agent, logins) = subscriber(hub, id)?;
-    logins.forget(agent).map_err(refused)
-}
-
-/// The subscriptions the central agent can work with.
-fn kept_logins(hub: &Hub) -> Option<Logins> {
-    hub.connectors().folder.get().map(|folder| Logins::beside(folder))
-}
-
-fn subscriber(hub: &Hub, id: &str) -> Result<(Agent, Logins), Refusal> {
-    let agent = Agent::of(id).ok_or_else(|| refused(t("Diesen Agenten kennt der Server nicht.")))?;
-    let logins = kept_logins(hub).ok_or_else(|| refused(NoModel::Gone))?;
-    Ok((agent, logins))
+/// The normal sign-in of the agent `operator` names; none where its model is one of the server.
+fn login(hub: &Hub, operator: &Operator) -> Result<Option<Login>, Refusal> {
+    if !crate::models::is_subscription(&operator.model) {
+        return Ok(None);
+    }
+    let agent = Agent::of(&operator.agent);
+    let agent = agent.ok_or_else(|| refused(t("Diesen Agenten kennt der Server nicht.")))?;
+    let connectors = hub.connectors().folder.get().ok_or_else(|| refused(NoModel::Gone))?;
+    let login = Login::of(agent, &operator.model, logins::environment(hub, agent), connectors);
+    login.map(Some).ok_or_else(|| refused(NoModel::Gone))
 }
 
 /// The agent the user worked with last, where it can be the operator.
@@ -191,6 +202,11 @@ fn suggested(hub: &Hub, agents: &[OperatorChoice]) -> Option<Operator> {
 pub(super) fn choose(hub: &Hub, operator: Operator) -> Result<(), Refusal> {
     if operator.agent != OWN && Agent::of(&operator.agent).is_none() {
         return Err(refused(t("Diesen Agenten kennt der Server nicht.")));
+    }
+    if let Some(agent) = Agent::of(&operator.agent).filter(|_| crate::models::is_subscription(&operator.model))
+        && let Some(hint) = logins::status(hub, agent).hint(agent)
+    {
+        return Err(refused(hint));
     }
     engine(hub, &operator)?;
     kept::with(hub, |kept| {
@@ -218,14 +234,11 @@ fn engine_with(
         let folder = hub.connectors().folder.get().cloned().into_iter();
         folder.chain(hub.central().all_sealed()).collect()
     };
-    if crate::models::is_subscription(&operator.model) {
-        let (agent, logins) = subscriber(hub, &operator.agent)?;
-        let chosen = logins.chosen(agent, &operator.model);
-        let chosen = chosen.ok_or_else(|| refused(tf("{} ist nicht mit einem Abo angemeldet.", &[agent.name()])))?;
+    if let (Some(login), Some(agent)) = (login(hub, operator)?, Agent::of(&operator.agent)) {
         return Ok(Engine::Foreign {
             agent,
             program: program(&hub.connectors().agents, agent).map_err(refused)?,
-            from: From::Subscription(chosen),
+            from: From::Login(login),
             hides: hides(),
         });
     }
@@ -355,19 +368,26 @@ fn own(
     for round in 0..ROUNDS {
         // It has to come to an end with what it has read.
         let ends = round + 1 == ROUNDS || left == 0;
-        let request = Request {
-            model,
-            system: &told.system,
-            messages: &messages,
-            tools: if ends { &[] } else { &specs },
-            max_tokens: None,
-            effort: None,
+        let offers: &[ToolSpec] = if ends { &[] } else { &specs };
+        let mut ask = |messages: &[Message]| {
+            let request = Request {
+                model,
+                system: &told.system,
+                messages,
+                tools: offers,
+                max_tokens: None,
+                effort: None,
+            };
+            provider.stream(&request, cancel, &mut |delta| {
+                if let Delta::Text(more) = delta {
+                    hears.more(&more);
+                }
+            })
         };
-        let reply = provider.stream(&request, cancel, &mut |delta| {
-            if let Delta::Text(more) = delta {
-                hears.more(&more);
-            }
-        });
+        let mut reply = ask(&messages);
+        if without_pictures(&reply, &mut messages) {
+            reply = ask(&messages);
+        }
         if cancel.is_cancelled() {
             return Err(Halt::Stopped);
         }
@@ -391,8 +411,29 @@ fn own(
             role: Role::User,
             content: results,
         });
+        bound_pictures(&mut messages);
     }
     Err(Halt::Failed(t("Das Modell kam zu keinem Ende.").to_owned()))
+}
+
+/// Takes the pictures out of `messages` where the model refused the request with them, telling it so; whether there were
+/// any. No provider says beforehand whether a model takes pictures.
+fn without_pictures(reply: &Result<Reply, ProviderError>, messages: &mut [Message]) -> bool {
+    let Err(error) = reply else { return false };
+    let refuses = matches!(
+        error.kind,
+        ErrorKind::BadRequest
+            | ErrorKind::NotFound
+            | ErrorKind::TooLarge
+            | ErrorKind::ContextLength
+            | ErrorKind::Server
+    );
+    refuses
+        && drop_pictures(
+            messages,
+            0,
+            "\n[Your model did not take the picture, so you cannot see it. Tell the user that, and that another model may.]",
+        )
 }
 
 fn results(message: &Message, tools: &dyn Toolbox, cancel: &Cancel, left: &mut usize) -> Result<Vec<Block>, Halt> {
@@ -402,12 +443,18 @@ fn results(message: &Message, tools: &dyn Toolbox, cancel: &Cancel, left: &mut u
             return Err(Halt::Stopped);
         }
         let outcome = tools.call(name, input);
-        let texts = outcome.parts.into_iter().filter_map(|part| match part {
-            ide_mcp::link::Part::Text(text) => Some(text),
-            ide_mcp::link::Part::Picture { .. } => None,
-        });
-        let text = crate::limited::files::start(&texts.collect::<Vec<_>>().join("\n"), *left);
-        *left = left.saturating_sub(text.len());
+        let (mut texts, mut pictures) = (Vec::new(), Vec::new());
+        for part in outcome.parts {
+            match part {
+                Part::Text(text) => texts.push(text),
+                Part::Picture { media_type, base64 } => pictures.push(Block::Image {
+                    media_type,
+                    data: base64,
+                }),
+            }
+        }
+        let text = crate::limited::files::start(&texts.join("\n"), *left);
+        *left = left.saturating_sub(text.len() + pictures.len() * PICTURE);
         results.push(Block::ToolResult {
             tool_use_id: id.to_owned(),
             name: name.to_owned(),
@@ -415,6 +462,7 @@ fn results(message: &Message, tools: &dyn Toolbox, cancel: &Cancel, left: &mut u
             is_error: outcome.failed,
             note: None,
         });
+        results.append(&mut pictures);
     }
     Ok(results)
 }
@@ -427,13 +475,13 @@ fn foreign(
     cancel: &Cancel,
     hears: &mut dyn Hears,
 ) -> Result<(), Halt> {
+    let login = match &from {
+        From::Login(login) => Some((login.clone(), program.clone())),
+        From::Model(_) => None,
+    };
     let sign_in = match from {
         From::Model(access) => SignIn::Model(access),
-        From::Subscription(chosen) => match chosen.taken(cancel) {
-            Ok(login) => SignIn::Subscription(login),
-            Err(_) if cancel.is_cancelled() => return Err(Halt::Stopped),
-            Err(error) => return Err(Halt::Failed(error.to_string())),
-        },
+        From::Login(login) => SignIn::Subscription(login),
     };
     let empty = leftovers::folder().map_err(|error| Halt::Failed(error.to_string()))?;
     // What was read may hold anything, and no agent takes a zero byte.
@@ -461,6 +509,9 @@ fn foreign(
     match ended.words {
         Ok(_) => Ok(()),
         Err(NotDone::Cancelled) => Err(Halt::Stopped),
+        Err(NotDone::Agent(_)) if let Some(hint) = login.and_then(|(login, program)| login.missing(program)) => {
+            Err(Halt::Failed(hint))
+        }
         Err(why) => Err(Halt::Failed(tf(
             "{} hat nicht geantwortet: {}",
             &[agent.name(), &why.to_string()],

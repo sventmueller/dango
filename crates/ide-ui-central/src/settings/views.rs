@@ -1,5 +1,6 @@
 //! What the page shows, section by section.
 
+use ide_central::model::operator::Offered;
 use ide_central::wire::{CentralSettings, CentralSources, ProjectChoice};
 use ide_ui_common::build::push_button;
 use ide_ui_common::paint;
@@ -12,9 +13,9 @@ use objc2::sel;
 use objc2_app_kit::{NSButton, NSPopUpButton, NSView};
 use splat_i18n::{t, tf};
 
-use super::choice::{Reach, reach_of, term_title, terms};
 use super::{CentralPage, Purpose, Shown};
 use crate::host::host;
+use ide_central::model::settings::{Reach, reach_of, term_title, terms};
 
 type Views = Vec<Retained<NSView>>;
 
@@ -58,7 +59,7 @@ pub(super) fn of(mtm: MainThreadMarker, page: &CentralPage, shown: &Shown, purpo
         let switch = form::switch(mtm, page, sel!(ideCentralSwitch:), settings.on);
         let row = Row::new(mtm, t("Zentrale anzeigen"), &switch).detail(
             mtm,
-            t("Über den Arbeitsbereichen steht dann eine Zeile, die zeigt, was in deinen Projekten auf dich wartet, was läuft und was als Nächstes kommt."),
+            t("Die Seitenleiste zeigt dann unter einem eigenen Symbol, was in deinen Projekten auf dich wartet, was läuft und was als Nächstes kommt."),
         );
         views.push(form::grid(mtm, &[row]));
         if !settings.on {
@@ -66,7 +67,6 @@ pub(super) fn of(mtm: MainThreadMarker, page: &CentralPage, shown: &Shown, purpo
         }
     }
     views.extend(operator(mtm, page, shown, purpose));
-    views.extend(subscriptions(mtm, page, shown));
     views.extend(projects(mtm, page, settings));
     if let Some(sources) = &shown.sources {
         views.extend(services(mtm, page, sources));
@@ -105,6 +105,7 @@ fn operator(mtm: MainThreadMarker, page: &CentralPage, shown: &Shown, purpose: P
             },
         );
         views.push(form::grid(mtm, &[row]));
+        views.extend(refusals(mtm, &offered));
         return views;
     }
     if purpose == Purpose::Page && operators.chosen.is_none() {
@@ -130,53 +131,24 @@ fn operator(mtm: MainThreadMarker, page: &CentralPage, shown: &Shown, purpose: P
     models.setEnabled(!offered.models.is_empty());
     let rows = [Row::new(mtm, t("Agent"), &agents), Row::new(mtm, t("Modell"), &models)];
     views.push(form::grid(mtm, &rows));
-    let refused: Vec<String> = (offered.agents.iter())
-        .filter(|agent| !agent.can)
-        .map(|agent| {
-            let why = agent.refused.as_deref();
-            let why = why.unwrap_or_else(|| t("Kein eingerichtetes Modell passt zu diesem Agenten."));
-            tf("{}: {}", &[&agent.name, why])
-        })
-        .collect();
-    if !refused.is_empty() {
-        views.push(form::note(mtm, &refused.join("\n")));
-    }
+    views.extend(refusals(mtm, &offered));
     views
 }
 
-/// The subscriptions its agents are signed in to, apart from those of the threads.
-fn subscriptions(mtm: MainThreadMarker, page: &CentralPage, shown: &Shown) -> Views {
-    let agents = shown
-        .operators
-        .iter()
-        .flat_map(|operators| operators.agents.iter().enumerate());
-    let rows: Vec<Row> = agents
-        .filter_map(|(place, agent)| {
-            let signed_in = agent.subscription?;
-            let (title, state, action) = if signed_in {
-                (t("Abmelden …"), t("Angemeldet"), sel!(ideCentralSignOut:))
-            } else {
-                (t("Anmelden …"), t("Nicht angemeldet"), sel!(ideCentralSignIn:))
-            };
-            let button = button(mtm, page, title, action);
-            button.setTag(place.cast_signed());
-            button.setEnabled(signed_in || agent.refused.is_none());
-            set_label(&button, Some(&tf("{}: {}", &[&agent.name, title])));
-            Some(Row::new(mtm, &agent.name, &button).detail(mtm, state))
+/// Why agents of `offered` cannot be picked, or not with their sign-in.
+fn refusals(mtm: MainThreadMarker, offered: &Offered) -> Option<Retained<NSView>> {
+    let refused: Vec<String> = (offered.agents.iter())
+        .filter(|agent| !agent.can || agent.refused.is_some())
+        .map(|agent| match agent.refused.as_deref() {
+            // A hint on a sign-in names its agent itself.
+            Some(why) if why.starts_with(&agent.name) => why.to_owned(),
+            why => {
+                let why = why.unwrap_or_else(|| t("Kein eingerichtetes Modell passt zu diesem Agenten."));
+                tf("{}: {}", &[&agent.name, why])
+            }
         })
         .collect();
-    if rows.is_empty() {
-        return Vec::new();
-    }
-    let mut views = form::section(
-        mtm,
-        t("Abos"),
-        t(
-            "Damit antwortet die Zentrale ohne API-Schlüssel und verbraucht die Limits deines Abos. Du meldest dich dafür einmal eigens im Terminal an; deine Threads behalten ihre Anmeldung.",
-        ),
-    );
-    views.push(form::grid(mtm, &rows));
-    views
+    (!refused.is_empty()).then(|| form::note(mtm, &refused.join("\n")))
 }
 
 /// Lets the user pick only the items of `menu` that `can` be picked.

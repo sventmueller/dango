@@ -1,3 +1,5 @@
-- Novidade nos ajustes: Controle do Mac. Ao ativá-lo, seus agentes podem ver outros apps do Mac e usá-los. Você recebe uma pergunta antes que um agente veja um app e antes que mude algo nele, e pode interrompê-lo a qualquer momento.
-- A Central também responde com a sua assinatura do Claude ou do ChatGPT, sem chave de API. Inicie a sessão uma vez nos ajustes, em Central.
-- Corrigido: a Central pode ler seu calendário e seus lembretes imediatamente, mesmo que você permita isso com o Dango em execução.
+- A Central agora mostra suas automações à direita: o que está em execução, o que falhou, o que está por vir e o que foi concluído, com filtros por estado e período. Um clique abre o registro de uma execução ou os ajustes de uma automação.
+- Você pode ditar para a Central e anexar arquivos, como textos, imagens e PDFs. No iPhone, a Central agora também tem controle por voz, seus ajustes, suas threads em execução e suas automações.
+- O agente de uma automação agora trabalha como em qualquer thread: com a sessão normal dele, as ferramentas dele e os seus conectores. Ele pergunta antes de alterar algo por um conector; você pode permitir a maioria das ações permanentemente só para aquela automação.
+- A Central usa a sessão normal do agente no servidor. O início de sessão separado da versão anterior deixou de existir.
+- Corrigido: a Central pode voltar a ler seu calendário e seus lembretes depois que o servidor do Dango se reinicia sozinho.

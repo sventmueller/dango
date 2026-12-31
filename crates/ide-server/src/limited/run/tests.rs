@@ -13,6 +13,7 @@ use serde_json::json;
 mod agreed;
 mod kept;
 mod prepared;
+mod session;
 
 use super::*;
 use crate::automations::{self, By};
@@ -131,6 +132,7 @@ impl Served {
             work: Kind::Connected(Connected {
                 text: "Sum up the issues.".into(),
                 agent: None,
+                mode: None,
                 model: "local".into(),
                 sources: vec![Source {
                     connection: connection.clone(),
@@ -409,6 +411,23 @@ fn an_entry_whose_run_failed_comes_again_and_its_step_is_not_repeated() {
     assert_eq!((run.need, served.sent().len()), (Some(Need::Unclear), 1), "{run:?}");
     assert_eq!(served.run().output, "Nichts Neues.");
     assert_eq!(served.sent().len(), 1);
+}
+
+#[test]
+fn an_agent_that_could_not_do_its_work_sends_nothing_and_meets_the_entry_again() {
+    let failed = says("Nobody answers.\nRESULT FAILED: No access.");
+    let answers = vec![says(DIGEST), failed, says(DIGEST), says("A.\nRESULT: x")];
+    let served = Served::new("limited-reported", answers);
+    let ids = Arc::new(std::sync::Mutex::new(vec![1]));
+    let (_feed, automation) = watching(&served, &ids);
+    served.set(automation, APP);
+    assert_eq!(served.run().output, "Nichts Neues.");
+    ids.lock().unwrap().push(2);
+    let run = served.run();
+    let ended = (run.outcome, run.need, run.steps.len(), served.sent().len());
+    assert_eq!(ended, (Outcome::Failed, Some(Need::Failure), 0, 0), "{run:?}");
+    let run = served.run();
+    assert_eq!((run.outcome, served.sent().len()), (Outcome::Done, 1), "{run:?}");
 }
 
 #[test]

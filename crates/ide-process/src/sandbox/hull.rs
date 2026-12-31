@@ -41,6 +41,13 @@ const SYSTEM_FILES: &[&str] = if cfg!(target_os = "linux") {
 /// Services Apple's base profile opens that read the preferences of other programs on the caller's behalf.
 const SHUT_SERVICES: &[&str] = &["com.apple.cfprefsd.agent", "com.apple.cfprefsd.daemon"];
 
+/// What `/usr/bin/security` asks for an entry of the keychain, and to check the vendor's certificate.
+const KEYCHAIN_SERVICES: &[&str] = &[
+    "com.apple.SecurityServer",
+    "com.apple.securityd.xpc",
+    "com.apple.trustd.agent",
+];
+
 /// The hull of one session.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Hull {
@@ -57,6 +64,9 @@ pub struct Hull {
     secrets: Vec<PathBuf>,
     sockets: Vec<PathBuf>,
     ports: Vec<u16>,
+    /// Folders of which only the entries that begin with one of the names are open, for writing as well.
+    parts: Vec<(PathBuf, Vec<String>)>,
+    keychain: bool,
     launcher: Option<PathBuf>,
 }
 
@@ -74,6 +84,8 @@ impl Hull {
             secrets: secret_paths(&ide_core::paths::home()),
             sockets: Vec::new(),
             ports: Vec::new(),
+            parts: Vec::new(),
+            keychain: false,
             launcher: None,
         }
     }
@@ -118,6 +130,22 @@ impl Hull {
     #[must_use]
     pub fn ports(mut self, ports: &[u16]) -> Hull {
         self.ports.extend_from_slice(ports);
+        self
+    }
+
+    /// The same with those entries of `folder` readable and writable whose names begin with one of `names`, and no other
+    /// that is there now. The folder has to exist.
+    #[must_use]
+    pub fn part(mut self, folder: &Path, names: &[&str]) -> Hull {
+        let names = names.iter().map(|name| (*name).to_owned()).collect();
+        self.parts.push((resolved(folder), names));
+        self
+    }
+
+    /// The same with the user's keychain in reach on macOS, for an agent that keeps its sign-in there.
+    #[must_use]
+    pub fn keychain(mut self) -> Hull {
+        self.keychain = true;
         self
     }
 
@@ -176,6 +204,14 @@ impl Hull {
              (allow file-read* (literal \"/\") {started} {read})\n(allow file-map-executable {started} {written})\n\
              (allow file-write* {written})\n"
         );
+        for (folder, names) in &self.parts {
+            for name in names {
+                text.push_str(&format!(
+                    "(allow file-read* file-write* (prefix \"{}\"))\n",
+                    quoted(&folder.join(name))
+                ));
+            }
+        }
         let shut = below(&mut self.fixed.iter().chain(&self.secrets));
         if !shut.is_empty() {
             text.push_str(&format!("(deny file-write* {})\n", shut.join(" ")));
@@ -188,6 +224,9 @@ impl Hull {
             .map(|name| format!("(global-name \"{name}\")"))
             .collect();
         text.push_str(&format!("(deny mach-lookup {})\n", services.join(" ")));
+        if self.keychain {
+            text.push_str(&keychain(&resolved(&ide_core::paths::home())));
+        }
         for socket in &self.sockets {
             text.push_str(&format!(
                 "(allow network-outbound (remote unix-socket (path-literal \"{}\")))\n",
@@ -232,6 +271,7 @@ impl Hull {
         binds.extend(writes.map(|path| (path.as_path(), "--bind")));
         // A bind of a socket's folder would show the sockets beside it.
         binds.extend(self.sockets.iter().map(|path| (path.as_path(), "--bind")));
+        binds.extend(self.parts.iter().map(|(folder, _)| (folder.as_path(), "--bind")));
         binds.sort_by_key(|(path, _)| path.components().count());
         for (path, option) in &binds {
             args.pair(option, path, path);
@@ -243,9 +283,36 @@ impl Hull {
         for path in self.secrets.iter().filter(|path| is_open(path)) {
             args.cover(path)?;
         }
+        for (folder, names) in &self.parts {
+            for path in ide_core::atomic_write::entries(folder)? {
+                let name = path.file_name().map(|name| name.to_string_lossy()).unwrap_or_default();
+                if !names.iter().any(|open| name.starts_with(open.as_str())) {
+                    args.cover(&path)?;
+                }
+            }
+        }
         args.flags(&["--remount-ro", "/"]);
         Ok(args.into_words())
     }
+}
+
+/// What opens the login keychain below `home`, whose entries macOS still hands out by their own lists of programs.
+fn keychain(home: &Path) -> String {
+    let folder = home.join("Library/Keychains");
+    let services: Vec<String> = (KEYCHAIN_SERVICES.iter())
+        .map(|name| format!("(global-name \"{name}\")"))
+        .collect();
+    let written: Vec<String> = ["login.keychain-db", ".fl"]
+        .iter()
+        .map(|name| format!("(prefix \"{}\")", quoted(&folder.join(name))))
+        .collect();
+    format!(
+        "(allow file-read* {} (subpath \"/Library/Keychains\") (subpath \"/private/var/db/mds\"))\n\
+         (allow file-write* {})\n(allow mach-lookup {})\n",
+        subpath(&folder),
+        written.join(" "),
+        services.join(" ")
+    )
 }
 
 /// The links at the root that lead into `/usr`, as this system has them.

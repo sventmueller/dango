@@ -4,7 +4,11 @@
 use std::cell::{OnceCell, RefCell};
 use std::path::{Path, PathBuf};
 
+use base64::Engine;
+use base64::engine::general_purpose::STANDARD as BASE64;
+use ide_central::wire::{AttachedFile, Call};
 use ide_companion::deliver::Failure;
+use ide_companion::outbox::write_atomic;
 use ide_companion::{Detail, FilePreview, Want};
 use objc2::rc::Retained;
 use objc2::runtime::{NSObject, ProtocolObject};
@@ -18,12 +22,20 @@ use splat_i18n::t;
 
 use crate::appearance::{guarded, ns};
 use crate::fetched::unusable;
+use crate::hub_link::pages::{self, Asker};
 use crate::screen;
 
+/// Where the file comes from.
+pub(crate) enum Origin {
+    /// From a project, or the demo's in place of it.
+    Project(Want, bool),
+    /// From the server of this prefix, as this call answers it as [`AttachedFile`].
+    Hub(String, Box<Call>),
+}
+
 pub(crate) struct Ivars {
-    want: Want,
+    origin: Origin,
     name: String,
-    demo: bool,
     /// The system's preview of the file, kept while it shows.
     shown: OnceCell<Retained<UIDocumentInteractionController>>,
     /// The file received, removed when the screen goes.
@@ -79,12 +91,11 @@ define_class!(
 );
 
 impl PreviewController {
-    /// The screen that previews file `name`, which `want` fetches; `demo` asks the demo instead of a Mac.
-    pub(crate) fn new(mtm: MainThreadMarker, name: &str, want: Want, demo: bool) -> Retained<PreviewController> {
+    /// The screen that previews file `name`, which comes from `origin`.
+    pub(crate) fn new(mtm: MainThreadMarker, name: &str, origin: Origin) -> Retained<PreviewController> {
         let this = PreviewController::alloc(mtm).set_ivars(Ivars {
-            want,
+            origin,
             name: name.to_owned(),
-            demo,
             shown: OnceCell::new(),
             file: RefCell::new(None),
         });
@@ -102,19 +113,26 @@ impl PreviewController {
             view.setBackgroundColor(Some(&UIColor::systemBackgroundColor()));
         }
         screen::loading(self.as_super());
-        let want = self.ivars().want.clone();
         let weak = objc2::rc::Weak::from(self);
-        let alive = crate::remote::watch(self);
-        crate::remote::fetch_while(self.mtm(), want, self.ivars().demo, alive, move |_, found| {
-            match weak.load() {
-                Some(this) => this.show(found),
-                None => {
-                    if let Ok(Detail::Preview(preview)) = found {
-                        remove(preview.local.as_deref());
-                    }
+        let came = move |_, found| match weak.load() {
+            Some(this) => this.show(found),
+            None => {
+                if let Ok(Detail::Preview(preview)) = found {
+                    remove(preview.local.as_deref());
                 }
             }
-        });
+        };
+        match &self.ivars().origin {
+            Origin::Project(want, demo) => {
+                let alive = crate::remote::watch(self);
+                crate::remote::fetch_while(self.mtm(), want.clone(), *demo, alive, came);
+            }
+            Origin::Hub(prefix, call) => {
+                let call = call.clone();
+                let read = move |asker: &mut Asker<'_>| asker.read(&call).and_then(|file| received(&file));
+                pages::ask(self.mtm(), prefix, read, came);
+            }
+        }
     }
 
     fn show(&self, found: Result<Detail, Failure>) {
@@ -176,6 +194,27 @@ impl PreviewController {
     fn forget_file(&self) {
         remove(self.ivars().file.borrow_mut().take().as_deref());
     }
+}
+
+/// Keeps `file` until its preview takes it.
+fn received(file: &AttachedFile) -> Result<Detail, Failure> {
+    let lost = || Failure::Lost(t("Die Datei kam nicht auf dem iPhone an.").to_owned());
+    let content = BASE64.decode(&file.content).map_err(|_| lost())?;
+    let local = std::env::temp_dir().join(format!(
+        "attachment-{}",
+        std::time::UNIX_EPOCH.elapsed().unwrap_or_default().as_nanos()
+    ));
+    write_atomic(&local, &content).map_err(|why| {
+        crate::diag::failed("keeping an attachment for its preview", &why);
+        lost()
+    })?;
+    crate::protected::protect(&local);
+    Ok(Detail::Preview(FilePreview {
+        path: file.name.clone(),
+        size: content.len() as u64,
+        reason: None,
+        local: Some(local),
+    }))
 }
 
 /// Removes a received file nobody shows.

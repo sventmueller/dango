@@ -1,6 +1,6 @@
 //! Automations (E574): a script or an agent's prompt that a server runs by itself in one of its workspaces, by a
 //! [`Schedule`] in the server's local time. [`Book`] keeps them with their last runs and says what is due; [`wire`] is
-//! what a client asks of them. Running them is the server's part.
+//! what a client asks of them, [`words`] how they read. Running them is the server's part.
 
 #![deny(clippy::indexing_slicing)]
 #![forbid(unsafe_code)]
@@ -15,6 +15,7 @@ mod report;
 mod schedule;
 pub mod templates;
 pub mod wire;
+pub mod words;
 
 use serde::{Deserialize, Serialize};
 
@@ -63,7 +64,7 @@ impl Automation {
 
     /// Whether it runs only where one of its sources has something new, which its schedule says when to look for.
     pub fn watches(&self) -> bool {
-        matches!(&self.work, Work::Connected(connected) if connected.watched().is_some())
+        (self.work.services()).is_some_and(|services| services.watched().is_some())
     }
 }
 
@@ -103,6 +104,9 @@ pub enum Work {
     /// Goes to a model of the server that uses connected services; a kind of its own, so an older client neither changes
     /// nor mistakes it.
     Connected(Connected),
+    /// Goes to a new tab of an agent like [`Work::Prompt`], which may use the connected services the user chose without
+    /// a question; a kind of its own, so an older version neither changes it nor runs it without them.
+    Session(Connected),
     /// Becomes an order for one agent alone at another server this one is connected with; a kind of its own, so an older
     /// version does not take it for an order here.
     Distant(Distant),
@@ -140,7 +144,7 @@ impl Work {
             | Work::Prompt { text, .. }
             | Work::Order { text, .. }
             | Work::Reminder { text, .. } => text,
-            Work::Connected(connected) => &connected.text,
+            Work::Connected(connected) | Work::Session(connected) => &connected.text,
             Work::Distant(distant) => &distant.text,
             Work::Brief(brief) => &brief.text,
             Work::Issues { .. } | Work::Unknown => "",
@@ -152,10 +156,19 @@ impl Work {
         match self {
             Work::Issues { most } => (1..=MOST_ISSUES).contains(most),
             Work::Connected(connected) if !connected.is_valid() => false,
+            Work::Session(session) if !session.is_session() => false,
             Work::Distant(distant) if distant.server.is_empty() || distant.project.is_empty() => false,
             Work::Brief(brief) => brief.is_valid() && brief.text.len() <= LONGEST,
             Work::Reminder { text, .. } => !text.trim().is_empty() && text.len() <= LONGEST_REMINDER,
             _ => !self.text().trim().is_empty() && self.text().len() <= LONGEST,
+        }
+    }
+
+    /// What it uses of the connected services beyond asking the user as any agent does.
+    pub fn services(&self) -> Option<&Connected> {
+        match self {
+            Work::Connected(services) | Work::Session(services) => Some(services),
+            _ => None,
         }
     }
 
@@ -171,7 +184,7 @@ impl Work {
 
     /// Whether it runs only once the user agreed to all of it.
     pub fn needs_consent(&self) -> bool {
-        matches!(self, Work::Connected(_) | Work::Brief(_))
+        matches!(self, Work::Connected(_) | Work::Session(_) | Work::Brief(_))
     }
 }
 
@@ -183,6 +196,8 @@ pub enum Outcome {
     Failed,
     /// It did not start, for the reason its output says.
     Skipped,
+    /// The user ended it before it was done.
+    Stopped,
     #[serde(other)]
     Unknown,
 }
@@ -240,6 +255,9 @@ pub struct Run {
     /// Whether it only showed what its steps would send.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub trial: bool,
+    /// Whether it did not start for a reason that passes by itself or waits for the user elsewhere.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub held: bool,
 }
 
 impl Run {
@@ -254,6 +272,7 @@ impl Run {
             orders: Vec::new(),
             steps: Vec::new(),
             trial: false,
+            held: false,
         }
     }
 
@@ -267,5 +286,14 @@ impl Run {
 
     pub fn is_running(&self) -> bool {
         self.outcome == Outcome::Running
+    }
+
+    /// Whether the user did not get what they set the automation up for, whether they took note of that or not.
+    pub fn fails(&self) -> bool {
+        match self.outcome {
+            Outcome::Failed | Outcome::Unknown => true,
+            Outcome::Skipped => !self.held,
+            Outcome::Running | Outcome::Done | Outcome::Stopped => false,
+        }
     }
 }

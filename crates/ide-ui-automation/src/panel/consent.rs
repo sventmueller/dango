@@ -23,10 +23,10 @@ use crate::when;
 
 /// The connections `automation` uses, once each.
 fn connections(automation: &Automation) -> Vec<String> {
-    let Work::Connected(connected) = &automation.work else {
+    let Some(services) = automation.work.services() else {
         return Vec::new();
     };
-    let ids: BTreeSet<&str> = connected.uses().map(|(connection, _)| connection).collect();
+    let ids: BTreeSet<&str> = services.uses().map(|(connection, _)| connection).collect();
     ids.into_iter().map(str::to_owned).collect()
 }
 
@@ -88,9 +88,11 @@ impl AutomationPanel {
         let field = text::field(mtm, NSSize::new(480.0, 260.0), &style::body(), &body, label);
         let me = Weak::from(self);
         Alert::new(mtm, &tf("„{}“ bestätigen?", &[&automation.name]))
-            .informative(t(
-                "Danach läuft sie nach Zeitplan und fragt nicht mehr. Bestätigt ist genau das, was hier steht; jede Änderung wartet wieder auf dich.",
-            ))
+            .informative(if matches!(automation.work, Work::Session(_)) {
+                t("Danach läuft sie nach Zeitplan. Bestätigt ist genau das, was hier steht; jede Änderung wartet wieder auf dich.")
+            } else {
+                t("Danach läuft sie nach Zeitplan und fragt nicht mehr. Bestätigt ist genau das, was hier steht; jede Änderung wartet wieder auf dich.")
+            })
             .accessory(&field)
             .button(t("Bestätigen"), Role::Plain)
             .button(t("Abbrechen"), Role::CancelOnEscape)

@@ -38,12 +38,15 @@ impl Face {
                 mode,
                 title,
                 way,
+                files,
                 ..
             } => {
                 let mut rows = vec![(t("Agent"), agent_name.clone()), (t("Modus"), mode.clone())];
                 if !title.is_empty() && *way != Way::Start {
                     rows.insert(0, (t("Thread"), title.clone()));
                 }
+                let names: Vec<&str> = files.iter().map(|file| file.file.name.as_str()).collect();
+                rows.push((t("Anhänge"), names.join(", ")));
                 rows.retain(|(_, value)| !value.is_empty());
                 let agree = if *way == Way::Start {
                     t("Agent starten")
@@ -356,6 +359,7 @@ mod tests {
                 title: String::new(),
                 way: Way::Start,
                 text: text.into(),
+                files: Vec::new(),
             },
             marks: Marks::default(),
             note: String::new(),
@@ -496,5 +500,25 @@ mod tests {
             (face.line.as_str(), face.fails, face.opens),
             ("Which one?", false, true)
         );
+    }
+
+    #[test]
+    fn a_card_names_the_files_that_go_along() {
+        use crate::wire::{DraftAttachment, WorkFile};
+        let mut card = work(1, "Look", shop());
+        let rows = Face::of(&card).rows.len();
+        if let CardAsk::Work { files, .. } = &mut card.ask {
+            files.extend(["a.png", "b.pdf"].map(|name| WorkFile {
+                entry: 1,
+                file: DraftAttachment {
+                    id: name.into(),
+                    name: name.into(),
+                    size: 1,
+                },
+            }));
+        }
+        let face = Face::of(&card);
+        assert_eq!(face.rows.len(), rows + 1);
+        assert_eq!(face.rows.last(), Some(&(t("Anhänge"), "a.png, b.pdf".to_owned())));
     }
 }

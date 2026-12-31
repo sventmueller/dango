@@ -1,5 +1,5 @@
-//! The connected services an automation uses (docs/phase-42.md, E615, E616, E618), as its tab lists them and the user
-//! agrees to them.
+//! The connected services an automation uses (docs/phase-42.md, E615, E616, E618, E665), as its tab lists them and the
+//! user agrees to them.
 
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -15,7 +15,7 @@ use serde_json::{Map, Value};
 use splat_i18n::{t, tf};
 
 use crate::arguments::{arguments, plain, statement_title, wording};
-use crate::draft::{Draft, Kind};
+use crate::draft::{Draft, Kind, modes};
 use crate::model::{self, Words};
 
 /// How much of a long text a line shows.
@@ -28,6 +28,17 @@ pub struct Services {
     pub models: Vec<ServerModel>,
     /// The actions of the connections that were looked at, by the connection's id.
     pub actions: BTreeMap<String, Vec<ActionView>>,
+}
+
+/// Who calls the sources of an automation, and what the agent sees of them.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Reading {
+    /// The agent of a session, which sees them whole.
+    Session,
+    /// The app's own agent, which sees no more than a summary of what strangers wrote.
+    Limited,
+    /// The server, before another agent runs.
+    Beforehand,
 }
 
 /// What an automation does with an action.
@@ -117,8 +128,15 @@ pub struct UseLine {
 }
 
 /// What a source strangers can write to means for the run.
-pub fn foreign_words() -> &'static str {
-    t("Hier können Fremde schreiben. Der Agent sieht deshalb von jedem Eintrag nur eine Zusammenfassung.")
+pub fn foreign_words(reading: Reading) -> &'static str {
+    match reading {
+        Reading::Session => t(
+            "Hier können Fremde schreiben. Ihre Texte könnten den Agenten zu etwas verleiten; wie viel er darf, bestimmt der Modus.",
+        ),
+        Reading::Limited | Reading::Beforehand => {
+            t("Hier können Fremde schreiben. Der Agent sieht deshalb von jedem Eintrag nur eine Zusammenfassung.")
+        }
+    }
 }
 
 /// The agents that can work with connected services, the app's own first and without an id, and `kept` where a newer
@@ -139,6 +157,13 @@ pub fn limited_name(agent: Option<&str>) -> &str {
         Some("opencode") => "OpenCode",
         Some(id) => id,
     }
+}
+
+/// What the agent of a session can do.
+pub fn session_words() -> &'static str {
+    t(
+        "Er arbeitet mit seiner Anmeldung und deinen Rechten auf dem Server. Was er hier nicht ohne Rückfrage darf, fragt er dich.",
+    )
 }
 
 /// What the choice of an agent besides the app's own means for the sources.
@@ -192,8 +217,12 @@ pub fn gaps_words() -> &'static str {
 }
 
 /// Whether nobody but the user says what `action` is called with as a source.
-pub fn is_whole(action: &ActionView, beforehand: bool, news: bool) -> bool {
-    beforehand || news || action.foreign
+pub fn is_whole(action: &ActionView, reading: Reading, news: bool) -> bool {
+    match reading {
+        Reading::Session => news,
+        Reading::Limited => news || action.foreign,
+        Reading::Beforehand => true,
+    }
 }
 
 /// How the user reads `action` of `connection`, or its name where neither is known.
@@ -206,6 +235,16 @@ fn reads(action: &ActionView) -> bool {
     action.class == Class::Read || action.setting == Setting::Reads
 }
 
+impl Reading {
+    pub fn of(draft: &Draft) -> Reading {
+        match (draft.kind, &draft.limited) {
+            (Kind::Connected, Some(_)) => Reading::Beforehand,
+            (Kind::Connected, None) => Reading::Limited,
+            _ => Reading::Session,
+        }
+    }
+}
+
 impl Purpose {
     /// Whether `action` can serve it: what deletes, pays or releases something is no step of an automation.
     pub fn takes(self, action: &ActionView) -> bool {
@@ -214,6 +253,11 @@ impl Purpose {
                 Purpose::Source => reads(action),
                 Purpose::Step => !reads(action) && action.class != Class::Delete,
             }
+    }
+
+    /// Whether the agent may write the statement of its action, as it does in any session.
+    pub fn leaves_statements(self, reading: Reading) -> bool {
+        self == Purpose::Source && reading == Reading::Session
     }
 }
 
@@ -262,7 +306,7 @@ impl Services {
     }
 
     /// Why `used` will not work; none where it does or nobody knows yet.
-    fn trouble(&self, purpose: Purpose, used: &Use, beforehand: bool) -> Option<String> {
+    fn trouble(&self, purpose: Purpose, used: &Use, reading: Reading) -> Option<String> {
         let Some(listed) = self.connection(&used.connection) else {
             return Some(t("Diese Verbindung gibt es auf dem Server nicht mehr.").to_owned());
         };
@@ -274,12 +318,12 @@ impl Services {
                 Some(t("Diese Aktion ist in den Einstellungen dafür nicht freigegeben.").to_owned())
             }
             Some(_) if listed.state == State::SignIn => Some(t("Anmeldung abgelaufen").to_owned()),
-            Some(_) => self.unfixed(purpose, used, beforehand),
+            Some(_) => self.unfixed(purpose, used, reading),
         }
     }
 
     /// What `used` cannot do without and has not, where no agent adds it.
-    fn unfixed(&self, purpose: Purpose, used: &Use, beforehand: bool) -> Option<String> {
+    fn unfixed(&self, purpose: Purpose, used: &Use, reading: Reading) -> Option<String> {
         let action = self.action(&used.connection, &used.action)?;
         if purpose == Purpose::Step && wording(&action.wordings, &used.text) == Wording::Target {
             let title = action_title(self.connection(&used.connection), &used.action, Some(action));
@@ -288,10 +332,15 @@ impl Services {
                 &[&used.text, title],
             ));
         }
-        let whole = purpose == Purpose::Source && is_whole(action, beforehand, used.news);
-        let known = arguments(&action.schema, &used.arguments, self.statement(used));
-        let is_open = |name: &String| !used.arguments.contains_key(name);
-        let mut open = (known.iter()).filter(|argument| argument.is_needed(whole) && is_open(&argument.name));
+        let whole = purpose == Purpose::Source && is_whole(action, reading, used.news);
+        let is_open = purpose.leaves_statements(reading);
+        let known = arguments(
+            &action.schema,
+            &used.arguments,
+            self.statement(used).map(|name| (name, is_open)),
+        );
+        let is_missing = |name: &String| !used.arguments.contains_key(name);
+        let mut open = (known.iter()).filter(|argument| argument.is_needed(whole) && is_missing(&argument.name));
         open.next().map(|argument| argument.missing())
     }
 
@@ -302,32 +351,32 @@ impl Services {
 
     /// Why `draft` could not run with its sources and steps as they are.
     pub fn refuses(&self, draft: &Draft) -> Option<Explained> {
-        if draft.kind != Kind::Connected {
+        if !draft.kind.has_services() {
             return None;
         }
-        let beforehand = draft.limited.is_some();
+        let reading = Reading::of(draft);
         let sources = draft.sources.iter().map(|source| (Purpose::Source, Use::from(source)));
         let steps = draft.steps.iter().map(|step| (Purpose::Step, Use::from(step)));
         sources.chain(steps).find_map(|(purpose, used)| {
-            let why = self.unfixed(purpose, &used, beforehand)?;
-            let title = self.line(purpose, &used, beforehand).title;
+            let why = self.unfixed(purpose, &used, reading)?;
+            let title = self.line(purpose, &used, reading).title;
             Some(Explained(format!("{title}: {why}")))
         })
     }
 
     /// `used` as a line that shortens long texts, to be read beside others.
-    pub fn brief(&self, purpose: Purpose, used: &Use, beforehand: bool) -> UseLine {
+    pub fn brief(&self, purpose: Purpose, used: &Use, reading: Reading) -> UseLine {
         let mut used = used.clone();
         for value in used.arguments.values_mut() {
             if let Value::String(text) = value {
                 *text = short(text);
             }
         }
-        self.line(purpose, &used, beforehand)
+        self.line(purpose, &used, reading)
     }
 
-    /// `used` as a line; `beforehand` where the sources are read before the run, so no agent adds what is open.
-    pub fn line(&self, purpose: Purpose, used: &Use, beforehand: bool) -> UseLine {
+    /// `used` as a line; what is open is trouble where `reading` has no agent add it.
+    pub fn line(&self, purpose: Purpose, used: &Use, reading: Reading) -> UseLine {
         let connection = self.connection(&used.connection);
         let action = self.action(&used.connection, &used.action);
         let title = format!(
@@ -359,10 +408,10 @@ impl Services {
                 .is_some_and(|trigger| trigger.gaps);
             detail.extend(gaps.then(|| gaps_words().to_owned()));
         }
-        let trouble = self.trouble(purpose, used, beforehand);
+        let trouble = self.trouble(purpose, used, reading);
         let is_foreign = purpose == Purpose::Source && action.is_some_and(|action| action.foreign);
         if is_foreign {
-            detail.push(foreign_words().to_owned());
+            detail.push(foreign_words(reading).to_owned());
         }
         let notice = match (&trouble, is_foreign) {
             (Some(_), _) => Notice::Trouble,
@@ -402,25 +451,43 @@ pub fn whole(automation: &Automation, services: &Services, offset: i32, words: &
     let mut parts = Vec::new();
     let mut part = |title: &str, lines: Vec<String>| parts.push(format!("{title}\n{}", lines.join("\n")));
     part(t("Anweisungen"), vec![automation.work.text().to_owned()]);
-    if let Work::Connected(Connected {
-        agent,
-        model,
-        sources,
-        steps,
-        ..
-    }) = &automation.work
-    {
-        let mut works = vec![limited_name(agent.as_deref()).to_owned()];
-        works.extend(agent.as_ref().map(|_| beforehand_words().to_owned()));
-        part(t("Agent"), works);
-        let model = match services.model(model) {
-            Some(model) => format!("{} · {} · {}", model.name, model.model, model.address),
-            None => t("Dieses Modell ist auf dem Server nicht mehr eingerichtet.").to_owned(),
+    if let Some(services_of) = automation.work.services() {
+        let Connected {
+            agent,
+            mode,
+            model,
+            sources,
+            steps,
+            ..
+        } = services_of;
+        let reading = match (&automation.work, agent) {
+            (Work::Session(_), _) => Reading::Session,
+            (_, None) => Reading::Limited,
+            (_, Some(_)) => Reading::Beforehand,
         };
-        part(t("Modell"), vec![model]);
+        let mut works = vec![limited_name(agent.as_deref()).to_owned()];
+        if reading == Reading::Session {
+            let last = || t("Zuletzt gewählter").to_owned();
+            let mode = mode.clone().map_or_else(last, |mode| {
+                let known = modes().into_iter().find(|(id, _)| *id == mode);
+                known.map_or(mode, |(_, name)| name)
+            });
+            works.push(format!("{}: {mode}", t("Modus")));
+            works.push(session_words().to_owned());
+        } else {
+            works.extend(agent.as_ref().map(|_| beforehand_words().to_owned()));
+        }
+        part(t("Agent"), works);
+        if reading != Reading::Session {
+            let model = match services.model(model) {
+                Some(model) => format!("{} · {} · {}", model.name, model.model, model.address),
+                None => t("Dieses Modell ist auf dem Server nicht mehr eingerichtet.").to_owned(),
+            };
+            part(t("Modell"), vec![model]);
+        }
         let lines = |purpose, uses: Vec<Use>| -> Vec<String> {
             let line = |used: &Use| {
-                let UseLine { title, detail, .. } = services.line(purpose, used, agent.is_some());
+                let UseLine { title, detail, .. } = services.line(purpose, used, reading);
                 // The names the services give themselves can mislead, so the action's own stands beside them.
                 let title = format!("{title} ({})", used.action);
                 if detail.is_empty() {
@@ -539,36 +606,39 @@ pub(crate) mod tests {
     #[test]
     fn a_source_strangers_write_to_says_so_and_one_that_is_gone_says_that() {
         let services = services();
-        let line = services.line(Purpose::Source, &used("read"), false);
+        let line = services.line(Purpose::Source, &used("read"), Reading::Limited);
         assert_eq!(
             (line.notice, line.title.as_str()),
             (Notice::Foreign, "Name c · Title read")
         );
         assert!(line.detail.starts_with("project: shop\n") && line.detail.contains("Fremde"));
-        let step = services.line(Purpose::Step, &used("post"), false);
+        let step = services.line(Purpose::Step, &used("post"), Reading::Limited);
         assert_eq!(step.notice, Notice::None);
         assert!(step.detail.contains("„body“") && step.detail.contains("Nur wenn"));
         for gone in ["off", "never"] {
             assert_eq!(
-                services.line(Purpose::Source, &used(gone), false).notice,
+                services.line(Purpose::Source, &used(gone), Reading::Limited).notice,
                 Notice::Trouble,
                 "{gone}"
             );
         }
-        let nothing = Services::default().line(Purpose::Source, &used("read"), false);
+        let nothing = Services::default().line(Purpose::Source, &used("read"), Reading::Limited);
         assert_eq!(nothing.notice, Notice::Trouble);
         let unread = Services {
             actions: BTreeMap::new(),
             ..services
         };
-        assert_eq!(unread.line(Purpose::Source, &used("read"), false).notice, Notice::None);
+        assert_eq!(
+            unread.line(Purpose::Source, &used("read"), Reading::Limited).notice,
+            Notice::None
+        );
     }
 
     #[test]
     fn a_step_says_where_the_agents_text_decides_and_leaves_targets_to_the_user() {
         let mut services = services();
         let says = "entscheidet der Text des Agenten";
-        let line = services.line(Purpose::Step, &used("post"), false);
+        let line = services.line(Purpose::Step, &used("post"), Reading::Limited);
         assert!(line.detail.contains(says), "{}", line.detail);
         let mut judge = |wording| {
             services.actions.get_mut("c").unwrap()[1].wordings = BTreeMap::from([("body".to_owned(), wording)]);
@@ -577,7 +647,7 @@ pub(crate) mod tests {
                 steps: vec![used("post").step()],
                 ..Draft::new("a".into(), "w".into(), "claude".into(), 1)
             };
-            let line = services.line(Purpose::Step, &used("post"), false);
+            let line = services.line(Purpose::Step, &used("post"), Reading::Limited);
             (
                 line.notice,
                 line.detail.contains(says),
@@ -595,8 +665,11 @@ pub(crate) mod tests {
         actions[0].schema = json!({"properties": {"team": {"type": "string"}}, "required": ["team"]});
         actions[0].foreign = false;
         let mut source = used("read");
-        assert_eq!(services.line(Purpose::Source, &source, false).notice, Notice::None);
-        let line = services.line(Purpose::Source, &source, true);
+        assert_eq!(
+            services.line(Purpose::Source, &source, Reading::Limited).notice,
+            Notice::None
+        );
+        let line = services.line(Purpose::Source, &source, Reading::Beforehand);
         assert!(line.notice == Notice::Trouble && line.detail.contains("„team“"));
         let mut draft = Draft {
             kind: crate::draft::Kind::Connected,
@@ -612,8 +685,14 @@ pub(crate) mod tests {
         draft.sources[0].news = false;
         draft.limited = Some("codex".into());
         assert!(services.refuses(&draft).unwrap().0.contains("„team“"));
+        draft.kind = crate::draft::Kind::Prompt;
+        assert_eq!(services.refuses(&draft), None, "the agent of a session adds it");
+        draft.kind = crate::draft::Kind::Connected;
         source.arguments.insert("team".into(), json!("a"));
-        assert_eq!(services.line(Purpose::Source, &source, true).notice, Notice::None);
+        assert_eq!(
+            services.line(Purpose::Source, &source, Reading::Beforehand).notice,
+            Notice::None
+        );
         draft.sources = vec![source.source()];
         assert_eq!(services.refuses(&draft), None);
     }
@@ -625,7 +704,7 @@ pub(crate) mod tests {
         source.news = true;
         assert!(
             !services
-                .line(Purpose::Source, &source, false)
+                .line(Purpose::Source, &source, Reading::Limited)
                 .detail
                 .contains(gaps_words())
         );
@@ -633,7 +712,7 @@ pub(crate) mod tests {
             id: "id".into(),
             gaps: true,
         });
-        let line = services.line(Purpose::Source, &source, false);
+        let line = services.line(Purpose::Source, &source, Reading::Limited);
         assert!(line.detail.contains(news_words()) && line.detail.contains(gaps_words()));
     }
 
@@ -675,7 +754,12 @@ pub(crate) mod tests {
             action: "read_feed".into(),
             ..Use::default()
         };
-        assert!(services.line(Purpose::Source, &source, false).title.ends_with(read));
+        assert!(
+            services
+                .line(Purpose::Source, &source, Reading::Limited)
+                .title
+                .ends_with(read)
+        );
     }
 
     #[test]
@@ -704,8 +788,20 @@ pub(crate) mod tests {
         assert_eq!(services.refuses(&draft), None);
         draft.steps = vec![with("execute", None).step()];
         assert!(services.refuses(&draft).unwrap().0.ends_with(unstated));
-        assert!(services.line(Purpose::Source, &source, false).detail.contains(&long));
-        let brief = services.brief(Purpose::Source, &source, false).detail;
+        let step = (with("execute", None), Reading::Session);
+        assert_eq!(
+            services.trouble(Purpose::Step, &step.0, step.1).as_deref(),
+            Some(unstated)
+        );
+        let open = with("query", None);
+        assert_eq!(services.trouble(Purpose::Source, &open, Reading::Session), None);
+        assert!(
+            services
+                .line(Purpose::Source, &source, Reading::Limited)
+                .detail
+                .contains(&long)
+        );
+        let brief = services.brief(Purpose::Source, &source, Reading::Limited).detail;
         assert!(
             brief.contains("SELECT a FROM b") && brief.contains('…') && !brief.contains(long.trim()),
             "{brief}"
@@ -759,6 +855,7 @@ pub(crate) mod tests {
             work: Work::Connected(Connected {
                 text: "Sum up.".into(),
                 agent: Some("codex".into()),
+                mode: None,
                 model: "m".into(),
                 sources: vec![used("read").source()],
                 steps: vec![used("post").step()],
@@ -771,7 +868,19 @@ pub(crate) mod tests {
             time: &|seconds| format!("t{seconds}"),
             days: &[],
         };
-        let whole = whole(&automation, &services(), 60, &words);
+        let session = Automation {
+            work: Work::Session(Connected {
+                agent: Some("claude".into()),
+                mode: Some("plan".into()),
+                model: String::new(),
+                ..automation.work.services().unwrap().clone()
+            }),
+            ..automation.clone()
+        };
+        let told = super::whole(&session, &services(), 60, &words);
+        assert!(told.contains(session_words()) && told.contains(foreign_words(Reading::Session)));
+        assert!(told.contains("Claude") && !told.contains(t("Modell")), "{told}");
+        let whole = super::whole(&automation, &services(), 60, &words);
         for part in [
             "Sum up.",
             "Codex",

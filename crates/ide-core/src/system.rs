@@ -110,15 +110,6 @@ pub struct Status {
     pub group: u32,
     /// Whether it ended and waits to be reaped.
     pub zombie: bool,
-    /// Whether a signal stopped it until another lets it go on.
-    pub stopped: bool,
-}
-
-/// Lets this process change its terminal while another group is in front, for which the system would stop it otherwise.
-/// Children begun from then on ignore SIGTTOU as well.
-pub fn reach_for_terminal_from_behind() {
-    // SAFETY: Ignoring a signal installs no handler, so no code runs where a signal may interrupt it.
-    unsafe { libc::signal(libc::SIGTTOU, libc::SIG_IGN) };
 }
 
 /// Sends `signal` to every process in group `group`; a group that is gone already is no error.

@@ -359,7 +359,9 @@ fn a_report_knows_strangers_only_by_the_reader_and_stays_silent_without_news() {
 
     // Another setting of the service is not what the user agreed to.
     let _: CentralSources = talking.ask(&Call::ChooseConnections {
-        connections: VisibleConnections::default(),
+        connections: VisibleConnections::Only {
+            connections: Vec::new(),
+        },
     });
     run(3);
     assert_eq!(talking.stub.seen().len(), 2);

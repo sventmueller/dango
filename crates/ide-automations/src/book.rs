@@ -23,8 +23,14 @@ const OUTPUT: usize = 16 * 1024;
 /// How many characters of it the list shows.
 const GLIMPSE: usize = 400;
 
-/// How many runs of an automation are kept.
+/// How many runs of an automation are kept whole, whatever their age.
 const RUNS: usize = 30;
+
+/// How many there are at the most with the earlier ones, of which one that went well keeps only the end of its output.
+const EARLIER: usize = 200;
+
+/// How long the earlier ones are kept, in seconds.
+const KEPT_FOR: u64 = 31 * 24 * 60 * 60;
 
 /// After how many failed runs in a row an automation is switched off.
 const GIVES_UP: u32 = 3;
@@ -145,6 +151,11 @@ impl Ending {
     /// Not started for `why`, which passes by itself or already waits for the user elsewhere; no failure.
     pub fn held(why: impl Into<String>) -> Ending {
         Ending::of(Outcome::Skipped, why, None)
+    }
+
+    /// Ended by the user before it was done; no failure either.
+    pub fn stopped(why: impl Into<String>) -> Ending {
+        Ending::of(Outcome::Stopped, why, None)
     }
 }
 
@@ -281,6 +292,7 @@ impl Book {
             agents: Vec::new(),
             paused: self.paused,
             orders: false,
+            sessions: false,
         }
     }
 
@@ -653,6 +665,7 @@ impl Book {
         let (outcome, need) = (ending.outcome, ending.need);
         *run = run.clone().ended(now, outcome, tail(&ending.output, OUTPUT).to_owned());
         run.need = need;
+        run.held = outcome == Outcome::Skipped && need.is_none();
         let gave_up = self.find(id).is_some_and(|kept| {
             let gave_up = kept.count(outcome, need);
             kept.wait_longer(now);
@@ -670,9 +683,22 @@ impl Kept {
         }
         let before = self.runs.last().cloned();
         self.runs.push(Run::started(now));
-        let old = self.runs.len().saturating_sub(RUNS);
-        self.runs.drain(..old);
+        self.forget_earlier(now);
         Some((self.automation.clone(), before))
+    }
+
+    fn forget_earlier(&mut self, now: u64) {
+        self.runs.drain(..self.runs.len().saturating_sub(EARLIER));
+        let earlier = self.runs.len().saturating_sub(RUNS);
+        let old = (self.runs.iter().take(earlier))
+            .take_while(|run| run.started.saturating_add(KEPT_FOR) < now)
+            .count();
+        self.runs.drain(..old);
+        for run in self.runs.iter_mut().take(earlier - old).filter(|run| !run.fails()) {
+            if run.output.len() > GLIMPSE {
+                run.output = tail(&run.output, GLIMPSE).to_owned();
+            }
+        }
     }
 
     /// Puts the next look off after a failure, or a service that is down for minutes would use up every attempt.

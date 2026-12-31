@@ -7,7 +7,8 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 
 use ide_agent::stub::{Answer, Stub};
 use ide_central::wire::{
-    CardAsk, CentralSources, Entries, Memory, Operator, Operators, Said, Talk, TalkEntry, VisibleConnections,
+    CardAsk, CentralSources, Entries, Memory, Operator, Operators, Said, SettingsPage, Talk, TalkEntry,
+    VisibleConnections,
 };
 use ide_connectors::rights::Setting;
 use ide_connectors::wire::{Call as Asked, Program, ServerModel, Service};
@@ -105,6 +106,7 @@ impl Talking {
             text: text.into(),
             project: project.map(str::to_owned),
             spoken: false,
+            files: Vec::new(),
         });
         self.rests();
         let entries = self.talk().entries.into_iter();
@@ -191,6 +193,7 @@ fn what_the_user_says_is_answered_from_the_state_of_the_server() {
         text: "Hello".into(),
         project: None,
         spoken: false,
+        files: Vec::new(),
     };
     let refused = nobody.app().addon(CENTRAL, &say, WAIT);
     assert!(refused.is_err(), "nobody was chosen to answer");
@@ -226,6 +229,7 @@ fn a_message_that_is_repeated_counts_once() {
         text: "Hello".into(),
         project: None,
         spoken: false,
+        files: Vec::new(),
     };
     let _: Talk = talking.ask(&say);
     let _: Talk = talking.ask(&say);
@@ -252,6 +256,7 @@ fn stopped_it_says_nothing_more() {
         text: "Tell me much".into(),
         project: None,
         spoken: false,
+        files: Vec::new(),
     });
     let writes = |entry: &TalkEntry| matches!(entry.said, Said::Agent { writes: true, .. });
     talking.until("it writes", |talk| talk.entries.iter().any(writes));
@@ -311,6 +316,7 @@ fn what_is_said_while_the_summary_is_written_is_answered() {
             text: "And the docs?".into(),
             project: None,
             spoken: false,
+            files: Vec::new(),
         });
     };
     talking.held_back(|| turn::begin_for_test(&talking.served.hub), say);
@@ -379,7 +385,27 @@ fn it_reads_only_released_services_and_changes_nothing_there() {
     let talking = Talking::new("ctr-services");
     let connection = connect(&talking);
     let said = talking.say("Any issues?", None, vec![uses("issues", json!({})), says("No.")]);
-    assert_eq!(texts(&said)[1], "step failed", "not released yet");
+    assert_eq!(texts(&said)[1], "step done", "a new one sees every service");
+    let _: CentralSources = talking.ask(&Call::ChooseConnections {
+        connections: VisibleConnections::Only {
+            connections: Vec::new(),
+        },
+    });
+    let said = talking.say(
+        "Now?",
+        None,
+        vec![calls("find_connector_tools", &json!({"query": "issues"})), says("No.")],
+    );
+    let barred = said.iter().any(|entry| {
+        matches!(
+            entry.said,
+            Said::Barred {
+                page: SettingsPage::Central,
+                ..
+            }
+        )
+    });
+    assert!(barred, "{:?}", texts(&said));
 
     let sources: CentralSources = talking.ask(&Call::ChooseConnections {
         connections: VisibleConnections::Only {
@@ -552,7 +578,9 @@ fn words_that_others_see_wait_for_the_user() {
     let again = uses("issues", json!({"words": "account 4711"}));
     let said = talking.say("And?", None, vec![again, says("Wait.")]);
     let _: CentralSources = talking.ask(&Call::ChooseConnections {
-        connections: VisibleConnections::default(),
+        connections: VisibleConnections::Only {
+            connections: Vec::new(),
+        },
     });
     let after: Talk = talking.ask(&Call::AnswerCard {
         card: said[1].id,

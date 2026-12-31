@@ -169,8 +169,12 @@ pub(crate) enum CentralList {
 pub(crate) trait CentralHost {
     /// What the central workspace's fixed tab shows in the window of `controller`.
     fn page(&self, controller: &WindowController) -> Retained<NSView>;
-    /// What its inspector shows.
+    /// What waits, runs and comes next in every project, for the sidebar of the window of `controller`.
     fn overview(&self, controller: &WindowController) -> Retained<NSView>;
+    /// Shows of `overview` the part that `other`, that of the window whose place it takes, shows.
+    fn stand_as(&self, overview: &NSView, other: &NSView);
+    /// The automations, for the central workspace's inspector in the window of `controller`.
+    fn automations(&self, controller: &WindowController) -> Retained<NSView>;
     /// Puts the keyboard's focus where the user writes on `page`, what [`CentralHost::page`] made.
     fn write(&self, page: &NSView);
     /// Opens the tab `list` in the central workspace `controller`, or brings it to the front.

@@ -1,3 +1,5 @@
-- Baru di pengaturan: Kontrol Mac. Setelah diaktifkan, agen Anda dapat melihat app lain di Mac dan mengoperasikannya. Anda ditanya sebelum agen melihat suatu app dan sebelum mengubah sesuatu di sana, dan Anda dapat menghentikannya kapan saja.
-- Pusat juga menjawab dengan langganan Claude atau ChatGPT Anda, tanpa kunci API. Masuk sekali di pengaturan pada bagian Pusat.
-- Diperbaiki: Pusat dapat langsung membaca kalender dan pengingat Anda, meskipun Anda mengizinkannya saat Dango sedang berjalan.
+- Pusat kini menampilkan otomatisasi Anda di sebelah kanan: yang berjalan, yang gagal, yang mendatang, dan yang selesai, dengan filter status dan periode. Satu klik membuka log suatu proses atau pengaturan otomatisasi.
+- Anda dapat mendikte ke Pusat dan melampirkan file, seperti teks, gambar, dan PDF. Di iPhone, Pusat kini juga memiliki kontrol suara, pengaturannya, thread yang sedang berjalan, dan otomatisasi Anda.
+- Agen suatu otomatisasi kini bekerja seperti di thread mana pun: dengan proses masuk normalnya, alatnya, dan konektor Anda. Agen bertanya sebelum mengubah sesuatu melalui konektor; sebagian besar tindakan dapat Anda izinkan secara permanen hanya untuk otomatisasi itu.
+- Pusat memakai proses masuk normal agen di server. Proses masuk terpisah dari versi sebelumnya sudah dihapus.
+- Diperbaiki: Pusat dapat kembali membaca kalender dan pengingat Anda setelah server Dango memulai ulang sendiri.
